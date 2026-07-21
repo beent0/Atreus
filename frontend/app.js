@@ -253,6 +253,8 @@ function parseNaturalLanguageTask(text) {
     let title = text;
     let priority = 4;
     let due_date = null;
+    let due_time = null;
+    let is_deadline = false;
     let labels = [];
     let recurring = null;
     
@@ -264,22 +266,46 @@ function parseNaturalLanguageTask(text) {
             title = title.replace(tag, '');
         });
     }
+
+    // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
+    if (/\b(deadline|cutoff)\b/i.test(title) || /[🚨⏰]/.test(title)) {
+        is_deadline = true;
+        title = title.replace(/\b(deadline|cutoff)\b/gi, '').replace(/[🚨⏰]/g, '');
+    }
+
+    // 3. Extract 24h & 12h Time formats (e.g. at 14:30, 14:30, 2:30pm, 9am, 14h30)
+    const time24Match = title.match(/\b(?:at\s+)?([01]?\d|2[0-3])[:h](\d{2})\b/i);
+    const time12Match = title.match(/\b(?:at\s+)?(1[0-2]|0?[1-9])(?::(\d{2}))?\s*(am|pm)\b/i);
+    if (time24Match) {
+        const hh = String(time24Match[1]).padStart(2, '0');
+        const mm = time24Match[2];
+        due_time = `${hh}:${mm}`;
+        title = title.replace(time24Match[0], '');
+    } else if (time12Match) {
+        let hh = parseInt(time12Match[1]);
+        const mm = time12Match[2] || '00';
+        const ampm = time12Match[3].toLowerCase();
+        if (ampm === 'pm' && hh < 12) hh += 12;
+        if (ampm === 'am' && hh === 12) hh = 0;
+        due_time = `${String(hh).padStart(2, '0')}:${mm}`;
+        title = title.replace(time12Match[0], '');
+    }
     
-    // 2. Extract Priorities (p1, p2, p3, p4)
+    // 4. Extract Priorities (p1, p2, p3, p4)
     const prioMatch = title.match(/\b(p[1234])\b/i);
     if (prioMatch) {
         priority = parseInt(prioMatch[1][1]);
         title = title.replace(prioMatch[0], '');
     }
     
-    // 3. Extract Recurring (every monday, every day, etc.)
+    // 5. Extract Recurring (every monday, every day, etc.)
     const recurMatch = title.match(/\bevery\s+(day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i);
     if (recurMatch) {
         recurring = recurMatch[0].toLowerCase();
         title = title.replace(recurMatch[0], '');
     }
     
-    // 4. Extract Due Dates (today, tomorrow, in X days, monday, tuesday, etc.)
+    // 6. Extract Due Dates (today, tomorrow, in X days, monday, tuesday, etc.)
     const today = new Date();
     
     const resolveWeekday = (targetDay) => {
@@ -322,6 +348,8 @@ function parseNaturalLanguageTask(text) {
         title: title.replace(/\s+/g, ' ').trim(),
         priority,
         due_date,
+        due_time,
+        is_deadline,
         recurring,
         labels
     };
@@ -851,51 +879,57 @@ function renderTasksList(taskList) {
                 // Build task tags list
                 let tagsHtml = '';
                 
-                // Due date tag
-                if (task.due_date) {
-                    const isLate = isOverdue(task.due_date) && !task.completed;
+                // Due date & time tag
+                if (task.due_date || task.due_time) {
+                    const dateStr = task.due_date ? formatDateFriendly(task.due_date) : '';
+                    const timeStr = task.due_time ? task.due_time : '';
+                    const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
+                    const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                     tagsHtml += `
                         <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-regular fa-calendar"></i> ${formatDateFriendly(task.due_date)}
+                            <i class="fa-regular fa-clock"></i> ${displayDate}
                         </span>
                     `;
                 }
                 
-                // Deadline tag
-                if (task.deadline) {
+                // Hard Deadline tag
+                if (task.is_deadline || task.deadline) {
                     let isLate = false;
-                    let displayStr = task.deadline;
+                    let displayStr = task.deadline || task.due_time || 'Hard Deadline';
                     
                     try {
                         let deadlineDate;
-                        if (task.deadline.includes('-')) {
+                        if (task.deadline && task.deadline.includes('-')) {
                             deadlineDate = new Date(task.deadline.replace(' ', 'T'));
-                        } else {
-                            deadlineDate = new Date();
-                            const [hh, mm] = task.deadline.split(':');
-                            deadlineDate.setHours(parseInt(hh), parseInt(mm), 0, 0);
+                        } else if (task.due_date && (task.deadline || task.due_time)) {
+                            const timeVal = task.deadline || task.due_time;
+                            deadlineDate = new Date(`${task.due_date}T${timeVal}`);
                         }
                         
-                        if (deadlineDate < new Date() && !task.completed) {
+                        if (deadlineDate && deadlineDate < new Date() && !task.completed) {
                             isLate = true;
                         }
                         
-                        const diffMs = deadlineDate - new Date();
-                        if (diffMs > 0 && diffMs < 86400000 && !task.completed) {
-                            const diffMins = Math.round(diffMs / 60000);
-                            const hours = Math.floor(diffMins / 60);
-                            const mins = diffMins % 60;
-                            displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
-                        } else {
-                            displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
+                        if (deadlineDate && !task.completed) {
+                            const diffMs = deadlineDate - new Date();
+                            if (diffMs > 0 && diffMs < 86400000) {
+                                const diffMins = Math.round(diffMs / 60000);
+                                const hours = Math.floor(diffMins / 60);
+                                const mins = diffMins % 60;
+                                displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
+                            } else if (task.deadline && task.deadline.includes('-')) {
+                                displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
+                            } else {
+                                displayStr = `Deadline: ${displayStr}`;
+                            }
                         }
                     } catch (e) {
                         console.error(e);
                     }
                     
                     tagsHtml += `
-                        <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="${isLate ? '' : 'background-color:rgba(255, 74, 74, 0.08); color:#FF6B6B; border: 1px solid rgba(255, 74, 74, 0.2);'}">
-                            <i class="fa-solid fa-hourglass-half"></i> ${displayStr}
+                        <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="${isLate ? '' : 'background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;'}">
+                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${displayStr}
                         </span>
                     `;
                 }
@@ -1714,18 +1748,22 @@ function renderPriorityMatrix() {
             
             // Build task date tag
             let tagsHtml = '';
-            if (task.due_date) {
-                const isLate = isOverdue(task.due_date) && !task.completed;
+            if (task.due_date || task.due_time) {
+                const dateStr = task.due_date ? formatDateFriendly(task.due_date) : '';
+                const timeStr = task.due_time ? task.due_time : '';
+                const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
+                const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                 tagsHtml += `
                     <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="font-size:10px; padding:2px 6px;">
-                        <i class="fa-regular fa-calendar"></i> ${formatDateFriendly(task.due_date)}
+                        <i class="fa-regular fa-clock"></i> ${displayDate}
                     </span>
                 `;
             }
-            if (task.deadline) {
+            if (task.is_deadline || task.deadline) {
+                const deadVal = task.deadline || task.due_time || 'Deadline';
                 tagsHtml += `
-                    <span class="task-tag date-tag" style="font-size:10px; padding:2px 6px; background-color:rgba(255, 74, 74, 0.08); color:#FF6B6B; border: 1px solid rgba(255, 74, 74, 0.2);">
-                        <i class="fa-solid fa-hourglass-half"></i> ${task.deadline}
+                    <span class="task-tag date-tag" style="font-size:10px; padding:2px 6px; background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;">
+                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${deadVal}
                     </span>
                 `;
             }
@@ -1944,15 +1982,11 @@ async function openAddTaskModal(defaultDate = null) {
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     document.getElementById('task-input-due').value = defaultDate || '';
-    document.getElementById('task-input-deadline').value = '';
     
-    const hasDeadline = document.getElementById('task-input-has-deadline');
-    const deadlineTime = document.getElementById('task-input-deadline-time');
-    if (hasDeadline) hasDeadline.checked = false;
-    if (deadlineTime) {
-        deadlineTime.value = '';
-        deadlineTime.style.display = 'none';
-    }
+    const dueTimeEl = document.getElementById('task-input-due-time');
+    const isDeadlineEl = document.getElementById('task-input-is-deadline');
+    if (dueTimeEl) dueTimeEl.value = '';
+    if (isDeadlineEl) isDeadlineEl.checked = false;
     
     document.getElementById('task-input-priority').value = '4';
     document.getElementById('task-input-recurring').value = '';
@@ -1992,30 +2026,22 @@ async function openEditTaskModal(taskId) {
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
-    document.getElementById('task-input-deadline').value = task.deadline || '';
     
-    const hasDeadline = document.getElementById('task-input-has-deadline');
-    const deadlineTime = document.getElementById('task-input-deadline-time');
+    const dueTimeEl = document.getElementById('task-input-due-time');
+    const isDeadlineEl = document.getElementById('task-input-is-deadline');
     
-    if (task.deadline) {
-        if (hasDeadline) hasDeadline.checked = true;
-        if (deadlineTime) {
-            deadlineTime.style.display = 'block';
-            let timeVal = "";
-            if (task.deadline.includes(' ')) {
-                timeVal = task.deadline.split(' ')[1];
-            } else if (task.deadline.includes(':')) {
-                timeVal = task.deadline;
-            }
-            deadlineTime.value = timeVal;
-        }
-    } else {
-        if (hasDeadline) hasDeadline.checked = false;
-        if (deadlineTime) {
-            deadlineTime.style.display = 'none';
-            deadlineTime.value = '';
+    // Determine time value
+    let timeVal = task.due_time || '';
+    if (!timeVal && task.deadline) {
+        if (task.deadline.includes(' ')) {
+            timeVal = task.deadline.split(' ')[1];
+        } else if (task.deadline.includes(':')) {
+            timeVal = task.deadline;
         }
     }
+    if (dueTimeEl) dueTimeEl.value = timeVal;
+    if (isDeadlineEl) isDeadlineEl.checked = Boolean(task.is_deadline || task.deadline);
+
     document.getElementById('task-input-priority').value = task.priority;
     document.getElementById('task-input-recurring').value = task.recurring || '';
     document.getElementById('task-input-labels').value = task.labels ? task.labels.join(', ') : '';
@@ -2133,6 +2159,14 @@ function setupEventListeners() {
             titleInput.value = parsed.title;
             if (parsed.priority) document.getElementById('task-input-priority').value = parsed.priority;
             if (parsed.due_date) document.getElementById('task-input-due').value = parsed.due_date;
+            if (parsed.due_time) {
+                const dueTimeEl = document.getElementById('task-input-due-time');
+                if (dueTimeEl) dueTimeEl.value = parsed.due_time;
+            }
+            if (parsed.is_deadline) {
+                const isDeadlineEl = document.getElementById('task-input-is-deadline');
+                if (isDeadlineEl) isDeadlineEl.checked = true;
+            }
             if (parsed.recurring) document.getElementById('task-input-recurring').value = parsed.recurring;
             if (parsed.labels.length > 0) {
                 const labelsInput = document.getElementById('task-input-labels');
@@ -2188,13 +2222,6 @@ function setupEventListeners() {
         }
     };
     
-    // Sync deadline elements
-    document.getElementById('task-input-has-deadline').onchange = syncDeadlineInputs;
-    document.getElementById('task-input-deadline-time').onchange = syncDeadlineInputs;
-    document.getElementById('task-input-deadline-time').oninput = syncDeadlineInputs;
-    document.getElementById('task-input-due').onchange = syncDeadlineInputs;
-    document.getElementById('task-input-due').oninput = syncDeadlineInputs;
-    
     // Task modal submit
     document.getElementById('task-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -2202,7 +2229,22 @@ function setupEventListeners() {
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
         const title = titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
-        const deadline = document.getElementById('task-input-deadline').value.trim() || null;
+        const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
+        const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
+        
+        let deadline = null;
+        if (is_deadline) {
+            if (due_date && due_time) {
+                deadline = `${due_date} ${due_time}`;
+            } else if (due_time) {
+                deadline = due_time;
+            } else if (due_date) {
+                deadline = due_date;
+            } else {
+                deadline = '23:59';
+            }
+        }
+
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
         const project = document.getElementById('task-input-project').value;
@@ -2235,7 +2277,9 @@ function setupEventListeners() {
             completed,
             priority,
             due_date,
+            due_time,
             deadline,
+            is_deadline,
             recurring,
             labels,
             project,

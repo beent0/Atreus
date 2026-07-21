@@ -137,18 +137,31 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
                     completion_date = match.group(1)
                     task_text = task_text.replace(match.group(0), "").strip()
                     
-            # 3. Parse Due Date (📅 YYYY-MM-DD or [due:: YYYY-MM-DD])
+            # 3. Parse Due Date & Time (📅 YYYY-MM-DD HH:MM or 📅 YYYY-MM-DD or [due:: ...])
             due_date = None
+            due_time = None
             if "📅" in task_text:
-                match = re.search(r"📅\s*(\d{4}-\d{2}-\d{2})", task_text)
-                if match:
-                    due_date = match.group(1)
-                    task_text = task_text.replace(match.group(0), "").strip()
+                match_dt = re.search(r"📅\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})", task_text)
+                if match_dt:
+                    due_date = match_dt.group(1)
+                    due_time = match_dt.group(2)
+                    task_text = task_text.replace(match_dt.group(0), "").strip()
+                else:
+                    match_d = re.search(r"📅\s*(\d{4}-\d{2}-\d{2})", task_text)
+                    if match_d:
+                        due_date = match_d.group(1)
+                        task_text = task_text.replace(match_d.group(0), "").strip()
             elif "[due::" in task_text:
                 start = task_text.find("[due::")
                 end = task_text.find("]", start)
                 if end != -1:
-                    due_date = task_text[start+6:end].strip()
+                    due_val = task_text[start+6:end].strip()
+                    if " " in due_val:
+                        parts = due_val.split()
+                        due_date = parts[0]
+                        due_time = parts[1]
+                    else:
+                        due_date = due_val
                     task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
                     
             # 3c. Parse Section Override (like [section:: In Progress] from archive files)
@@ -159,10 +172,12 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
                     section_override = task_text[start+10:end].strip()
                     task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
                     
-            # 3b. Parse Deadline (⏰ YYYY-MM-DD HH:MM or ⏰ HH:MM)
+            # 3b. Parse Deadline (⏰ YYYY-MM-DD HH:MM or ⏰ HH:MM or 🚨 ...)
             deadline = None
-            if "⏰" in task_text:
-                match = re.search(r"⏰\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}:\d{2})", task_text)
+            is_deadline = False
+            if "⏰" in task_text or "🚨" in task_text:
+                is_deadline = True
+                match = re.search(r"[⏰🚨]\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}:\d{2}|\d{4}-\d{2}-\d{2})", task_text)
                 if match:
                     deadline = match.group(1)
                     task_text = task_text.replace(match.group(0), "").strip()
@@ -227,7 +242,9 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
                 "completed": completed,
                 "priority": priority,
                 "due_date": due_date,
+                "due_time": due_time,
                 "deadline": deadline,
+                "is_deadline": is_deadline or bool(deadline),
                 "recurring": recurring,
                 "completion_date": completion_date,
                 "labels": labels,
@@ -348,10 +365,13 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
     if task.get("labels"):
         tag_suffix = " " + " ".join(f"#{t}" for t in task["labels"])
         
-    # Date
+    # Date & Time
     due = ""
     if task.get("due_date"):
-        due = f" 📅 {task['due_date']}"
+        if task.get("due_time") and not (task.get("is_deadline") or task.get("deadline")):
+            due = f" 📅 {task['due_date']} {task['due_time']}"
+        else:
+            due = f" 📅 {task['due_date']}"
         
     # Priority
     prio = ""
@@ -367,8 +387,14 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         
     # Deadline
     dead = ""
-    if task.get("deadline"):
-        dead = f" ⏰ {task['deadline']}"
+    if task.get("is_deadline") or task.get("deadline"):
+        dead_val = task.get("deadline")
+        if not dead_val and task.get("due_time"):
+            dead_val = task["due_time"]
+        elif not dead_val and task.get("due_date"):
+            dead_val = task["due_date"]
+        if dead_val:
+            dead = f" ⏰ {dead_val}"
         
     # Completion
     comp = ""

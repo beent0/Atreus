@@ -43,7 +43,9 @@ class TaskModel(BaseModel):
     completed: bool
     priority: int
     due_date: Optional[str] = None
+    due_time: Optional[str] = None
     deadline: Optional[str] = None
+    is_deadline: Optional[bool] = False
     recurring: Optional[str] = None
     completion_date: Optional[str] = None
     labels: List[str] = []
