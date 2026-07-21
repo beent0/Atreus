@@ -1,25 +1,30 @@
 # Coding Session Summary & Handover Notes
 
-## 1. What was Completed
-1. **Server Controls:** Successfully started, tested, and terminated the FastAPI backend server process.
-2. **Page Sizing & Scaling Overhaul:**
-   - Redesigned font-sizes, button padding, header height (`70px` -> `56px`), and sidebar width (`280px` -> `236px`) across [`styles.css`](./frontend/styles.css) to build a tight, compact, and data-dense user interface.
-   - Refined the calendar cells height from `100px` to `76px` to prevent viewport stretching.
-3. **Priority Matrix Grid:**
-   - Moved the matrix collapse layout from the medium-screens media query (`992px`) into the narrow mobile query (`576px`). The 2x2 Eisenhower Priority Matrix is now perfectly preserved on desktop and tablet views.
-4. **Workload Map Upgrades:**
-   - Converted calculations to compute a cumulative **Workload Score** scaling from uncompleted tasks by **Importance** (priority weight) and **Urgency** (5-day preparation decay window).
-   - Solved layout overflow bug (clipping weeks at the right side of the browser) by setting `min-width: 0` constraints on `.main-panel` and `.viewport`, and increasing `.heatmap-wrapper` minimum width to `1220px` inside its horizontally scrollable card.
-   - Expanded heatmap day squares from `12px` to `16px` with custom hover zoom effects (`scale(1.3)`), z-index pop-ups, and box shadows.
-   - Updated the hover tooltip to dynamically render **Workload Scores** and **Upcoming prep tasks** (dates with upcoming deadlines).
-   - Removed Portuguese translation string `(Sobrepostos)` from the detailed bottleneck list.
-5. **Database Mock Cleared:**
-   - Rewrote `Inbox.md`, `Work.md`, and `Personal.md` notes with a simplified set of scheduled mock tasks to display the workload gradient peaks cleanly.
-6. **Docker Configuration:**
-   - Created the [**`Dockerfile`**](./Dockerfile) and [**`docker-compose.yml`**](./docker-compose.yml) configurations for containerizing and hosting the app.
-   - Patched `backend/vault_parser.py` to support `OBSIDIAN_VAULT_PATH` environment variables.
+## 1. What was Completed in this Session
+1. **PWA Assets & Configuration**:
+   - Programmed a Python utility to convert the SVG checkmark logo into standard sizes: [icon-192.png](file:///home/bento/Projects/Atreus/frontend/icons/icon-192.png) and [icon-512.png](file:///home/bento/Projects/Atreus/frontend/icons/icon-512.png).
+   - Formulated the web [manifest.json](file:///home/bento/Projects/Atreus/frontend/manifest.json) PWA layout specs.
+   - Built a custom caching service worker [sw.js](file:///home/bento/Projects/Atreus/frontend/sw.js) to support fast offline-shell execution.
+   - Registered the Service Worker in [app.js](file:///home/bento/Projects/Atreus/frontend/app.js) and linked all headers inside [index.html](file:///home/bento/Projects/Atreus/frontend/index.html).
 
-## 2. Status of Next Steps
-- **Hosting:** Set up your private git repository, push this code, and run `docker compose up -d --build` on your target container server.
-- **Overdue Tasks logic:** Verify if you want overdue/past-due tasks to carry their workload score over onto "Today" if they remain active.
-- **Port:** The Uvicorn background server task has been cleanly terminated and port `8000` is currently closed and available.
+2. **Dynamic Endpoint Upgrades**:
+   - Rewrote `API_BASE` and `setupWebSocket()` to check for custom server configurations in `localStorage`.
+   - Embedded a **Backend Server URL** input field inside [index.html](file:///home/bento/Projects/Atreus/frontend/index.html) settings and handled auto-reloads inside [app.js](file:///home/bento/Projects/Atreus/frontend/app.js). This ensures that the web assets compiled directly inside the APK can route requests to your homeserver seamlessly.
+
+3. **Capacitor Android wrapper**:
+   - Engineered the [build-apk.sh](file:///home/bento/Projects/Atreus/build-apk.sh) bootstrapper script that creates Capacitor build configurations and coordinates asset copying to Android files.
+
+4. **SDK & JDK Tooling**:
+   - Assisted in installing JDK 21 (`jdk21-openjdk`) and Android Studio on CachyOS.
+   - Created the [android/local.properties](file:///home/bento/Projects/Atreus/android/local.properties) config specifying `sdk.dir=/home/bento/Android/Sdk`.
+
+5. **APK Build**:
+   - Successfully compiled the native Android package [atreus-android-debug.apk](file:///home/bento/Projects/Atreus/atreus-android-debug.apk) using Gradle with Java 21 toolchains.
+   - Verified size (4.1MB) and copied the compiled package to the workspace root for simple device transfers.
+
+---
+
+## 2. Next Steps & Pickup Plan
+- **Transfer the APK**: Open `LocalSend` on your computer (`sudo pacman -S localsend`) and phone to transfer [atreus-android-debug.apk](file:///home/bento/Projects/Atreus/atreus-android-debug.apk).
+- **Configure Server**: Open the installed app, go to Settings, configure your homeserver URL (e.g. `http://<your-server-ip>:8000`), and check the task synchronisation logs.
+- **Production release setup**: If you want to release the app to the Google Play Store, we can help you create a keystore file and generate a signed release version (`./gradlew assembleRelease`).

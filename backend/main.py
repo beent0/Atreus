@@ -93,6 +93,28 @@ async def websocket_endpoint(websocket: WebSocket):
     except WebSocketDisconnect:
         active_connections.remove(websocket)
 
+main_event_loop = None
+
+async def broadcast_sync():
+    """Notify all connected WebSocket clients to synchronize their data."""
+    for conn in list(active_connections):
+        try:
+            await conn.send_json({"type": "sync_tasks"})
+        except Exception:
+            active_connections.discard(conn)
+
+def trigger_broadcast_sync():
+    """Helper to trigger a WebSocket sync broadcast from any route handler."""
+    global main_event_loop
+    try:
+        if main_event_loop and main_event_loop.is_running():
+            asyncio.run_coroutine_threadsafe(broadcast_sync(), main_event_loop)
+        else:
+            loop = asyncio.get_running_loop()
+            loop.create_task(broadcast_sync())
+    except Exception as e:
+        print(f"Could not trigger WebSocket broadcast: {e}")
+
 async def watch_vault_changes():
     """Background task using watchfiles to push WebSocket reload alerts when Markdown files change."""
     from watchfiles import awatch
@@ -102,15 +124,13 @@ async def watch_vault_changes():
             vault_path = get_vault_path()
             if os.path.exists(vault_path):
                 async for changes in awatch(vault_path):
+                    # Check if vault_path changed in settings while running
+                    if get_vault_path() != vault_path:
+                        break
                     # Check if any modified file is a markdown file
                     md_changed = any(path.endswith(".md") for _, path in changes)
                     if md_changed:
-                        # Broadcast reload event to all active sockets
-                        for conn in list(active_connections):
-                            try:
-                                await conn.send_json({"type": "sync_tasks"})
-                            except Exception:
-                                active_connections.discard(conn)
+                        await broadcast_sync()
             else:
                 await asyncio.sleep(3)
         except Exception as e:
@@ -119,6 +139,9 @@ async def watch_vault_changes():
 
 @app.on_event("startup")
 async def startup_event():
+    global main_event_loop
+    main_event_loop = asyncio.get_running_loop()
+
     # Start the folder watcher in the background
     asyncio.create_task(watch_vault_changes())
     
@@ -161,6 +184,7 @@ def upsert_task(task: TaskModel):
             else:
                 log_action("edited", task.id, task.title, task.project, {"priority": task.priority})
                 
+        trigger_broadcast_sync()
         return {"status": "success", "task": task}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -181,6 +205,7 @@ def toggle_task(task_id: str):
         action = "completed" if task["completed"] else "uncompleted"
         log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
         
+        trigger_broadcast_sync()
         return {"status": "success", "task": task}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -199,6 +224,7 @@ def delete_task_endpoint(project: str, task_id: str):
         if task:
             log_action("deleted", task_id, task["title"], project)
             
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -216,6 +242,7 @@ def archive_task_endpoint(project: str, task_id: str):
         success = archive_task(project, task_id)
         if not success:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -228,6 +255,7 @@ def unarchive_task_endpoint(project: str, task_id: str):
             raise HTTPException(status_code=404, detail="Task not found in archive or could not be unarchived")
         # Log unarchived event
         log_action("unarchived", task_id, "", project)
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -248,6 +276,7 @@ def add_project(project: ProjectModel):
         if not success:
             raise HTTPException(status_code=400, detail="Project already exists")
         log_action("project_created", "", project.name, project.name)
+        trigger_broadcast_sync()
         return {"status": "success", "project": project.name}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -259,6 +288,7 @@ def delete_project_endpoint(project_name: str):
         if not success:
             raise HTTPException(status_code=404, detail="Project not found")
         log_action("project_deleted", "", project_name, project_name)
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -277,6 +307,7 @@ def add_section(project_name: str, section: SectionModel):
         if not success:
             raise HTTPException(status_code=400, detail="Section already exists or could not be created")
         log_action("section_created", "", section.name, project_name)
+        trigger_broadcast_sync()
         return {"status": "success", "section": section.name}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -288,6 +319,7 @@ def edit_section(project_name: str, payload: RenameSectionModel):
         if not success:
             raise HTTPException(status_code=404, detail="Section not found or could not be renamed")
         log_action("section_renamed", "", f"{payload.old_name} -> {payload.new_name}", project_name)
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -299,6 +331,7 @@ def remove_section(project_name: str, section_name: str):
         if not success:
             raise HTTPException(status_code=404, detail="Section not found")
         log_action("section_deleted", "", section_name, project_name)
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -365,6 +398,7 @@ def save_settings(settings: SettingsModel):
         set_setting("task_sort_order", settings.task_sort_order or "priority_then_due")
         set_setting("ai_custom_instructions", settings.ai_custom_instructions or "")
         
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -460,6 +494,7 @@ def restore_backup(data: Dict[str, str]):
             zipf.extractall(vault_path)
             
         log_action("backup_restored", "", filename, "Backups")
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to restore: {e}")
@@ -541,6 +576,7 @@ def import_template(data: Dict[str, str]):
         ensure_block_ids_in_file(dest_file)
         
         log_action("template_imported", "", f"{template_name}_template.md", project_name)
+        trigger_broadcast_sync()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -17,7 +17,8 @@ const state = {
     ws: null
 };
 
-const API_BASE = '/api';
+let SERVER_URL = localStorage.getItem('atreus_server_url') || '';
+let API_BASE = SERVER_URL ? `${SERVER_URL.replace(/\/+$/, '')}/api` : '/api';
 
 // ================= DATE HELPERS =================
 function getTodayISO() {
@@ -80,6 +81,13 @@ function isOverdue(dateStr) {
 // ================= INITIALIZATION & WS CONNECTION =================
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
+    
+    // Register Service Worker for PWA installation support
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js')
+            .then(reg => console.log('Service Worker registered:', reg.scope))
+            .catch(err => console.error('Service Worker registration failed:', err));
+    }
 });
 
 async function initApp() {
@@ -90,36 +98,78 @@ async function initApp() {
     setupWebSocket();
     renderSidebar();
     switchView('inbox');
+
+    // Auto-refresh when tab/window gains focus or becomes visible
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            syncAllData();
+        }
+    });
+    window.addEventListener('focus', () => {
+        syncAllData();
+    });
+
+    // Fallback periodic sync every 15 seconds
+    setInterval(() => {
+        syncAllData();
+    }, 15000);
 }
 
+let wsReconnectTimeout = null;
+
 function setupWebSocket() {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    if (wsReconnectTimeout) {
+        clearTimeout(wsReconnectTimeout);
+        wsReconnectTimeout = null;
+    }
+
+    let wsUrl = '';
+    const savedServerUrl = localStorage.getItem('atreus_server_url') || '';
+    if (savedServerUrl) {
+        const normalizedUrl = savedServerUrl.replace(/\/+$/, '');
+        const wsProtocol = normalizedUrl.startsWith('https:') ? 'wss:' : 'ws:';
+        wsUrl = `${normalizedUrl.replace(/^https?:\/\//, `${wsProtocol}://`)}/ws`;
+    } else {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl = `${protocol}//${window.location.host}/ws`;
+    }
     
-    state.ws = new WebSocket(wsUrl);
+    try {
+        state.ws = new WebSocket(wsUrl);
+    } catch (err) {
+        console.error("WebSocket init error:", err);
+        wsReconnectTimeout = setTimeout(setupWebSocket, 5000);
+        return;
+    }
     
     state.ws.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-        if (data.type === 'sync_tasks') {
-            showSyncBanner();
-            syncAllData().then(() => {
-                hideSyncBanner();
-            });
+        try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'sync_tasks') {
+                syncAllData();
+            }
+        } catch (err) {
+            console.error("WebSocket message error:", err);
         }
     };
     
     state.ws.onclose = () => {
-        // Reconnect after 3 seconds
-        setTimeout(setupWebSocket, 3000);
+        wsReconnectTimeout = setTimeout(setupWebSocket, 3000);
+    };
+
+    state.ws.onerror = (err) => {
+        console.error("WebSocket error:", err);
     };
 }
 
 function showSyncBanner() {
-    document.getElementById('sync-banner').style.display = 'block';
+    const banner = document.getElementById('sync-banner');
+    if (banner) banner.style.display = 'block';
 }
 
 function hideSyncBanner() {
-    document.getElementById('sync-banner').style.display = 'none';
+    const banner = document.getElementById('sync-banner');
+    if (banner) banner.style.display = 'none';
 }
 
 // ================= API WRAPPERS =================
@@ -333,6 +383,7 @@ function evaluateTaskQuery(task, queryStr) {
 
 function populateSettingsForm() {
     if (state.settings) {
+        document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
         document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
         document.getElementById('setting-ollama-url').value = state.settings.ollama_url || 'http://localhost:11434';
         document.getElementById('setting-ollama-model').value = state.settings.ollama_model || 'llama3';
@@ -948,11 +999,11 @@ function renderTasksList(taskList) {
 }
 
 // ----------------- SECTION MANAGEMENT ACTIONS -----------------
-function openAddTaskModalForSection(projectName, sectionName) {
+async function openAddTaskModalForSection(projectName, sectionName) {
     openAddTaskModal();
     // Prefill the project and section inputs!
     document.getElementById('task-input-project').value = projectName;
-    document.getElementById('task-input-section').value = sectionName;
+    await updateSectionsDropdownForProject(projectName, sectionName);
 }
 
 async function triggerAddSection(projectName) {
@@ -1831,23 +1882,64 @@ async function triggerDeleteProject(projectName) {
 
 // ================= MODALS & EVENTS MANAGERS =================
 
-async function updateSectionsDatalistForProject(projectName) {
-    const datalist = document.getElementById('sections-list');
-    datalist.innerHTML = '';
-    try {
-        const res = await fetch(`${API_BASE}/projects/${projectName}/sections`);
-        const sections = await res.json();
-        sections.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s;
-            datalist.appendChild(opt);
-        });
-    } catch (err) {
-        console.error("Error fetching sections for datalist:", err);
+async function updateSectionsDropdownForProject(projectName, selectedSection = 'Default') {
+    const select = document.getElementById('task-input-section');
+    const group = document.getElementById('task-section-group');
+    if (!select) return;
+
+    const isInbox = !projectName || projectName.trim().toLowerCase() === 'inbox';
+    if (group) {
+        group.style.display = isInbox ? 'none' : 'flex';
     }
+
+    select.innerHTML = '';
+    if (isInbox) {
+        const opt = document.createElement('option');
+        opt.value = 'Default';
+        opt.textContent = 'Default';
+        select.appendChild(opt);
+        select.value = 'Default';
+        return;
+    }
+    
+    let sections = ['Default'];
+    if (projectName) {
+        try {
+            const res = await fetch(`${API_BASE}/projects/${projectName}/sections`);
+            const fetched = await res.json();
+            if (Array.isArray(fetched) && fetched.length > 0) {
+                sections = fetched;
+            }
+        } catch (err) {
+            console.error("Error fetching sections for project dropdown:", err);
+        }
+    }
+    
+    if (!sections.includes('Default')) {
+        sections.unshift('Default');
+    }
+    
+    if (selectedSection && !sections.includes(selectedSection)) {
+        sections.push(selectedSection);
+    }
+    
+    sections.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        if (s === selectedSection) opt.selected = true;
+        select.appendChild(opt);
+    });
+    
+    const createOpt = document.createElement('option');
+    createOpt.value = '__create_new_section__';
+    createOpt.textContent = '+ Create New Section...';
+    select.appendChild(createOpt);
+
+    select.value = selectedSection || 'Default';
 }
 
-function openAddTaskModal(defaultDate = null) {
+async function openAddTaskModal(defaultDate = null) {
     document.getElementById('task-modal-title').textContent = "Add New Task";
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -1865,7 +1957,6 @@ function openAddTaskModal(defaultDate = null) {
     document.getElementById('task-input-priority').value = '4';
     document.getElementById('task-input-recurring').value = '';
     document.getElementById('task-input-labels').value = '';
-    document.getElementById('task-input-section').value = 'Default';
     
     // Hide comment editor block for new tasks
     document.getElementById('modal-comments-block').style.display = 'none';
@@ -1881,11 +1972,9 @@ function openAddTaskModal(defaultDate = null) {
         projSelect.appendChild(opt);
     });
     
-    // Fetch and populate sections datalist based on the active/selected project
-    const currentProj = projSelect.value;
-    if (currentProj) {
-        updateSectionsDatalistForProject(currentProj);
-    }
+    // Fetch and populate sections dropdown based on the active/selected project
+    const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
+    await updateSectionsDropdownForProject(currentProj, 'Default');
     
     document.getElementById('task-modal').style.display = 'flex';
     document.getElementById('task-input-title').focus();
@@ -1893,7 +1982,7 @@ function openAddTaskModal(defaultDate = null) {
 
 let activeEditingTask = null;
 
-function openEditTaskModal(taskId) {
+async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
@@ -1930,7 +2019,6 @@ function openEditTaskModal(taskId) {
     document.getElementById('task-input-priority').value = task.priority;
     document.getElementById('task-input-recurring').value = task.recurring || '';
     document.getElementById('task-input-labels').value = task.labels ? task.labels.join(', ') : '';
-    document.getElementById('task-input-section').value = task.section || 'Default';
     
     // Show comments block
     document.getElementById('modal-comments-block').style.display = 'flex';
@@ -1947,8 +2035,8 @@ function openEditTaskModal(taskId) {
         projSelect.appendChild(opt);
     });
     
-    // Fetch and populate sections datalist based on the task's project
-    updateSectionsDatalistForProject(task.project);
+    // Fetch and populate sections dropdown based on the task's project
+    await updateSectionsDropdownForProject(task.project, task.section || 'Default');
     
     document.getElementById('task-modal').style.display = 'flex';
     document.getElementById('task-input-title').focus();
@@ -2053,11 +2141,50 @@ function setupEventListeners() {
         }
     };
     
-    // Update sections datalist when project changes
+    // Update sections dropdown when project changes
     document.getElementById('task-input-project').onchange = (e) => {
         const selectedProject = e.target.value;
         if (selectedProject) {
-            updateSectionsDatalistForProject(selectedProject);
+            updateSectionsDropdownForProject(selectedProject, 'Default');
+        }
+    };
+    
+    // Support creating new section directly from dropdown
+    document.getElementById('task-input-section').onchange = async (e) => {
+        if (e.target.value === '__create_new_section__') {
+            const selectedProject = document.getElementById('task-input-project').value;
+            const newSectionName = prompt(`Enter new section name for project "${selectedProject}":`);
+            if (newSectionName && newSectionName.trim()) {
+                const cleanName = newSectionName.trim();
+                const select = e.target;
+
+                // 1. Create section via backend API so it persists in project note & tab view
+                try {
+                    const res = await fetch(`${API_BASE}/projects/${selectedProject}/sections`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name: cleanName })
+                    });
+                    const result = await res.json();
+                    if (result.status === 'success') {
+                        await syncAllData();
+                    }
+                } catch (err) {
+                    console.error("Error creating section via dropdown:", err);
+                }
+
+                // 2. Insert into dropdown options and select it
+                let existingOpt = Array.from(select.options).find(o => o.value === cleanName);
+                if (!existingOpt) {
+                    existingOpt = document.createElement('option');
+                    existingOpt.value = cleanName;
+                    existingOpt.textContent = cleanName;
+                    select.insertBefore(existingOpt, select.options[select.options.length - 1]);
+                }
+                select.value = cleanName;
+            } else {
+                e.target.value = 'Default';
+            }
         }
     };
     
@@ -2079,7 +2206,21 @@ function setupEventListeners() {
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
         const project = document.getElementById('task-input-project').value;
-        const section = document.getElementById('task-input-section').value.trim() || 'Default';
+        let section = document.getElementById('task-input-section').value.trim() || 'Default';
+        if (section === '__create_new_section__') section = 'Default';
+        
+        // Ensure section exists in the project Markdown file
+        if (section !== 'Default') {
+            try {
+                await fetch(`${API_BASE}/projects/${project}/sections`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: section })
+                });
+            } catch (secErr) {
+                console.error("Error creating section on submit:", secErr);
+            }
+        }
         
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = rawLabels ? rawLabels.split(',').map(l => l.trim()).filter(Boolean) : [];
@@ -2203,6 +2344,15 @@ function setupEventListeners() {
     // Save Settings
     document.getElementById('settings-form').onsubmit = async (e) => {
         e.preventDefault();
+        
+        const newServerUrl = document.getElementById('setting-server-url').value.trim();
+        const oldServerUrl = localStorage.getItem('atreus_server_url') || '';
+        if (newServerUrl !== oldServerUrl) {
+            localStorage.setItem('atreus_server_url', newServerUrl);
+            alert("Atreus Backend Server URL updated! Reconnecting...");
+            window.location.reload();
+            return;
+        }
         
         const obsidian_vault_path = document.getElementById('setting-vault-path').value.trim();
         const daily_goal = 5;

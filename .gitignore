@@ -10,6 +10,11 @@ backend/*.db
 # Automated zip backups
 backups/
 
+# Node & Android Build Artifacts
+node_modules/
+android/
+*.apk
+
 # Local OS metadata
 .DS_Store
 .directory

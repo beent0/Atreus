@@ -10,8 +10,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- FontAwesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PWA Manifest & App Config -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#080b11">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=5">
+    <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body class="atreus-snow">
     <div class="app-container">
@@ -343,6 +349,12 @@
                         <h3><i class="fa-solid fa-gears"></i> Core Preferences</h3>
                         <form id="settings-form" class="settings-form-layout">
                             <div class="form-group-col">
+                                <label for="setting-server-url">Atreus Backend Server URL</label>
+                                <input type="text" id="setting-server-url" class="form-control" placeholder="e.g. http://192.168.1.100:8000">
+                                <span class="input-tip">Required only for Mobile APK, local WebView builds, or remote access. Leave blank to default to current page host.</span>
+                            </div>
+
+                            <div class="form-group-col">
                                 <label for="setting-vault-path">Obsidian Vault Absolute Directory</label>
                                 <div class="input-with-button">
                                     <input type="text" id="setting-vault-path" class="form-control" placeholder="/home/user/vaults/Atreus">
@@ -503,12 +515,11 @@
                             <!-- Populated dynamically -->
                         </select>
                     </div>
-                    <div class="form-group-col">
+                    <div class="form-group-col" id="task-section-group">
                         <label for="task-input-section">Section</label>
-                        <input type="text" id="task-input-section" class="form-control" placeholder="Default" list="sections-list">
-                        <datalist id="sections-list">
-                            <!-- Populated dynamically -->
-                        </datalist>
+                        <select id="task-input-section" class="form-control">
+                            <!-- Populated dynamically based on selected project -->
+                        </select>
                     </div>
                 </div>
 
@@ -650,6 +661,6 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=5"></script>
+    <script src="app.js?v=7"></script>
 </body>
 </html>
