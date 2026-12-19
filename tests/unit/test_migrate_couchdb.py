@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import zipfile
 
 import pytest
 
@@ -83,3 +84,79 @@ def test_it_never_overwrites_tasks(data):
 def test_an_empty_database_is_refused(data):
     with pytest.raises(SystemExit):
         migrate_couchdb.migrate([], data)
+
+
+def reported(docs, data, word):
+    problems = migrate_couchdb.migrate(docs, data)
+    assert any(word in p for p in problems), problems
+
+
+@pytest.mark.parametrize("fields,word", [
+    ({"priority": 0}, "priority"),
+    ({"completed": True}, "completion_date"),
+    ({"due_date": "2026-03-04", "due_time": "09:00", "deadline": "2026-03-04 17:00"}, "due_time"),
+    ({"title": None}, "title"),
+    ({"title": "hi\n- [ ] ghost"}, "title"),
+])
+def test_changed_values_are_reported(data, fields, word):
+    reported([task("odd", **fields)], data, word)
+    assert list(read(data, "Inbox")) == ["odd"]
+
+
+@pytest.mark.parametrize("twin", ["./Inbox", "a//b", "x" * 300])
+def test_unusable_project_names_are_reported_without_losing_other_tasks(data, twin):
+    reported([task("one"), task("two", project="a/b"), task("bad", project=twin)], data, "not written")
+    assert "one" in read(data, "Inbox") and "two" in read(data, "a/b")
+
+
+def test_archived_subtasks_stay_under_their_parent(data):
+    docs = [task("parent", archived=True), task("child", archived=True, parent_id="parent")]
+    assert migrate_couchdb.migrate(docs, data) == []
+    assert read(data, "Archive/Inbox")["child"]["parent_id"] == "parent"
+
+
+def test_odd_settings_and_activity_do_not_break_the_app(data):
+    docs = [task("t"),
+            {"_id": "settings", "type": "settings", "carry_over_overdue": True, "weekly_goal": None},
+            {"_id": "a", "type": "activity", "timestamp": None, "action": None, "task_title": None, "project": None}]
+    assert migrate_couchdb.migrate(docs, data) == []
+    settings = dict(sqlite3.connect(data / "activity.db").execute("SELECT * FROM system_settings"))
+    assert settings["carry_over_overdue"] == "true"
+    assert "weekly_goal" not in settings
+
+
+def test_notes_already_in_the_vault_are_not_overwritten(data):
+    (data / "vault").mkdir(parents=True)
+    (data / "vault" / "Inbox.md").write_text("My own notes\n")
+    with pytest.raises(SystemExit):
+        migrate_couchdb.migrate(DOCS, data)
+    assert (data / "vault" / "Inbox.md").read_text() == "My own notes\n"
+
+
+def test_the_empty_inbox_of_a_started_app_is_replaced(data):
+    (data / "vault").mkdir(parents=True)
+    (data / "vault" / "Inbox.md").write_text("# Inbox\n\n## Tasks\n")
+    assert migrate_couchdb.migrate(DOCS, data) == []
+
+
+def test_a_crash_leaves_nothing_behind_that_blocks_a_retry(data, monkeypatch):
+    def crash(*args):
+        raise RuntimeError("boom")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(migrate_couchdb, "check", crash)
+        with pytest.raises(RuntimeError):
+            migrate_couchdb.migrate(DOCS, data)
+    assert not (data / "vault").exists()
+    assert migrate_couchdb.migrate(DOCS, data) == []
+
+
+@pytest.mark.parametrize("zipped", [False, True])
+def test_an_export_file_can_be_the_source(tmp_path, zipped):
+    path = tmp_path / "couchdb-export.json"
+    path.write_text(json.dumps({"docs": DOCS}))
+    if zipped:
+        with zipfile.ZipFile(tmp_path / "backup.zip", "w") as zipf:
+            zipf.write(path, "couchdb-export.json")
+        path = tmp_path / "backup.zip"
+    assert migrate_couchdb.load(str(path)) == DOCS

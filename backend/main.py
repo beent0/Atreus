@@ -504,7 +504,7 @@ def restore_backup(data: Dict[str, str]):
 
     with zipfile.ZipFile(zip_path) as zipf:
         if COUCH_EXPORT in zipf.namelist():
-            raise HTTPException(status_code=400, detail="This backup is a CouchDB export; use backend.migrate_couchdb")
+            raise HTTPException(status_code=400, detail="This backup is a CouchDB export. See ZIMAOS_SETUP.md for how to import it.")
         
     vault_path = get_vault_path()
     
