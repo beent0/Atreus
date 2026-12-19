@@ -38,6 +38,33 @@ def get_vault_path() -> str:
         set_setting("obsidian_vault_path", path)
     return path
 
+def check_vault_dir(path: str, app_root: str) -> None:
+    """Raises ValueError unless `path` is safe to use, and restore over, as the vault."""
+    if not os.path.isabs(path) or not os.path.isdir(path):
+        raise ValueError("The vault path must be an existing folder, given as an absolute path")
+    real = os.path.realpath(path)
+    root = os.path.realpath(app_root)
+    for protected in (os.path.realpath(os.path.expanduser("~")), root):
+        if os.path.commonpath([real, protected]) == real:  # it, or a folder that holds it
+            raise ValueError("The vault cannot be the filesystem root, your home folder, "
+                             "the Atreus folder or a folder that holds them")
+    if real == os.path.join(root, "ObsidianVault") or os.path.isdir(os.path.join(real, ".obsidian")):
+        return
+    if not _holds_only_notes(real):
+        raise ValueError("This folder does not look like a vault: it holds files other than "
+                         "Markdown notes. Open it in Obsidian first, or create a .obsidian folder in it")
+
+def _holds_only_notes(path: str) -> bool:
+    """Whether every file outside hidden files and folders is a .md file."""
+    def unreadable(error):
+        raise ValueError(f"Cannot read the folder: {error}")
+
+    for _, dirs, names in os.walk(path, onerror=unreadable):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        if any(not n.startswith(".") and not n.endswith(".md") for n in names):
+            return False
+    return True
+
 class InvalidProjectName(ValueError):
     """A project name that does not stay inside the folder it is joined to."""
 

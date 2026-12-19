@@ -16,7 +16,8 @@ from backend.vault_parser import (
     create_project, delete_project, get_vault_path,
     get_project_sections, create_section, rename_section, delete_section,
     archive_task, get_archived_tasks, unarchive_task,
-    InvalidProjectName, check_project_name, project_file
+    InvalidProjectName, check_project_name, project_file,
+    check_vault_dir
 )
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, 
@@ -171,6 +172,13 @@ def require_project_name(name: str):
         check_project_name(name)
     except InvalidProjectName as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+def require_vault_dir(path: str, status_code: int):
+    """Refuses a folder that is unsafe as the vault. Call it outside a route's `try`."""
+    try:
+        check_vault_dir(path, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    except ValueError as e:
+        raise HTTPException(status_code=status_code, detail=str(e))
 
 def project_in_vault(request: Request):
     """Project names may contain slashes, so reject those that would leave the vault."""
@@ -411,16 +419,13 @@ def fetch_settings():
 
 @app.post("/api/settings")
 def save_settings(settings: SettingsModel):
+    # With OBSIDIAN_VAULT_PATH set the stored path is not used, so it is left alone.
+    path = None if os.environ.get("OBSIDIAN_VAULT_PATH") else settings.obsidian_vault_path.strip()
+    if path and path != get_setting("obsidian_vault_path"):
+        require_vault_dir(path, 400)
     try:
-        # Validate path if provided
-        path = settings.obsidian_vault_path.strip()
-        if path and not os.path.exists(path):
-            try:
-                os.makedirs(path, exist_ok=True)
-            except Exception:
-                raise HTTPException(status_code=400, detail="Invalid path or permission denied")
-                
-        set_setting("obsidian_vault_path", path)
+        if path is not None:
+            set_setting("obsidian_vault_path", path)
         set_setting("daily_goal", str(settings.daily_goal))
         set_setting("weekly_goal", str(settings.weekly_goal))
         set_setting("theme", settings.theme)
