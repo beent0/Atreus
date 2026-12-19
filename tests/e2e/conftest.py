@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Locator, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -21,6 +21,22 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+_measure = Locator.bounding_box
+
+
+def _measure_once_drawn(self, **options):
+    """A live sync redraws the view, and an element replaced mid-measurement has no box."""
+    for _ in range(40):
+        box = _measure(self, **options)
+        if box:
+            break
+        self.page.wait_for_timeout(50)
+    return box
+
+
+Locator.bounding_box = _measure_once_drawn
 
 
 @pytest.fixture(scope="session")
