@@ -369,6 +369,29 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         return before + word.slice(tag.length);
     });
 
+    // ISO dates after their marker, the date first. The form holds one date, so
+    // a different second one is hidden and stays as written.
+    const isoDate = (markers) => quickAddWord(
+        `(${markers})\\uFE0F?\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+([01]?\\d|2[0-3]):([0-5]\\d))?`, 'giu');
+    for (const markers of ['📅', '⏰|🚨']) {
+        for (const match of [...title.matchAll(isoDate(markers))]) {
+            const [found, marker, date, hh, mm] = match;
+            const time = hh && `${hh.padStart(2, '0')}:${mm}`;
+            const readable = !keep.has('due_date') && toLocalISO(new Date(`${date}T00:00`)) === date
+                && (!due_date || due_date === date)
+                && (!time || (!keep.has('due_time') && (!due_time || due_time === time)))
+                && (marker === '📅' || !keep.has('is_deadline'));
+            if (!readable) {
+                title = title.replace(found, hide);
+                continue;
+            }
+            cut({ 0: found, index: title.indexOf(found) });
+            due_date = date;
+            due_time = time || due_time;
+            if (marker !== '📅') is_deadline = true;
+        }
+    }
+
     // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
     if (!keep.has('is_deadline')) {
         const keyword = 'deadline|cutoff|(?:🚨|⏰)\\uFE0F?';
@@ -376,7 +399,7 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
     }
 
     // 3. Extract 12h & 24h Time formats (e.g. 2:30pm, 9am, at 14:30, 14h30)
-    if (!keep.has('due_time')) {
+    if (!keep.has('due_time') && !due_time) {
         const time12 = take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)');
         if (time12) {
             const hh = Number(time12[1]) % 12 + (time12[3].toLowerCase() === 'pm' ? 12 : 0);
@@ -397,7 +420,7 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
     if (recurMatch) recurring = recurMatch[0].toLowerCase();
 
     // 6. Extract Due Dates (today, tomorrow, in X days, monday, tuesday, etc.)
-    if (!keep.has('due_date')) {
+    if (!keep.has('due_date') && !due_date) {
         const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
         const date = (pattern) => take(`(?:📅\\uFE0F?\\s*)?(?:${pattern})`);
         let match;
