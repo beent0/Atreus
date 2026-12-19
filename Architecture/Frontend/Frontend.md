@@ -25,6 +25,9 @@ One global `state` object holds tasks, projects, settings and the active view. R
 
 Fonts and icons load from Google Fonts and cdnjs, which conflicts with the fully local requirement in `PRODUCT.md`.
 
+## Task form
+The edit form shows one date (`due_date`) and one time (`due_time`, else the time in the deadline). Saving keeps the task's deadline as it is unless the date, the time or the deadline box changes, so a deadline can hold a date the form does not show (`resolveDeadline`). A checked box with no deadline to keep takes the date and time, or `23:59` when both are empty. How it is written: [[Task Line Format]].
+
 ## Rendering rules
 Task text, project and section names, activity entries, file names and assistant replies are data, never markup.
 - Data reaches the page through `escapeHtml` (in an HTML string) or `textContent`.
