@@ -1,0 +1,26 @@
+---
+level: 2
+tags: [architecture]
+---
+
+# Backend
+
+Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/` as static files at `/`.
+
+| Module | Role |
+| --- | --- |
+| `backend/main.py` | Routes, WebSocket, vault watcher, backups, templates, assistant |
+| `backend/vault_parser.py` | Task, project and section storage |
+| `backend/activity_db.py` | Settings and activity log |
+
+## Startup
+1. `activity_db` initialises its schema on import.
+2. The vault watcher starts.
+3. An automatic backup is zipped (see [[Backups and Templates]]).
+
+## Inside
+- [[API]]
+- [[Storage]]
+- [[Assistant]]
+
+Up: [[Architecture]]

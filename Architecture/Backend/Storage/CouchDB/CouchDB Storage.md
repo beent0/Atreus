@@ -1,0 +1,20 @@
+---
+level: 4
+tags: [architecture]
+---
+
+# CouchDB storage
+
+One database, `atreus` (override with `COUCHDB_DB`), created at startup. Documents are told apart by `type`.
+
+| `type` | `_id` |
+| --- | --- |
+| `task` | the task ID; `archived: true` marks the archive |
+| `project` | `project_{name lowercased}` |
+| `section` | `section_{project}_{name}`, lowercased |
+| `settings` | `settings` |
+| `activity` | generated |
+
+See [[Couch Behaviour]] for where it differs from Markdown.
+
+Up: [[Storage]]
