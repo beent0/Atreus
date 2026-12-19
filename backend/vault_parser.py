@@ -356,8 +356,7 @@ def get_projects() -> List[Dict[str, Any]]:
 
 def create_project(project_name: str) -> bool:
     """Creates a new project file."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project_name}.md")
+    filepath = project_file(project_name)
     
     # Handle subdirectories if needed
     os.makedirs(os.path.dirname(filepath), exist_ok=True)

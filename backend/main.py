@@ -299,6 +299,7 @@ def list_projects():
 
 @app.post("/api/projects")
 def add_project(project: ProjectModel):
+    require_project_name(project.name)
     try:
         success = create_project(project.name)
         if not success:

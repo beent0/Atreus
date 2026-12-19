@@ -66,3 +66,14 @@ def test_a_symlinked_vault_folder_still_works(app_dirs, make_task):
     (app_dirs.vault / "Shared").symlink_to(elsewhere)
     vault_parser.save_task(make_task(project="Shared/List"))
     assert "^task01" in (elsewhere / "List.md").read_text(encoding="utf-8")
+
+
+def test_new_project_cannot_be_outside_the_vault(app_dirs, client):
+    for name in bad_names(app_dirs):
+        assert client.post("/api/projects", json={"name": name}).status_code == 400
+    assert outside(app_dirs) == []
+
+
+def test_assistant_cannot_create_a_project_outside_the_vault(app_dirs, client, monkeypatch):
+    assert reply(client, monkeypatch, "[ACTION: CREATE_PROJECT | name: ../outside]").status_code == 200
+    assert outside(app_dirs) == []
