@@ -15,6 +15,7 @@ Tasks are Markdown files in `./data/vault`, which you can open in Obsidian. Sett
 ```sh
 docker compose pull && docker compose up -d
 ```
+`latest` is the newest release. To stay on one, replace `latest` in `docker-compose.yml` with its tag, such as `v1.0.0`. The Android APK of each release is on the [releases page](https://github.com/beent0/Atreus/releases).
 
 ## AI assistant (optional)
 Run Ollama on the host with `OLLAMA_HOST=0.0.0.0`, then set the Ollama URL in Settings to `http://host.docker.internal:11434`.

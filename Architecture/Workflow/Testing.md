@@ -26,7 +26,7 @@ node --test tests/unit/*.test.js
 python -m unittest discover -s scripts
 ```
 
-GitHub runs all of it, plus the notes checker's tests (`python -m unittest discover -s scripts`), on every pull request and on `main`. It does not hold back the image build (see [[Docker]]).
+GitHub runs all of it, plus the notes checker's tests (`python -m unittest discover -s scripts`), on every pull request, on `main`, and again before a release, which stops if any of it fails (see [[Docker]]).
 
 ## Rules
 - A bug fix adds a regression test named for its issue.

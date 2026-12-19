@@ -5,15 +5,36 @@ sources:
   - build-apk.sh
   - capacitor.config.json
   - package.json
+  - .github/workflows/release.yml
+  - scripts/android-release.gradle
+  - scripts/release_version.py
 ---
 
 # Android
 
 Capacitor wrapper (`com.bento.atreus`) around `frontend/`. `build-apk.sh` creates the `android/` project (not committed) and syncs the assets and plugins (`npx cap sync`); Gradle or Android Studio builds the APK.
 
-It installs `@capacitor/app`, so the system Back button steps back through the app's history: [[Views]].
+It includes `@capacitor/app`, so the system Back button steps back through the app's history: [[Views]].
 
 The app bundles the frontend, so set the server address in Settings ([[Server Address and Offline]]). Frontend changes need a rebuild of the APK.
+
+The server is usually plain `http` on the LAN or tailnet, so `capacitor.config.json` allows cleartext traffic and serves the app from `http://localhost` (an `https` page could not call an `http` server).
+
+## Release
+Each release ([[Docker]]) attaches `atreus-vX.Y.Z.apk`, signed with the same key every time, so it installs over the previous one. The workflow generates `android/` afresh and appends `scripts/android-release.gradle` to it: `versionName` is the tag, and `versionCode` is MAJOR×1000000 + MINOR×1000 + PATCH (`scripts/release_version.py`, each part at most 999).
+
+A build from `build-apk.sh` is signed with a debug key, so Android will not install one kind over the other: uninstall first, then set the server address again.
+
+## Signing key
+Create it once and keep a backup outside the repository. Without it, a new APK cannot update an installed one.
+
+```sh
+keytool -genkeypair -v -keystore atreus.keystore -alias atreus -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 atreus.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD   # prompts for the value
+gh secret set ANDROID_KEY_ALIAS           # atreus
+gh secret set ANDROID_KEY_PASSWORD        # same as the store password
+```
 
 Related: [[Frontend]]
 
