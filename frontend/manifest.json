@@ -1,11 +1,11 @@
 {
-  "name": "Atreus Tasks Vault",
+  "name": "Atreus",
   "short_name": "Atreus",
-  "description": "Premium self-hosted task management powered by Obsidian Vault.",
+  "description": "Self-hosted task management powered by Obsidian Vault.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#080b11",
-  "theme_color": "#080b11",
+  "background_color": "#0a1118",
+  "theme_color": "#0a1118",
   "orientation": "any",
   "icons": [
     {

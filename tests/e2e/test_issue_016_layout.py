@@ -1,4 +1,6 @@
-"""The header and the sidebar keep their size on every view (#16)."""
+"""The header and the sidebar keep their size on every view (#16).
+
+Today is the exception: it wears the taller signature header (#42)."""
 from playwright.sync_api import expect
 
 VIEWS = ["inbox", "today", "upcoming", "calendar", "matrix", "workload"]
@@ -34,7 +36,7 @@ def test_desktop_header_and_sidebar_keep_their_size(page, server):
                       ".getPropertyValue('--sidebar-width'))"),
     ))
     for view, (header, sidebar, declared) in sizes.items():
-        assert (view, header, sidebar) == (view, 56, declared)
+        assert (view, header, sidebar) == (view, 236 if view == "today" else 56, declared)
 
 
 def test_phone_header_keeps_its_size_and_its_last_button_stays_on_screen(phone, server):
@@ -46,5 +48,5 @@ def test_phone_header_keeps_its_size_and_its_last_button_stays_on_screen(phone, 
         return phone.locator(".main-header").bounding_box()["height"], box["x"] + box["width"]
 
     for view, (header, right) in visit_every_view(phone, measure).items():
-        assert (view, header) == (view, 64)
+        assert (view, header) == (view, 236 if view == "today" else 64)
         assert right <= 412, view
