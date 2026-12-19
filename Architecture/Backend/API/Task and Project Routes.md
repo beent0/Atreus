@@ -18,9 +18,12 @@ sources:
 | `POST /api/tasks/{project}/{id}/unarchive` | Restore as incomplete |
 | `GET /api/archive` | Archived tasks, newest completion first |
 | `GET, POST /api/projects` | List, create |
-| `DELETE /api/projects/{name}` | Delete the project and its tasks |
+| `DELETE /api/projects?name=` | Delete the project and its tasks |
+| `DELETE /api/projects/{name}` | The same, for names without `/` |
 | `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename |
 | `DELETE /api/projects/{name}/sections/{section}` | Delete (in Markdown, along with its tasks) |
+
+Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. These routes reject absolute names and names with a `..` segment with 400. Names in request bodies are not checked.
 
 ## Task fields (`TaskModel`)
 `id`, `title`, `completed`, `priority` (1 high to 4 none), `due_date`, `due_time`, `deadline`, `is_deadline`, `recurring`, `completion_date`, `labels`, `project`, `section`, `parent_id`, `comments`, `indent_level`.
