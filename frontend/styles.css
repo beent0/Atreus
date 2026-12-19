@@ -823,6 +823,19 @@ body {
     margin-bottom: 10px;
 }
 
+.today-group-title h3 {
+    margin: 0;
+    font: inherit;
+}
+
+.today-group-title.overdue {
+    color: var(--war-text);
+}
+
+.today-group-title .btn {
+    min-height: 44px;
+}
+
 .section-block-title {
     display: flex;
     justify-content: space-between;

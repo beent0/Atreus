@@ -973,6 +973,9 @@ function renderTasksList(taskList) {
             if (!sections[secName]) sections[secName] = [];
             sections[secName].push(task);
         });
+    } else if (state.activeView === 'today' && taskList.some(t => isOverdue(t.due_date))) {
+        sections['Overdue'] = taskList.filter(t => isOverdue(t.due_date));
+        sections['Today'] = taskList.filter(t => !isOverdue(t.due_date));
     } else {
         // Flat list view: keep all tasks in a single default list
         sections['Default'] = taskList;
@@ -1026,6 +1029,8 @@ function renderTasksList(taskList) {
         secBlock.className = 'section-block';
         secBlock.dataset.section = secName;
         
+        const onToday = !state.activeProject && state.activeView === 'today';
+
         // Register drop zone for section block
         secBlock.addEventListener('dragover', (e) => {
             e.preventDefault();
@@ -1042,7 +1047,8 @@ function renderTasksList(taskList) {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            if (!task) return;
+            // Today's groups are dates, not sections a task can be filed in.
+            if (!task || onToday) return;
             
             // Set the target section
             task.section = secName === 'Default' ? '' : secName;
@@ -1116,10 +1122,18 @@ function renderTasksList(taskList) {
             secBlock.appendChild(titleEl);
         }
         
+        if (onToday && secName !== 'Default') {
+            secBlock.appendChild(todayGroupTitle(secName, sections[secName]));
+        }
+        
         const flow = document.createElement('div');
         flow.className = 'tasks-flow';
         
-        const sorted = sortTasks(sections[secName]);
+        let sorted = sortTasks(sections[secName]);
+        // What is left of today runs by the clock; the rest keeps the chosen order.
+        if (onToday && secName !== 'Overdue') {
+            sorted = sorted.sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
+        }
         
         if (sorted.length === 0) {
             secBlock.classList.add('section-empty');
@@ -1154,8 +1168,10 @@ function renderTasksList(taskList) {
                 let tagsHtml = '';
                 
                 // Due date & time tag
-                if (task.due_date || task.due_time) {
-                    const dateStr = task.due_date ? formatDateFriendly(task.due_date) : '';
+                // Today's own list does not repeat "Today" on every row.
+                const impliedDate = onToday && task.due_date === getTodayISO();
+                if ((task.due_date && !impliedDate) || task.due_time) {
+                    const dateStr = task.due_date && !impliedDate ? formatDateFriendly(task.due_date) : '';
                     const timeStr = task.due_time ? task.due_time : '';
                     const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
                     const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
@@ -1297,6 +1313,30 @@ function renderTasksList(taskList) {
         addSecContainer.appendChild(btnAddSec);
         flowEl.appendChild(addSecContainer);
     }
+}
+
+// The time a task is set for today, sorting the ones without any after the rest.
+function timeOfDay(task) {
+    const [date] = (task.deadline || '').split(' ');
+    const otherDay = date.includes('-') && date !== task.due_date;
+    return (otherDay ? task.due_time : deadlineFormTime(task)) || '99:99';
+}
+
+function todayGroupTitle(name, tasks) {
+    const title = document.createElement('div');
+    title.className = `section-block-title today-group-title ${name === 'Overdue' ? 'overdue' : ''}`;
+    title.innerHTML = `<h3>${name}</h3>`;
+    if (name === 'Overdue') {
+        const move = document.createElement('button');
+        move.type = 'button';
+        move.className = 'btn btn-secondary-sm';
+        move.textContent = 'Move all to today';
+        move.onclick = () => applyTaskChanges(
+            tasks.map(t => ({ id: t.id, updates: dueDateChange(t, getTodayISO()) })),
+            `Moved ${tasks.length === 1 ? '1 task' : `${tasks.length} tasks`} to today`);
+        title.appendChild(move);
+    }
+    return title;
 }
 
 // ----------------- SECTION MANAGEMENT ACTIONS -----------------
@@ -1975,6 +2015,17 @@ function isUrgent(task, today) {
     return task.due_date <= today;
 }
 
+// A new due date for a task whose deadline, if any, stays where it is.
+function dueDateChange(task, due_date) {
+    const change = { due_date };
+    // A deadline without a day of its own takes the due date's, so pin the old one.
+    const hasDeadline = task.is_deadline || task.deadline;
+    if (hasDeadline && task.due_date && !(task.deadline || '').includes('-')) {
+        change.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
+    }
+    return change;
+}
+
 // What a drop on a quadrant changes: only what its meaning asks for, never a lower priority.
 function matrixMove(task, quadrant) {
     const important = quadrant === 'q1' || quadrant === 'q2';
@@ -1988,12 +2039,7 @@ function matrixMove(task, quadrant) {
         const labels = (task.labels || []).filter(l => l !== opposite);
         if (labels.length !== (task.labels || []).length) updates.labels = labels;
         if (urgent !== isUrgent({ ...task, labels }, today)) {
-            updates.due_date = urgent ? today : getTomorrowISO();
-            // A deadline without a day of its own takes the due date's, so pin the old one.
-            const hasDeadline = task.is_deadline || task.deadline;
-            if (hasDeadline && task.due_date && !(task.deadline || '').includes('-')) {
-                updates.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
-            }
+            Object.assign(updates, dueDateChange(task, urgent ? today : getTomorrowISO()));
         }
     }
     return { updates };
