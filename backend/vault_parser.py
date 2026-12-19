@@ -447,6 +447,10 @@ def delete_project(project_name: str) -> bool:
         return True
     return False
 
+def section_name(value: str) -> str:
+    """The section a value names; a blank one means Default."""
+    return (value or "").strip() or "Default"
+
 def build_markdown_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
@@ -497,8 +501,9 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         
     # Section override
     sec = ""
-    if task.get("section") and task["section"] not in ("Default", "Tasks"):
-        sec = f" [section:: {task['section']}]"
+    section = section_name(task.get("section"))
+    if section not in ("Default", "Tasks"):
+        sec = f" [section:: {section}]"
         
     return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{sec} ^{task['id']}"
 
@@ -621,7 +626,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
 def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     """Appends a task to a project file under its target section."""
     project = task["project"]
-    section = task.get("section", "Default")
+    section = section_name(task.get("section"))
     
     filepath = project_file(project)
     if not os.path.exists(filepath):
