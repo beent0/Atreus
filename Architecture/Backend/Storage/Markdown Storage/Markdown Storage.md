@@ -16,13 +16,14 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | In the vault | Means |
 | --- | --- |
 | `Work.md`, `Uni/Maths.md` | Project `Work`, `Uni/Maths` |
-| `##` or `###` heading | Section (tasks above any heading are in `Default`) |
+| `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
 | Checkbox line | Task, see [[Task Line Format]] |
 | Indented checkbox | Subtask (`parent_id`) |
 | Other indented line | Comment on the task above |
 | `Archive/{project}.md` | Archived tasks |
 
 ## Behaviour
+- A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place (`same_section`).
 - **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one.
 - Every request re-reads the files; there is no cache or lock.
 - Changing a task's section or project moves its whole block, including children. Moving, archiving and unarchiving write the task's comments twice.
