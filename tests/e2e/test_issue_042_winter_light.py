@@ -95,8 +95,12 @@ def test_text_colours_contrast_with_every_surface(page, surface, text):
 def test_chips_and_badges_are_readable(page, server, selector):
     fill_vault(page, server)
     page.evaluate("view => switchView(view)", "matrix" if "badge" in selector else "calendar")
-    colour, background = page.locator(selector).first.evaluate(
-        "el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]")
+    expect(page.locator(selector).first).to_be_attached()
+    # Find and read in one step: a live sync may redraw the view and detach an element held from before.
+    colour, background = page.evaluate("""selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return [style.color, style.backgroundColor];
+    }""", selector)
     assert contrast(rgb_colors(colour)[0], rgb_colors(background)[0]) >= 4.5
 
 
