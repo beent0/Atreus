@@ -5,7 +5,7 @@ tags: [architecture]
 
 # Sync
 
-The client holds a copy of the data and refetches all of it (`syncAllData`): tasks, projects, sections, stats.
+The client holds a copy of the data and refetches it with `syncAllData`: tasks, projects, stats and the open project's sections (not settings).
 
 Refetch happens:
 - on a `{"type": "sync_tasks"}` WebSocket message, sent after server-side changes

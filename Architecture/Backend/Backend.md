@@ -16,7 +16,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 ## Startup
 1. `activity_db` initialises its schema on import.
 2. The vault watcher starts.
-3. An automatic backup is zipped (see [[Backups and Templates]]).
+3. In Markdown mode, an automatic backup is zipped (see [[Backups and Templates]]).
 
 ## Inside
 - [[API]]

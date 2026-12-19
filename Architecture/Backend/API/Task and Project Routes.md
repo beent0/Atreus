@@ -17,7 +17,7 @@ tags: [architecture]
 | `GET, POST /api/projects` | List, create |
 | `DELETE /api/projects/{name}` | Delete the project and its tasks |
 | `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename |
-| `DELETE /api/projects/{name}/sections/{section}` | Delete |
+| `DELETE /api/projects/{name}/sections/{section}` | Delete (in Markdown, along with its tasks) |
 
 ## Task fields (`TaskModel`)
 `id`, `title`, `completed`, `priority` (1 high to 4 none), `due_date`, `due_time`, `deadline`, `is_deadline`, `recurring`, `completion_date`, `labels`, `project`, `section`, `parent_id`, `comments`, `indent_level`.

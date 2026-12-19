@@ -16,6 +16,6 @@ tags: [architecture]
 | `every day`, `week`, `month` or a weekday | recurrence (label only, see [[Task and Project Routes]]) |
 | `today`, `tomorrow`, `in 3 days`, weekday name | due date |
 
-A weekday means its next occurrence, never today. Weekday and `in X days` dates are formatted with `toISOString()`, which is UTC.
+A weekday means its next occurrence, never today. All dates, including `today` and `tomorrow`, come from `toISOString()`, so they are UTC dates and can differ from the local date near midnight.
 
 Up: [[Input]]

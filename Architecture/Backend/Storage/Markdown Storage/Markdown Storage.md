@@ -22,6 +22,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 ## Behaviour
 - **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one.
 - Every request re-reads the files; there is no cache or lock.
-- Changing a task's section or project moves its whole block, including children.
+- Changing a task's section or project moves its whole block, including children. Moving, archiving and unarchiving write the task's comments twice.
+- A project in a subfolder (`Uni/Maths`) has a `/` in its name, which the `{project}` routes do not match, so delete, archive and section actions should fail for it (read from the code, not run).
 
 Up: [[Storage]]

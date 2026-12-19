@@ -14,7 +14,7 @@ tags: [architecture]
 | Calendar | `renderCalendar` |
 | Priority Matrix | `renderPriorityMatrix` |
 | Workload | `renderWorkloadMap` |
-| Filters and Tags | `renderLabelsCloud`, `runFilterQuery` |
+| Filters & Tags | `renderLabelsCloud`, `runFilterQuery` |
 | Archive and Activity | `renderAnalytics` |
 | Backups | `fetchBackups`, `renderBackups` |
 | Settings | `populateSettingsForm` |
