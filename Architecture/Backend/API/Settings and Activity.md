@@ -24,7 +24,8 @@ With `OBSIDIAN_VAULT_PATH` set, a posted `obsidian_vault_path` is ignored and th
 
 - an absolute path to an existing folder (it is not created)
 - not `/`, the home folder, the repo root, or a folder that holds one of them
-- `ObsidianVault/` in the repo root, or a folder with `.obsidian/`, or one whose files outside hidden files and folders are all `.md` (an empty folder counts)
+- inside the repo root, only `ObsidianVault/` and its subfolders
+- `ObsidianVault/` itself (also when it is a link), or a folder with `.obsidian/`, or one whose files outside hidden files and folders are all `.md` (an empty folder counts)
 
 Restore runs the same check ([[Backups and Templates#Restore]]).
 
