@@ -13,7 +13,7 @@ sources:
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
 - A title quick add has already read is not read again until it is changed, so words left in it (the `monday` of `monday meeting tomorrow`) do not overwrite the first reading.
 - The form opens More options when the text fills a field there.
-- A time is written to the task line only with a due date or a hard deadline, so quick add gives a time typed on its own today's date.
+- A time is written to the task line only with a due date or a hard deadline, so quick add gives a time typed on its own today's date (not when it is a deadline).
 
 | Type | Sets |
 | --- | --- |
