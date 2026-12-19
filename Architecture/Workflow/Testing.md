@@ -23,13 +23,14 @@ pip install -r requirements-dev.txt
 playwright install --only-shell chromium
 pytest
 node --test tests/unit/*.test.js
+python -m unittest discover -s scripts
 ```
 
-GitHub runs all of it on every pull request and on `main`. It does not hold back the image build (see [[Docker]]).
+GitHub runs all of it, plus the notes checker's tests (`python -m unittest discover -s scripts`), on every pull request and on `main`. It does not hold back the image build (see [[Docker]]).
 
 ## Rules
 - A bug fix adds a regression test named for its issue.
-- A known, unfixed bug has a test marked `xfail(strict=True)` (`todo` in Node). Remove the mark with the fix.
+- A known, unfixed bug has a test marked `xfail(strict=True, raises=AssertionError)`. In Node, the test asserts the wrong result. Either fails once the bug is fixed: update it with the fix.
 - Tests use temporary folders (`tests/conftest.py`, `tests/e2e/serve.py`), never the real vault or backups.
 - CouchDB is only tested with a faked `requests`.
 
