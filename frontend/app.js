@@ -644,10 +644,10 @@ function renderSidebar() {
         li.innerHTML = `
             <div class="project-item-left">
                 <div class="project-item-dot" style="background-color: var(--accent);"></div>
-                <span>${p.name}</span>
+                <span>${escapeHtml(p.name)}</span>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
-                <span class="badge">${p.active_count || ''}</span>
+                <span class="badge">${escapeHtml(p.active_count || '')}</span>
                 <button class="btn-delete-project" onclick="event.stopPropagation(); triggerDeleteProject('${p.name}')">
                     <i class="fa-regular fa-trash-can"></i>
                 </button>
@@ -902,7 +902,7 @@ function renderTasksList(taskList) {
                     const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                     tagsHtml += `
                         <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-regular fa-clock"></i> ${displayDate}
+                            <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
                         </span>
                     `;
                 }
@@ -944,7 +944,7 @@ function renderTasksList(taskList) {
                     
                     tagsHtml += `
                         <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="${isLate ? '' : 'background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;'}">
-                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${displayStr}
+                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${escapeHtml(displayStr)}
                         </span>
                     `;
                 }
@@ -953,7 +953,7 @@ function renderTasksList(taskList) {
                 if (task.recurring) {
                     tagsHtml += `
                         <span class="task-tag recur-tag">
-                            <i class="fa-solid fa-arrows-rotate"></i> ${task.recurring}
+                            <i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}
                         </span>
                     `;
                 }
@@ -963,7 +963,7 @@ function renderTasksList(taskList) {
                     task.labels.forEach(l => {
                         tagsHtml += `
                             <span class="task-tag">
-                                <i class="fa-solid fa-tag"></i> ${l}
+                                <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
                             </span>
                         `;
                     });
@@ -973,14 +973,14 @@ function renderTasksList(taskList) {
                 if (!state.activeProject) {
                     tagsHtml += `
                         <span class="task-tag project-tag">
-                            <i class="fa-solid fa-folder-open"></i> ${task.project}
+                            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                         </span>
                     `;
                     
                     if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
                         tagsHtml += `
                             <span class="task-tag section-tag" style="background-color:rgba(154, 75, 255, 0.08); color:var(--accent); border:1px solid rgba(154, 75, 255, 0.2);">
-                                <i class="fa-solid fa-bars-staggered"></i> ${task.section}
+                                <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
                             </span>
                         `;
                     }
@@ -991,7 +991,7 @@ function renderTasksList(taskList) {
                 if (task.comments && task.comments.length > 0) {
                     commentsHtml = `
                         <div class="task-comments-list">
-                            ${task.comments.map(c => `<div class="task-comment-item">• ${c}</div>`).join('')}
+                            ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
                         </div>
                     `;
                 }
@@ -1003,7 +1003,7 @@ function renderTasksList(taskList) {
                         </button>
                     </div>
                     <div class="task-details" onclick="openEditTaskModal('${task.id}')">
-                        <div class="task-title">${task.title}</div>
+                        <div class="task-title">${escapeHtml(task.title)}</div>
                         <div class="task-meta">
                             ${tagsHtml}
                         </div>
@@ -1264,10 +1264,10 @@ function renderTasksListIntoFlow(taskList, flowEl) {
                 </button>
             </div>
             <div class="task-details" onclick="openEditTaskModal('${task.id}')">
-                <div class="task-title">${task.title}</div>
+                <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
-                    <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${task.project}</span>
-                    ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${task.recurring}</span>` : ''}
+                    <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
+                    ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}</span>` : ''}
                 </div>
             </div>
         `;
@@ -1431,7 +1431,7 @@ function renderLabelsCloud() {
     sortedTags.forEach(t => {
         const btn = document.createElement('span');
         btn.className = 'cloud-tag';
-        btn.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${t} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
+        btn.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${escapeHtml(t)} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
         btn.onclick = () => {
             // Apply tag filter in text box
             document.getElementById('filter-query-input').value = `@${t}`;
@@ -1534,7 +1534,7 @@ async function renderAnalytics() {
                 task.labels.forEach(l => {
                     tagsHtml += `
                         <span class="task-tag">
-                            <i class="fa-solid fa-tag"></i> ${l}
+                            <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
                         </span>
                     `;
                 });
@@ -1542,14 +1542,14 @@ async function renderAnalytics() {
             // Project tag
             tagsHtml += `
                 <span class="task-tag project-tag">
-                    <i class="fa-solid fa-folder-open"></i> ${task.project}
+                    <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                 </span>
             `;
             // Section tag if exists
             if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
                 tagsHtml += `
                     <span class="task-tag" style="background-color:rgba(255,255,255,0.03); border:1px solid var(--border-color);">
-                        <i class="fa-solid fa-circle-nodes"></i> ${task.section}
+                        <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
                     </span>
                 `;
             }
@@ -1568,7 +1568,7 @@ async function renderAnalytics() {
             if (task.comments && task.comments.length > 0) {
                 commentsHtml = `
                     <div class="task-comments-list">
-                        ${task.comments.map(c => `<div class="task-comment-item">• ${c}</div>`).join('')}
+                        ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
                     </div>
                 `;
             }
@@ -1580,7 +1580,7 @@ async function renderAnalytics() {
                     </button>
                 </div>
                 <div class="task-details" style="cursor:default; flex-grow:1;">
-                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted); font-weight:500;">${task.title}</div>
+                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted); font-weight:500;">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
                         ${tagsHtml}
                     </div>
@@ -1660,8 +1660,8 @@ async function fetchActivityLogs() {
                 </div>
                 <div class="activity-log-details">
                     <div class="activity-log-title">
-                        You <strong>${actionText}</strong> <code>${log.task_title}</code>
-                        <span>in 📁${log.project}</span>
+                        You <strong>${actionText}</strong> <code>${escapeHtml(log.task_title)}</code>
+                        <span>in 📁${escapeHtml(log.project)}</span>
                     </div>
                     <div class="activity-log-time">${timeFormatted}</div>
                 </div>
@@ -1770,7 +1770,7 @@ function renderPriorityMatrix() {
                 const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                 tagsHtml += `
                     <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="font-size:10px; padding:2px 6px;">
-                        <i class="fa-regular fa-clock"></i> ${displayDate}
+                        <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
                     </span>
                 `;
             }
@@ -1790,10 +1790,10 @@ function renderPriorityMatrix() {
                     </button>
                 </div>
                 <div class="task-details" onclick="openEditTaskModal('${task.id}')" style="flex-grow:1;">
-                    <div class="task-title" style="font-size:13px; font-weight:500;">${task.title}</div>
+                    <div class="task-title" style="font-size:13px; font-weight:500;">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
                         <span class="task-tag project-tag" style="font-size:10px; padding:2px 6px;">
-                            <i class="fa-solid fa-folder-open"></i> ${task.project}
+                            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                         </span>
                         ${tagsHtml}
                     </div>
@@ -1823,8 +1823,8 @@ function renderBackups() {
         
         tr.innerHTML = `
             <td><strong>${timeFormatted}</strong></td>
-            <td><code style="color:var(--accent); font-weight:600;">${b.filename}</code></td>
-            <td>${b.size_kb} KB</td>
+            <td><code style="color:var(--accent); font-weight:600;">${escapeHtml(b.filename)}</code></td>
+            <td>${escapeHtml(b.size_kb)} KB</td>
             <td>
                 <button class="btn btn-secondary-sm" onclick="triggerRestoreBackup('${b.filename}')">
                     <i class="fa-solid fa-rotate-left"></i> Restore Vault
@@ -2937,7 +2937,7 @@ function showTaskContextMenu(e, taskId) {
         
         <li class="context-menu-item">
             <span class="menu-label">
-                <i class="fa-solid fa-flag" style="color: var(--prio-${task.priority});"></i> Priority
+                <i class="fa-solid fa-flag" style="color: var(--prio-${escapeHtml(task.priority)});"></i> Priority
             </span>
             <i class="fa-solid fa-chevron-right submenu-arrow"></i>
             <ul class="context-menu-submenu">
@@ -3110,7 +3110,7 @@ function renderWorkloadMap() {
                     <label for="workload-project-filter" style="font-size:13px; color:var(--text-secondary); margin:0; white-space:nowrap;">Filter by Project:</label>
                     <select id="workload-project-filter" class="form-control" style="width:180px; height:34px; padding: 4px 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); cursor:pointer;">
                         <option value="all">All Projects</option>
-                        ${state.projects.map(p => `<option value="${p.name}" ${selectedProj === p.name ? 'selected' : ''}>${p.name}</option>`).join('')}
+                        ${state.projects.map(p => `<option value="${escapeHtml(p.name)}" ${selectedProj === p.name ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -3347,7 +3347,7 @@ function renderWorkloadMap() {
         dateBlock.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <span class="badge" style="background:rgba(255, 74, 74, 0.08); color:var(--prio-1); border:1px solid rgba(255, 74, 74, 0.2); font-weight:800; font-size:12px; padding:4px 10px; border-radius: 6px;">
-                    <i class="fa-regular fa-calendar"></i> ${formatDateDMY(date)}
+                    <i class="fa-regular fa-calendar"></i> ${escapeHtml(formatDateDMY(date))}
                 </span>
                 <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:rgba(154, 75, 255, 0.08); border:1px solid rgba(154, 75, 255, 0.15); padding:3px 10px; border-radius:12px;">
                     ${tasks.length} Overlapping Tasks
@@ -3358,16 +3358,16 @@ function renderWorkloadMap() {
                     const prioColor = t.priority === 1 ? 'var(--prio-1)' : 
                                      t.priority === 2 ? 'var(--prio-2)' : 
                                      t.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-                    const deadlineHtml = t.deadline ? `<span style="font-size:10px; color:#FF6B6B; background:rgba(255, 74, 74, 0.05); padding:2px 6px; border-radius:4px; border:1px solid rgba(255, 74, 74, 0.15);"><i class="fa-solid fa-hourglass-half"></i> ${formatDeadlineDMY(t.deadline)}</span>` : '';
+                    const deadlineHtml = t.deadline ? `<span style="font-size:10px; color:#FF6B6B; background:rgba(255, 74, 74, 0.05); padding:2px 6px; border-radius:4px; border:1px solid rgba(255, 74, 74, 0.15);"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(formatDeadlineDMY(t.deadline))}</span>` : '';
                     return `
                         <div style="display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--text-primary); padding: 6px 0; border-bottom:1px solid rgba(255,255,255,0.03);">
                             <div style="display:flex; align-items:center; gap:8px;">
                                 <i class="fa-solid fa-flag" style="color:${prioColor}; font-size:12px;"></i>
-                                <span>${t.title}</span>
+                                <span>${escapeHtml(t.title)}</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:8px;">
                                 ${deadlineHtml}
-                                <span class="task-tag project-tag" style="margin:0;"><i class="fa-solid fa-folder-open"></i> ${t.project}</span>
+                                <span class="task-tag project-tag" style="margin:0;"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(t.project)}</span>
                             </div>
                         </div>
                     `;
@@ -3407,7 +3407,7 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
             const prioIcon = t.priority === 1 ? '🔺' : t.priority === 2 ? '🔸' : t.priority === 3 ? '🔹' : '▫️';
             return `<div style="margin-top: 4px; display:flex; align-items:flex-start; gap:6px;">
                 <span>${prioIcon}</span>
-                <span>${t.title}</span>
+                <span>${escapeHtml(t.title)}</span>
             </div>`;
         }).join('');
     }
@@ -3421,7 +3421,7 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
                     Upcoming prep tasks:
                 </div>
                 <div style="max-height: 80px; overflow-y: auto; color: var(--text-muted); font-size: 11px;">
-                    ${upcomingTasks.map(t => `<div>• ${t.title}</div>`).join('')}
+                    ${upcomingTasks.map(t => `<div>• ${escapeHtml(t.title)}</div>`).join('')}
                 </div>
             `;
         }
@@ -3429,7 +3429,7 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
     
     tooltip.innerHTML = `
         <div style="font-weight:800; border-bottom:1px solid var(--border-color); padding-bottom:6px; margin-bottom:6px; color:var(--accent); font-family:var(--font-heading);">
-            ${formatDateDMY(dateStr)}
+            ${escapeHtml(formatDateDMY(dateStr))}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-weight:600;">
             <span style="color:var(--text-secondary);">Workload Index:</span>

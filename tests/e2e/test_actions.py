@@ -1,5 +1,4 @@
 """Editing, menus, settings and live refresh."""
-import pytest
 from playwright.sync_api import expect
 
 from test_app import eventually, row
@@ -73,7 +72,6 @@ def test_a_change_made_outside_the_app_appears(page, server):
     expect(row(page, "Written in Obsidian")).to_be_visible(timeout=6000)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug #26: titles are not escaped")
 def test_a_title_with_html_is_shown_as_text(page, server):
     (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Use <b>bold</b> ^html01\n")
     page.reload()
