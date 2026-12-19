@@ -1329,6 +1329,7 @@ function renderTasksListIntoFlow(taskList, flowEl) {
 
 // ----------------- CALENDAR RENDERING -----------------
 let calendarCurrentDate = new Date();
+let calendarSelectedDate = null; // the day listed under the grid on a phone
 
 function renderCalendar() {
     const gridEl = document.getElementById('calendar-grid-days');
@@ -1348,6 +1349,12 @@ function renderCalendar() {
         } else {
             headerEl.innerHTML = '<div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>';
         }
+    }
+    
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+    if (!calendarSelectedDate || !calendarSelectedDate.startsWith(monthPrefix)) {
+        const today = getTodayISO();
+        calendarSelectedDate = today.startsWith(monthPrefix) ? today : `${monthPrefix}-01`;
     }
     
     // First day of month
@@ -1374,6 +1381,9 @@ function renderCalendar() {
             cell.classList.add('today');
         }
         
+        cell.dataset.date = dateStr;
+        cell.setAttribute('aria-selected', String(dateStr === calendarSelectedDate));
+        
         cell.innerHTML = `
             <div class="day-number">${day}</div>
             <div class="day-tasks"></div>
@@ -1382,6 +1392,13 @@ function renderCalendar() {
         // Find tasks due on this date
         const dayTasks = state.tasks.filter(t => t.due_date === dateStr);
         const tasksBox = cell.querySelector('.day-tasks');
+        
+        if (dayTasks.length > 0) {
+            const count = document.createElement('span');
+            count.className = 'cal-day-count';
+            count.textContent = dayTasks.length;
+            cell.appendChild(count);
+        }
         
         dayTasks.forEach(task => {
             const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
@@ -1449,12 +1466,38 @@ function renderCalendar() {
             }
         });
         
-        // Click day to quick-add task for that day
+        // A click adds a task on that day; on a phone it lists the day's tasks.
         cell.onclick = () => {
-            openAddTaskModal(dateStr);
+            if (!isPhone()) {
+                openAddTaskModal(dateStr);
+                return;
+            }
+            calendarSelectedDate = dateStr;
+            renderCalendar();
         };
         
         gridEl.appendChild(cell);
+    }
+    
+    renderCalendarDayPanel();
+}
+
+function renderCalendarDayPanel() {
+    const flowEl = document.getElementById('cal-day-tasks');
+    flowEl.innerHTML = '';
+    // CSS hides the panel on wider screens, so leave it empty there.
+    if (!isPhone()) return;
+    
+    const date = calendarSelectedDate;
+    document.getElementById('cal-day-title').textContent = new Date(`${date}T00:00`)
+        .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    document.getElementById('cal-day-add').onclick = () => openAddTaskModal(date);
+    
+    const tasks = state.tasks.filter(t => t.due_date === date);
+    if (tasks.length === 0) {
+        flowEl.innerHTML = '<div class="input-tip">No tasks on this day</div>';
+    } else {
+        renderTasksListIntoFlow(tasks, flowEl);
     }
 }
 
@@ -2238,6 +2281,11 @@ function setupEventListeners() {
     });
     
     setupRescheduleSheet();
+    
+    // Turning the phone can cross the breakpoint the calendar is drawn for.
+    window.matchMedia('(max-width: 576px)').addEventListener('change', () => {
+        if (state.activeView === 'calendar') renderCalendar();
+    });
     
     // Quick Add Button bindings
     document.getElementById('sidebar-quick-add-btn').onclick = () => openAddTaskModal();

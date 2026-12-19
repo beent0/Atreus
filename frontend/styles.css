@@ -1213,6 +1213,12 @@ body {
     text-decoration: line-through;
 }
 
+/* Phone only, see the 576px rules. */
+.cal-day-count,
+.cal-day-panel {
+    display: none;
+}
+
 /* ================= FILTERS & TAGS VIEW ================= */
 
 .filters-panel-grid {
@@ -2611,5 +2617,40 @@ body {
     #btn-reschedule-close {
         width: 44px;
         height: 44px;
+    }
+
+    .calendar-grid {
+        grid-auto-rows: 52px !important;
+    }
+    .calendar-day {
+        padding: 4px 0;
+        align-items: center;
+    }
+    .calendar-day[aria-selected="true"] {
+        border: 2px solid var(--accent);
+    }
+    .day-tasks {
+        display: none;
+    }
+    .cal-day-count {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--accent);
+    }
+    .cal-day-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 16px;
+    }
+    #cal-day-add {
+        min-height: 44px;
+        justify-content: center;
+    }
+    #cal-prev-month,
+    #cal-next-month {
+        min-width: 44px;
+        min-height: 44px;
     }
 }
