@@ -1,0 +1,27 @@
+// Applied by .github/workflows/release.yml to the generated android/app/build.gradle:
+// the version comes from the release tag, and the signing key from the repository secrets.
+def required = { String name ->
+    def value = System.getenv(name)
+    if (!value) throw new GradleException("$name is not set")
+    value
+}
+
+android {
+    defaultConfig {
+        versionName required('VERSION_NAME')
+        versionCode required('VERSION_CODE').toInteger()
+    }
+    signingConfigs {
+        release {
+            storeFile file(required('ANDROID_KEYSTORE_FILE'))
+            storePassword required('ANDROID_KEYSTORE_PASSWORD')
+            keyAlias required('ANDROID_KEY_ALIAS')
+            keyPassword required('ANDROID_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+}
