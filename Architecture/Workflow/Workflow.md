@@ -2,7 +2,7 @@
 level: 2
 tags: [architecture, workflow]
 sources:
-  - .github/workflows/docker-publish.yml
+  - .github/workflows/release.yml
   - AGENTS.md
 ---
 
@@ -18,6 +18,13 @@ Every feature or fix follows these steps. Asking for one authorizes its commits,
 6. **Review** the code and the notes: [[Feature Review]].
 7. **Push** the branch and open a PR, writing the body with `pr`.
 
-The user merges. A push to `main` publishes the `latest` Docker image (see [[Docker]]).
+The user merges. Merging to `main` publishes nothing.
+
+8. **Release** a big feature (a new feature or a visible redesign) once it is merged: from an up-to-date `main`, tag the next `vMAJOR.MINOR.PATCH` and push the tag. Asking for the feature's release is permission to tag; do not ask again. The tag publishes the APK and the Docker image ([[Android]], [[Docker]]). Each user updates their own machine; nothing is deployed for them.
+
+```sh
+git switch main && git pull
+git tag v1.2.0 && git push origin v1.2.0
+```
 
 Up: [[Architecture]]

@@ -6,7 +6,7 @@ sources:
   - docker-compose.yml
   - ZIMAOS_SETUP.md
   - update-zimaos.sh
-  - .github/workflows/docker-publish.yml
+  - .github/workflows/release.yml
 ---
 
 # Docker
@@ -22,7 +22,13 @@ sources:
 | `./data/backups`, `./data/templates` | Mounted over `/app/backups`, `/app/templates` |
 
 ## Release
-A push to `main` builds and publishes `latest` (`.github/workflows/docker-publish.yml`). Update with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main` and rebuilds on the server. Setup guide: `ZIMAOS_SETUP.md`.
+Pushing a tag `vMAJOR.MINOR.PATCH` runs `.github/workflows/release.yml`:
+
+1. The test suites ([[Testing]]).
+2. The signed APK ([[Android]]). A missing signing secret or a tag that is not on `main` stops here, with nothing published.
+3. The image, pushed as `ghcr.io/beent0/atreus:<tag>` and `latest`, then a GitHub Release with the APK and generated notes.
+
+`latest` is the tag released last, so do not tag an older version line. Merging to `main` publishes nothing. Each user updates their own machine with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main`, released or not, and rebuilds on the server. Setup guide: `ZIMAOS_SETUP.md`.
 
 ## Watch out
 - The app has no login (see [[API]]).

@@ -1,5 +1,9 @@
 {
   "appId": "com.bento.atreus",
   "appName": "Atreus",
-  "webDir": "frontend"
+  "webDir": "frontend",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
 }
