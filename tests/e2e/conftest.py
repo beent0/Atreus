@@ -56,9 +56,8 @@ def server(tmp_path):
         process.wait(timeout=10)
 
 
-@pytest.fixture
-def page(browser, server):
-    context = browser.new_context(service_workers="block", timezone_id="UTC")  # see #4
+def open_app(browser, server, **options):
+    context = browser.new_context(service_workers="block", timezone_id="UTC", **options)  # see #4
     # Fonts and icons come from CDNs; the tests must not depend on the network.
     context.route(lambda url: not url.startswith(server.url), lambda route: route.abort())
     page = context.new_page()
@@ -70,3 +69,14 @@ def page(browser, server):
     yield page
     context.close()
     assert errors == []
+
+
+@pytest.fixture
+def page(browser, server):
+    yield from open_app(browser, server)
+
+
+@pytest.fixture
+def phone(browser, server):
+    yield from open_app(browser, server, viewport={"width": 412, "height": 915},
+                        is_mobile=True, has_touch=True)

@@ -195,6 +195,7 @@ body {
     display: flex;
     flex-direction: column;
     height: 100%;
+    flex-shrink: 0;
     z-index: 100;
     transition: var(--transition-normal);
 }
@@ -471,7 +472,7 @@ body {
 /* ================= MAIN PANEL LAYOUT ================= */
 
 .main-panel {
-    flex-grow: 1;
+    flex: 1 1 0;
     height: 100%;
     background-color: var(--bg-viewport);
     backdrop-filter: var(--glass-blur);
@@ -483,6 +484,7 @@ body {
 
 .main-header {
     height: 56px;
+    flex-shrink: 0;
     padding: 0 28px;
     display: flex;
     align-items: center;
@@ -494,6 +496,7 @@ body {
     display: flex;
     align-items: center;
     gap: 16px;
+    min-width: 0;
 }
 
 .btn-sidebar-toggle {
@@ -510,6 +513,9 @@ body {
     font-size: 19px;
     font-weight: 800;
     letter-spacing: -0.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .view-subtitle {
@@ -523,13 +529,15 @@ body {
 
 .header-right {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 12px;
 }
 
 /* Viewport Content Panel */
 .viewport {
-    flex-grow: 1;
+    flex: 1 1 0;
+    min-height: 0;
     padding: 20px 28px;
     overflow-y: auto;
     position: relative;
@@ -559,6 +567,7 @@ body {
 
 /* Sync alert banner */
 .sync-banner {
+    flex-shrink: 0;
     background: rgba(154, 75, 255, 0.08);
     border-bottom: 1px solid rgba(154, 75, 255, 0.2);
     color: var(--text-primary);
