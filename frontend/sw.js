@@ -1,9 +1,9 @@
-const CACHE_NAME = 'atreus-cache-v6';
+const CACHE_NAME = 'atreus-cache-v7';
 const ASSETS = [
   './',
   './index.html',
   './styles.css?v=8',
-  './app.js?v=10',
+  './app.js?v=11',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

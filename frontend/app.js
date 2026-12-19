@@ -2063,6 +2063,25 @@ async function openAddTaskModal(defaultDate = null) {
 
 let activeEditingTask = null;
 
+// The time the edit form shows for a task.
+function deadlineFormTime(task) {
+    if (task.due_time) return task.due_time;
+    if (!task.deadline) return '';
+    if (task.deadline.includes(' ')) return task.deadline.split(' ')[1];
+    return task.deadline.includes(':') ? task.deadline : '';
+}
+
+// The deadline to save. `task` is the one being edited, null for a new task.
+function resolveDeadline(form, task) {
+    const { is_deadline, due_date, due_time } = form;
+    if (!is_deadline) return null;
+    if (task && task.deadline
+        && due_date === (task.due_date || null)
+        && due_time === (deadlineFormTime(task) || null)) return task.deadline;
+    if (due_date && due_time) return `${due_date} ${due_time}`;
+    return due_time || due_date || '23:59';
+}
+
 async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
@@ -2077,16 +2096,7 @@ async function openEditTaskModal(taskId) {
     const dueTimeEl = document.getElementById('task-input-due-time');
     const isDeadlineEl = document.getElementById('task-input-is-deadline');
     
-    // Determine time value
-    let timeVal = task.due_time || '';
-    if (!timeVal && task.deadline) {
-        if (task.deadline.includes(' ')) {
-            timeVal = task.deadline.split(' ')[1];
-        } else if (task.deadline.includes(':')) {
-            timeVal = task.deadline;
-        }
-    }
-    if (dueTimeEl) dueTimeEl.value = timeVal;
+    if (dueTimeEl) dueTimeEl.value = deadlineFormTime(task);
     if (isDeadlineEl) isDeadlineEl.checked = Boolean(task.is_deadline || task.deadline);
 
     document.getElementById('task-input-priority').value = task.priority;
@@ -2279,18 +2289,7 @@ function setupEventListeners() {
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
         
-        let deadline = null;
-        if (is_deadline) {
-            if (due_date && due_time) {
-                deadline = `${due_date} ${due_time}`;
-            } else if (due_time) {
-                deadline = due_time;
-            } else if (due_date) {
-                deadline = due_date;
-            } else {
-                deadline = '23:59';
-            }
-        }
+        const deadline = resolveDeadline({ is_deadline, due_date, due_time }, activeEditingTask);
 
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
