@@ -6,7 +6,7 @@ from test_app import eventually, row
 
 
 def test_phone_saves_a_new_task_without_scrolling(phone, server):
-    phone.click("#header-quick-add-btn")
+    phone.click("#fab-add")
     phone.fill("#task-input-title", "Buy oat milk")
     save = phone.locator("#btn-task-modal-save")
     expect(save).to_be_in_viewport(ratio=1)
@@ -17,7 +17,7 @@ def test_phone_saves_a_new_task_without_scrolling(phone, server):
 
 
 def test_phone_keeps_the_extra_fields_behind_more_options(phone):
-    phone.click("#header-quick-add-btn")
+    phone.click("#fab-add")
     recurring = phone.locator("#task-input-recurring")
     expect(recurring).to_be_hidden()
     phone.click("#task-more-options summary")
@@ -26,7 +26,7 @@ def test_phone_keeps_the_extra_fields_behind_more_options(phone):
 
 def test_save_stays_on_screen_when_more_options_is_open(phone):
     phone.set_viewport_size({"width": 412, "height": 500})  # keyboard up
-    phone.click("#header-quick-add-btn")
+    phone.click("#fab-add")
     phone.click("#task-more-options summary")
     expect(phone.locator("#btn-task-modal-save")).to_be_in_viewport(ratio=1)
 
@@ -61,7 +61,7 @@ def test_phone_edit_form_opens_more_options_for_a_section(phone, server):
 
 
 def test_phone_shows_the_fields_the_typed_words_filled(phone):
-    phone.click("#header-quick-add-btn")
+    phone.click("#fab-add")
     phone.fill("#task-input-title", "Ship #work")
     phone.locator("#task-input-title").blur()
     expect(phone.locator("#task-input-labels")).to_be_visible()

@@ -37,9 +37,9 @@ def test_desktop_header_and_sidebar_keep_their_size(page, server):
         assert (view, header, sidebar) == (view, 56, declared)
 
 
-def test_phone_header_keeps_its_size_and_quick_add_stays_on_screen(phone, server):
+def test_phone_header_keeps_its_size_and_its_last_button_stays_on_screen(phone, server):
     fill_vault(phone, server)
-    button = phone.locator("#header-quick-add-btn")
+    button = phone.locator("#header-ai-btn")
 
     def measure():
         box = button.bounding_box()

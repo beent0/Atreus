@@ -2290,6 +2290,7 @@ function setupEventListeners() {
     // Quick Add Button bindings
     document.getElementById('sidebar-quick-add-btn').onclick = () => openAddTaskModal();
     document.getElementById('header-quick-add-btn').onclick = () => openAddTaskModal();
+    document.getElementById('fab-add').onclick = () => openAddTaskModal();
     
     // Modal cancel buttons
     document.getElementById('btn-task-modal-close').onclick = closeTaskModal;
@@ -2771,7 +2772,7 @@ function setupAIChatEventListeners() {
     const inputField = document.getElementById('ai-chat-input');
     const panel = document.getElementById('ai-chat-panel');
     
-    toggleBtn.onclick = () => {
+    const toggle = () => {
         if (panel.style.display === 'none') {
             panel.style.display = 'flex';
             inputField.focus();
@@ -2779,6 +2780,8 @@ function setupAIChatEventListeners() {
             panel.style.display = 'none';
         }
     };
+    toggleBtn.onclick = toggle;
+    document.getElementById('header-ai-btn').onclick = toggle;
     
     closeBtn.onclick = () => {
         panel.style.display = 'none';

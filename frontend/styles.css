@@ -1214,6 +1214,8 @@ body {
 }
 
 /* Phone only, see the 576px rules. */
+.header-ai-btn,
+.fab-add,
 .cal-day-count,
 .cal-day-panel {
     display: none;
@@ -2652,5 +2654,44 @@ body {
     #cal-next-month {
         min-width: 44px;
         min-height: 44px;
+    }
+
+    /* The floating button adds a task; the AI moves to the header. */
+    #ai-chat-toggle,
+    #header-quick-add-btn {
+        display: none;
+    }
+    .header-ai-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+    }
+    .fab-add {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        width: 56px;
+        height: 56px;
+        border: none;
+        border-radius: 50%;
+        background: var(--accent-grad);
+        box-shadow: 0 6px 20px var(--accent-glow);
+        color: var(--on-accent);
+        font-size: 22px;
+        cursor: pointer;
+        z-index: 90;
+    }
+    /* Room to scroll the last row clear of the floating button. A view as tall
+       as the viewport would overflow it and lose that room. */
+    .view-content.active:not(:has(.board-layout)) {
+        height: auto;
+    }
+    .viewport {
+        padding-bottom: 96px !important;
     }
 }
