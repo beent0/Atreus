@@ -10,8 +10,8 @@ sources:
 
 The vault is an Obsidian-compatible folder. Path, first match wins:
 1. `OBSIDIAN_VAULT_PATH`, if set; a missing folder is created with an empty `Inbox.md`
-2. The `obsidian_vault_path` setting, if it exists
-3. `ObsidianVault/` in the repo root, created with sample notes
+2. The `obsidian_vault_path` setting, if it exists (what the API accepts: [[Settings and Activity#Vault path]])
+3. `ObsidianVault/` in the repo root, created with sample notes. It is saved as the setting only if none is stored, so a folder that is missing for now (an unmounted drive) is used again when it returns
 
 | In the vault | Means |
 | --- | --- |

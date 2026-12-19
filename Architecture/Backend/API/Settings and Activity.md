@@ -19,6 +19,16 @@ sources:
 
 The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored values.
 
+## Vault path
+With `OBSIDIAN_VAULT_PATH` set, a posted `obsidian_vault_path` is ignored and the stored value stays. Otherwise an empty or unchanged value is saved as it is, and a new one must pass `check_vault_dir`, else 400 with nothing saved:
+
+- an absolute path to an existing folder (it is not created)
+- not `/`, the home folder, the repo root, or a folder that holds one of them
+- inside the repo root, only `ObsidianVault/` and its subfolders
+- `ObsidianVault/` itself (also when it is a link), or a folder with `.obsidian/`, or one whose files outside hidden files and folders are all `.md` (an empty folder counts)
+
+Restore runs the same check ([[Backups and Templates#Restore]]).
+
 ## Where they live
 `backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`).
 
