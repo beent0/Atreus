@@ -1967,17 +1967,60 @@ async function fetchActivityLogs() {
     }
 }
 
+function isUrgent(task, today) {
+    const labels = task.labels || [];
+    if (labels.includes('urgent')) return true;
+    if (labels.includes('not-urgent')) return false;
+    if (!task.due_date) return false;
+    return task.due_date <= today;
+}
+
+// What a drop on a quadrant changes: only what its meaning asks for, never a lower priority.
+function matrixMove(task, quadrant) {
+    const important = quadrant === 'q1' || quadrant === 'q2';
+    const urgent = quadrant === 'q1' || quadrant === 'q3';
+    const today = getTodayISO();
+    const updates = {};
+    if (!important && task.priority <= 2) return { blocked: true };
+    if (important && task.priority > 2) updates.priority = 2;
+    if (urgent !== isUrgent(task, today)) {
+        const opposite = urgent ? 'not-urgent' : 'urgent';
+        const labels = (task.labels || []).filter(l => l !== opposite);
+        if (labels.length !== (task.labels || []).length) updates.labels = labels;
+        if (urgent !== isUrgent({ ...task, labels }, today)) {
+            updates.due_date = urgent ? today : getTomorrowISO();
+            // A deadline without a day of its own takes the due date's, so pin the old one.
+            const hasDeadline = task.is_deadline || task.deadline;
+            if (hasDeadline && task.due_date && !(task.deadline || '').includes('-')) {
+                updates.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
+            }
+        }
+    }
+    return { updates };
+}
+
+function describeMove(task, updates) {
+    const parts = [];
+    if (updates.priority) parts.push(`priority ${updates.priority}`);
+    if (updates.due_date) parts.push(`due ${formatDateFriendly(updates.due_date)}`);
+    if (updates.labels) {
+        parts.push(...task.labels.filter(l => !updates.labels.includes(l)).map(l => `#${l} removed`));
+    }
+    return `Changed \u201c${task.title}\u201d: ${parts.join(', ')}`;
+}
+
+function moveToQuadrant(task, quadrant) {
+    const { blocked, updates } = matrixMove(task, quadrant);
+    if (blocked) {
+        commitCompletion(); // its Undo would be written over
+        showToast(`\u201c${task.title}\u201d stays priority ${task.priority}. Lower it in the task to move it there.`);
+    } else if (Object.keys(updates).length) {
+        applyTaskChanges([{ id: task.id, updates }], describeMove(task, updates));
+    }
+}
+
 function renderPriorityMatrix() {
     const todayStr = getTodayISO();
-    
-    // Helper to determine urgency
-    const isUrgent = (task) => {
-        const labels = task.labels || [];
-        if (labels.includes('urgent')) return true;
-        if (labels.includes('not-urgent')) return false;
-        if (!task.due_date) return false;
-        return task.due_date <= todayStr;
-    };
     
     // Filter active (uncompleted) tasks
     const activeTasks = state.tasks.filter(t => !t.completed);
@@ -1990,7 +2033,7 @@ function renderPriorityMatrix() {
     
     activeTasks.forEach(task => {
         const isImp = (task.priority === 1 || task.priority === 2);
-        const isUrg = isUrgent(task);
+        const isUrg = isUrgent(task, todayStr);
         
         if (isImp && isUrg) q1.push(task);
         else if (isImp && !isUrg) q2.push(task);
@@ -2138,6 +2181,7 @@ const UNDO_MS = 6000;
 const completing = new Set(); // {task, archive}, hidden until the server has answered
 let pendingCompletion = null; // the one of those that can still be undone
 let toastTimer = null;
+let toastUndo = null; // what the toast's Undo button does
 
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
@@ -2195,7 +2239,8 @@ function completeTask(task) {
     completing.add(pendingCompletion);
     state.tasks = applyPendingCompletion(state.tasks, pendingCompletion);
     renderTasksChanged();
-    showToast(`Completed \u201c${task.title}\u201d`, { undo: true });
+    // This toast goes when the completion is committed, not on a timer of its own.
+    showToast(`Completed \u201c${task.title}\u201d`, { undo: undoCompletion, sticky: true });
 }
 
 function takePendingCompletion() {
@@ -2250,19 +2295,67 @@ function addedMessage({ project, section, due_date }) {
     return `Added to ${place}` + (due_date ? `, due ${formatDateFriendly(due_date)}` : '');
 }
 
-function showToast(message, { undo = false } = {}) {
+function showToast(message, { undo = null, sticky = false } = {}) {
     clearTimeout(toastTimer);
+    toastUndo = undo;
     document.getElementById('undo-toast-text').textContent = message;
     document.getElementById('undo-toast-btn').hidden = !undo;
     document.getElementById('undo-toast').classList.add('show');
-    // The Undo toast goes when its completion is committed.
-    if (!undo) toastTimer = setTimeout(hideToast, UNDO_MS);
+    if (!sticky) toastTimer = setTimeout(hideToast, UNDO_MS);
 }
 
 function hideToast() {
     clearTimeout(toastTimer);
+    toastUndo = null;
     document.getElementById('undo-toast').classList.remove('show');
     document.getElementById('undo-toast-text').textContent = '';
+}
+
+// ================= CHANGES WITH UNDO =================
+async function saveTask(task) {
+    try {
+        const res = await fetch(`${API_BASE}/tasks`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(task)
+        });
+        return res.ok && (await res.json()).status === 'success';
+    } catch (err) {
+        console.error("Error saving task:", err);
+        return false;
+    }
+}
+
+// Saves `updates` to each task, then says so with an Undo that puts the old values back.
+async function applyTaskChanges(changes, message) {
+    commitCompletion(); // only one thing can be undone at a time
+    const saved = [];
+    for (const { id, updates } of changes) {
+        const task = state.tasks.find(t => t.id === id);
+        if (!task) continue;
+        const before = Object.fromEntries(Object.keys(updates).map(field => [field, task[field] ?? null]));
+        if (await saveTask({ ...task, ...updates })) saved.push({ id, updates, before });
+    }
+    await syncAllData();
+    if (saved.length < changes.length) showToast('Could not save every change');
+    else showToast(message, { undo: () => undoTaskChanges(saved) });
+}
+
+// A field changed again since then is left as it is now.
+async function undoTaskChanges(saved) {
+    hideToast();
+    let failed = false;
+    for (const { id, updates, before } of saved) {
+        const task = state.tasks.find(t => t.id === id);
+        if (!task) continue;
+        const restored = { ...task };
+        for (const [field, value] of Object.entries(updates)) {
+            if (JSON.stringify(task[field]) === JSON.stringify(value)) restored[field] = before[field];
+        }
+        if (!await saveTask(restored)) failed = true;
+    }
+    await syncAllData();
+    if (failed) showToast('Could not undo every change');
 }
 
 async function triggerUnarchiveTask(project, taskId) {
@@ -2618,7 +2711,7 @@ function setupEventListeners() {
     setupRescheduleSheet();
     
     // A completion still waiting is sent before the page can be closed or suspended.
-    document.getElementById('undo-toast-btn').onclick = undoCompletion;
+    document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
     window.addEventListener('pagehide', () => commitCompletion({ keepalive: true }));
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') commitCompletion({ keepalive: true });
@@ -2950,7 +3043,7 @@ function setupEventListeners() {
             quadrant.classList.remove('drag-over');
         });
         
-        quadrant.addEventListener('drop', async (e) => {
+        quadrant.addEventListener('drop', (e) => {
             e.preventDefault();
             quadrant.classList.remove('drag-over');
             
@@ -2958,53 +3051,12 @@ function setupEventListeners() {
             const task = state.tasks.find(t => t.id === taskId);
             if (!task) return;
             
-            const todayStr = getTodayISO();
-            const tomorrowStr = getTomorrowISO();
-            
             // Determine quadrant based on classes
-            let quadrantId = '';
+            let quadrantId = 'q4';
             if (quadrant.classList.contains('q-urgent-important')) quadrantId = 'q1';
             else if (quadrant.classList.contains('q-not-urgent-important')) quadrantId = 'q2';
             else if (quadrant.classList.contains('q-urgent-not-important')) quadrantId = 'q3';
-            else if (quadrant.classList.contains('q-not-urgent-not-important')) quadrantId = 'q4';
-            
-            let labels = task.labels || [];
-            
-            if (quadrantId === 'q1') {
-                task.priority = 1;
-                if (!labels.includes('urgent')) labels.push('urgent');
-                if (!labels.includes('important')) labels.push('important');
-                labels = labels.filter(l => l !== 'not-urgent');
-            } else if (quadrantId === 'q2') {
-                task.priority = 2;
-                if (!labels.includes('important')) labels.push('important');
-                if (!labels.includes('not-urgent')) labels.push('not-urgent');
-                labels = labels.filter(l => l !== 'urgent');
-            } else if (quadrantId === 'q3') {
-                task.priority = 3;
-                if (!labels.includes('urgent')) labels.push('urgent');
-                labels = labels.filter(l => l !== 'important' && l !== 'not-urgent');
-            } else if (quadrantId === 'q4') {
-                task.priority = 4;
-                if (!labels.includes('not-urgent')) labels.push('not-urgent');
-                labels = labels.filter(l => l !== 'urgent' && l !== 'important');
-            }
-            
-            task.labels = labels;
-            
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error("Error saving task priority via matrix drag-and-drop:", err);
-            }
+            moveToQuadrant(task, quadrantId);
         });
     });
     
