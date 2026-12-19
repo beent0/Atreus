@@ -2216,6 +2216,12 @@ function setupEventListeners() {
         }
     });
     
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.getElementById('app-sidebar').classList.remove('active');
+        }
+    });
+    
     // Quick Add Button bindings
     document.getElementById('sidebar-quick-add-btn').onclick = () => openAddTaskModal();
     document.getElementById('header-quick-add-btn').onclick = () => openAddTaskModal();

@@ -1761,6 +1761,10 @@ body {
 
 /* ================= MOBILE RESPONSIVE ================= */
 
+.sidebar-scrim {
+    display: none;
+}
+
 @media (max-width: 992px) {
     /* Collapse sidebar on mobile */
     .sidebar {
@@ -1768,6 +1772,17 @@ body {
         left: calc(-1 * var(--sidebar-width));
         top: 0;
         bottom: 0;
+        background: var(--bg-app);
+        backdrop-filter: none;
+    }
+    
+    /* Above the floating buttons, below the drawer and the modals. */
+    .sidebar.active ~ .sidebar-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 95;
+        background: rgba(0, 0, 0, 0.6);
     }
     
     .sidebar.active {
@@ -1819,7 +1834,7 @@ body {
     padding: 0;
     font-size: 22px;
     cursor: pointer;
-    z-index: 999;
+    z-index: 90;
     transition: var(--transition-normal);
 }
 
@@ -1842,7 +1857,7 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    z-index: 999;
+    z-index: 90;
     animation: modalSlideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
