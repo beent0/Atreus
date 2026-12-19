@@ -2224,16 +2224,21 @@ async function commitCompletion({ keepalive = false } = {}) {
         : `${API_BASE}/tasks/${id}/toggle`;
     // Toggling a task that was completed elsewhere meanwhile would reopen it.
     let done = !entry.archive && entry.task.completed;
+    let nextDue = null; // of a recurring task
     try {
         if (!done) {
             const res = await fetch(url, { method: 'POST', keepalive });
-            done = res.ok && (await res.json()).status === 'success';
+            const result = res.ok ? await res.json() : {};
+            done = result.status === 'success';
+            nextDue = result.next_due;
         }
     } catch (err) {
         console.error("Error completing/archiving task:", err);
     }
     if (done) {
         completing.delete(entry);
+        // The toast may be offering Undo for a later completion.
+        if (nextDue && !pendingCompletion) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
     } else {
         restoreTask(entry);
         const message = `Could not complete \u201c${title}\u201d`;

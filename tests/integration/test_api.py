@@ -150,7 +150,6 @@ def test_empty_requests_are_400(client, path):
     assert client.post(path, json={}).status_code == 400
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug #5: no next occurrence is created")
 def test_completing_a_recurring_task_creates_the_next(client, make_task):
     ok(client.post("/api/tasks", json=make_task(recurring="every day", due_date="2026-03-04")))
     ok(client.post("/api/tasks/Inbox/task01/archive"))

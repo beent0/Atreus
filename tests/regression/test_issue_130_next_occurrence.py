@@ -1,0 +1,176 @@
+"""Completing a recurring task creates the next occurrence (#130, #5)."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+
+import pytest
+
+from backend import main, vault_parser
+
+
+class Today(date):
+    @classmethod
+    def today(cls):
+        return cls(2026, 3, 4)  # a Wednesday
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    monkeypatch.setattr(vault_parser, "date", Today)
+    monkeypatch.setattr(main, "date", Today)
+
+
+def assistant_completes(client, monkeypatch, task_id):
+    text = f"Done [ACTION: COMPLETE_TASK | id: {task_id}]"
+    monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
+    return client.post("/api/assistant/chat", json={"messages": []})
+
+
+def complete(how, client, monkeypatch, task_id="water1"):
+    if how == "assistant":
+        return assistant_completes(client, monkeypatch, task_id)
+    path = f"{task_id}/toggle" if how == "toggle" else f"Inbox/{task_id}/archive"
+    return client.post(f"/api/tasks/{path}")
+
+
+def write(vault, text):
+    (vault / "Inbox.md").write_text(text)
+
+
+def open_tasks(client):
+    return [t for t in client.get("/api/tasks").json() if not t["completed"]]
+
+
+HOWS = ["toggle", "archive", "assistant"]
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_completing_creates_the_next(client, vault, monkeypatch, how):
+    write(vault, "## Home\n- [ ] Before ^before\n"
+                 "- [ ] Water #plants 📅 2026-03-04 09:30 🔺 🔁 every week [section:: Home] ^water1\n"
+                 "  - both pots\n- [ ] After ^after1\n")
+    assert complete(how, client, monkeypatch).status_code == 200
+    [before, new, after] = open_tasks(client)
+    assert (before["id"], after["id"]) == ("before", "after1")  # it took the old one's place
+    assert new["id"] != "water1"
+    assert new == {**new, "title": "Water", "labels": ["plants"], "priority": 1, "section": "Home",
+                   "project": "Inbox", "due_date": "2026-03-11", "due_time": "09:30",
+                   "recurring": "every week", "completion_date": None, "comments": ["both pots"]}
+
+
+@pytest.mark.parametrize("rule, due, following", [
+    ("every day", "2026-03-04", "2026-03-05"),
+    ("every day", "2026-02-01", "2026-03-05"),     # overdue: the first date after today
+    ("every week", "2026-02-16", "2026-03-09"),    # and on the scheduled weekday
+    ("every week", "2026-03-20", "2026-03-27"),    # done early
+    ("every month", "2026-03-04", "2026-04-04"),
+    ("every month", "2025-01-31", "2026-03-31"),   # counted from the schedule, so no drift
+    ("every monday", "2026-03-02", "2026-03-09"),
+    ("every wednesday", "2026-03-04", "2026-03-11"),
+    ("Every Friday", "2026-03-04", "2026-03-06"),
+    ("every day", None, "2026-03-05"),
+    ("every saturday", None, "2026-03-07"),
+])
+def test_the_next_date(client, vault, monkeypatch, rule, due, following):
+    due = f"📅 {due} " if due else ""
+    write(vault, f"## Tasks\n- [ ] Water {due}🔁 {rule} ^water1\n")
+    complete("toggle", client, monkeypatch)
+    [new] = open_tasks(client)
+    assert new["due_date"] == following
+
+
+def test_a_month_end_is_clamped(client, vault, monkeypatch):
+    monkeypatch.setattr(Today, "today", classmethod(lambda cls: cls(2026, 1, 31)))
+    write(vault, "## Tasks\n- [ ] Rent 📅 2026-01-31 🔁 every month ^water1\n")
+    complete("toggle", client, monkeypatch)
+    assert open_tasks(client)[0]["due_date"] == "2026-02-28"
+
+
+@pytest.mark.parametrize("marks, rule, due, deadline", [
+    ("📅 2026-03-04 ⏰ 2026-03-04 17:00", "every week", "2026-03-11", "2026-03-11 17:00"),
+    ("📅 2026-03-04 ⏰ 2026-03-06", "every monday", "2026-03-09", "2026-03-11"),
+    ("📅 2026-03-04 ⏰ 17:00", "every day", "2026-03-05", "17:00"),
+    ("⏰ 2026-03-04", "every day", None, "2026-03-05"),
+])
+def test_the_deadline_moves_too(client, vault, monkeypatch, marks, rule, due, deadline):
+    write(vault, f"## Tasks\n- [ ] Report {marks} 🔁 {rule} ^water1\n")
+    complete("toggle", client, monkeypatch)
+    [new] = open_tasks(client)
+    assert (new["due_date"], new["deadline"]) == (due, deadline)
+
+
+@pytest.mark.parametrize("how", HOWS)
+@pytest.mark.parametrize("line", [
+    "- [ ] Water 🔁 every other day ^water1",
+    "- [ ] Water 🔁 every week when done ^water1",
+    "- [ ] Water 📅 2026-13-40 🔁 every week ^water1",
+    "- [ ] Water ^water1",
+])
+def test_an_unknown_rule_or_date_creates_nothing(client, vault, monkeypatch, how, line):
+    write(vault, f"## Tasks\n{line}\n")
+    assert complete(how, client, monkeypatch).status_code == 200
+    assert open_tasks(client) == []
+    [task] = client.get("/api/tasks").json() or client.get("/api/archive").json()
+    assert task["completed"] and task["recurring"] == (line.split("🔁 ")[1].split(" ^")[0]
+                                                       if "🔁" in line else None)
+
+
+@pytest.mark.parametrize("first", HOWS)
+@pytest.mark.parametrize("second", HOWS)
+def test_completing_twice_creates_one(client, vault, monkeypatch, first, second):
+    write(vault, "## Tasks\n- [ ] Water 📅 2026-03-04 🔁 every day ^water1\n")
+    complete(first, client, monkeypatch)
+    complete(second, client, monkeypatch)
+    assert len(open_tasks(client)) == (2 if second == "toggle" and first != "archive" else 1)
+    assert [t["recurring"] for t in open_tasks(client)].count("every day") == 1
+
+
+def test_unticking_and_ticking_again_creates_no_more(client, vault, monkeypatch):
+    write(vault, "## Tasks\n- [ ] Water 📅 2026-03-04 🔁 every day ^water1\n")
+    for _ in range(3):
+        complete("toggle", client, monkeypatch)
+    complete("archive", client, monkeypatch)
+    [new] = open_tasks(client)
+    assert new["due_date"] == "2026-03-05"
+
+
+def test_two_archives_at_once_create_one(vault):
+    write(vault, "## Tasks\n- [ ] Water 🔁 every day ^water1\n")
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda _: vault_parser.archive_task("Inbox", "water1"), range(2)))
+    assert (vault / "Inbox.md").read_text().count("🔁") == 1
+
+
+@pytest.mark.parametrize("how", ["toggle", "archive"])
+def test_subtasks_are_copied_unchecked(client, vault, monkeypatch, how):
+    write(vault, "## Tasks\n- [ ] Clean 📅 2026-03-04 🔁 every week ^water1\n"
+                 "  - [x] Floor 📅 2026-03-03 ✅ 2026-03-04 ^floor1\n"
+                 "    - mop\n"
+                 "  - [ ] Windows ^wind01\n")
+    complete(how, client, monkeypatch)
+    tasks = {t["title"]: t for t in open_tasks(client) if t["id"] not in ("water1", "wind01")}
+    assert set(tasks) == {"Clean", "Floor", "Windows"}
+    assert not {t["id"] for t in tasks.values()} & {"water1", "floor1", "wind01"}
+    assert tasks["Floor"]["parent_id"] == tasks["Windows"]["parent_id"] == tasks["Clean"]["id"]
+    assert tasks["Floor"]["due_date"] == "2026-03-10"
+    assert tasks["Floor"]["comments"] == ["mop"]
+
+
+@pytest.mark.parametrize("how", ["toggle", "archive"])
+def test_a_recurring_subtask_stays_under_its_parent(client, vault, monkeypatch, how):
+    write(vault, "## Home\n- [ ] Parent [section:: Home] ^parent\n"
+                 "  - [ ] Water 🔁 every day ^water1\n")
+    complete(how, client, monkeypatch)
+    [new] = [t for t in open_tasks(client) if t["recurring"]]
+    assert (new["parent_id"], new["section"]) == ("parent", "Home")
+
+
+@pytest.mark.parametrize("path", ["water1/toggle", "Inbox/water1/archive"])
+def test_the_answer_names_the_next_date(client, vault, path):
+    write(vault, "## Tasks\n- [ ] Water 📅 2026-03-04 🔁 every day ^water1\n")
+    assert client.post(f"/api/tasks/{path}").json()["next_due"] == "2026-03-05"
+
+
+def test_the_completion_is_logged_once(client, vault):
+    write(vault, "## Tasks\n- [ ] Water 🔁 every day ^water1\n")
+    client.post("/api/tasks/water1/toggle")
+    assert [a["action"] for a in client.get("/api/activity").json()] == ["completed"]

@@ -18,7 +18,8 @@ from backend.vault_parser import (
     archive_task, get_archived_tasks, unarchive_task,
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
-    outlasts_the_notes, one_writer, vault_lock, write_atomic
+    outlasts_the_notes, one_writer, vault_lock, write_atomic,
+    set_completed
 )
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, 
@@ -227,24 +228,17 @@ def upsert_task(task: TaskModel):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/tasks/{task_id}/toggle")
-@one_writer
 def toggle_task(task_id: str):
     try:
-        existing_tasks = get_all_tasks()
-        task = next((t for t in existing_tasks if t["id"] == task_id), None)
+        task, next_due = set_completed(task_id)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
-            
-        task["completed"] = not task["completed"]
-        task["completion_date"] = date.today().isoformat() if task["completed"] else None
-        
-        save_task(task)
         
         action = "completed" if task["completed"] else "uncompleted"
         log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
         
         trigger_broadcast_sync()
-        return {"status": "success", "task": task}
+        return {"status": "success", "task": task, "next_due": next_due}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -277,11 +271,11 @@ def list_archive():
 @app.post("/api/tasks/{project:path}/{task_id}/archive", dependencies=IN_VAULT)
 def archive_task_endpoint(project: str, task_id: str):
     try:
-        success = archive_task(project, task_id)
-        if not success:
+        archived = archive_task(project, task_id)
+        if not archived:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
         trigger_broadcast_sync()
-        return {"status": "success"}
+        return {"status": "success", **archived}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -880,9 +874,7 @@ def parse_and_execute_assistant_actions(response_text: str) -> str:
                     existing_tasks = get_all_tasks()
                     task = next((t for t in existing_tasks if t["id"] == task_id), None)
                     if task and not task["completed"]:
-                        task["completed"] = True
-                        task["completion_date"] = date.today().isoformat()
-                        save_task(task)
+                        set_completed(task_id, True)
                         log_action("completed", task_id, task["title"], task["project"], {"priority": task["priority"]})
                         
             elif action_type == "CREATE_PROJECT":

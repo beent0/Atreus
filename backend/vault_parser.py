@@ -1,3 +1,4 @@
+import calendar
 import functools
 import secrets
 import stat
@@ -6,7 +7,7 @@ import os
 import random
 import string
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import List, Dict, Any, Tuple
 from backend.activity_db import get_setting, set_setting
 
@@ -563,6 +564,92 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         
     return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{sec} ^{task['id']}"
 
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+REPEAT_RULE = re.compile(rf"every\s+(day|week|month|{'|'.join(WEEKDAYS)})", re.IGNORECASE)
+
+def _add_months(day: date, months: int) -> date:
+    """The same day of a later month, or that month's last day."""
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
+
+def _moved(value: str, move) -> str:
+    """A date or `date time` with its date moved; anything else, such as a time, as it is."""
+    try:
+        return move(date.fromisoformat(value[:10])).isoformat() + value[10:]
+    except (TypeError, ValueError):
+        return value
+
+def plan_repeat(task: Dict[str, Any]):
+    """When a recurring task comes round again: (the date, a function that moves its dates there).
+    None if it does not repeat, or its rule or a date is not one the app knows."""
+    rule = REPEAT_RULE.fullmatch((task.get("recurring") or "").strip())
+    if not rule:
+        return None
+    unit = rule[1].lower()
+    deadline = re.match(r"\d{4}-\d{2}-\d{2}", task.get("deadline") or "")
+    today = date.today()
+    try:
+        due = date.fromisoformat(task["due_date"]) if task.get("due_date") else None
+        scheduled = due or (date.fromisoformat(deadline[0]) if deadline else today)
+
+        def step(day: date, times: int) -> date:
+            if unit == "month":
+                return _add_months(day, times)
+            if unit in WEEKDAYS:
+                first = (WEEKDAYS.index(unit) - day.weekday() - 1) % 7 + 1
+                return day + timedelta(days=first + 7 * (times - 1))
+            return day + timedelta(days=times * (7 if unit == "week" else 1))
+
+        # Counted from the scheduled date each time, so a month end is not lost on the way.
+        times = 1
+        while step(scheduled, times) <= today:
+            times += 1
+        following = step(scheduled, times)
+    except (ValueError, OverflowError):
+        return None
+    if unit in WEEKDAYS:  # other dates keep their distance from the scheduled one
+        return following, lambda day: day + (following - scheduled)
+    return following, lambda day: step(day, times)
+
+def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -> List[str]:
+    """A task's block again, as its next occurrence: unchecked, with new IDs and later dates.
+    `tasks` are the parsed tasks of its file."""
+    following, move = plan
+    by_id = {t["id"]: t for t in tasks}
+    copied = []
+    for i, line in enumerate(block):
+        words = line.split()
+        task = by_id.get(words[-1][1:]) if line.lstrip().startswith("- [") else None
+        if not task:
+            copied.append(line)
+            continue
+        again = {**task, "id": generate_block_id(), "completed": False, "completion_date": None,
+                 "indent_level": len(line) - len(line.lstrip(" ")),
+                 "section": None if i or task["parent_id"] else task["section"],
+                 "due_date": _moved(task["due_date"], move),
+                 "deadline": _moved(task["deadline"], move)}
+        if i == 0 and not task["due_date"] and not re.match(r"\d{4}-", task["deadline"] or ""):
+            again["due_date"] = following.isoformat()
+        copied.append(build_markdown_line(again))
+    return copied
+
+@one_writer
+def set_completed(task_id: str, completed: bool = None):
+    """Ticks or unticks a task, or flips it. Ticking a recurring one adds its next occurrence in
+    its place, which takes the rule with it, so ticking it again adds no other.
+    Returns (the task or None, the next occurrence's date or None)."""
+    task = next((t for t in get_all_tasks() if t["id"] == task_id), None)
+    if not task:
+        return None, None
+    completed = not task["completed"] if completed is None else completed
+    plan = plan_repeat(task) if completed and not task["completed"] else None
+    task["completed"] = completed
+    task["completion_date"] = date.today().isoformat() if completed else None
+    if plan:
+        task["recurring"] = None
+    save_task(task, repeat=plan)
+    return task, plan[0].isoformat() if plan else None
+
 def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     """Finds a task's start and end index (inclusive of its subtasks/comments) in file lines."""
     task_idx = -1
@@ -597,8 +684,9 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     return task_idx, end_idx
 
 @one_writer
-def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
-    """Saves a task back to its markdown file, supporting project and section changes."""
+def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> bool:
+    """Saves a task back to its markdown file, supporting project and section changes.
+    `repeat`, from `plan_repeat`, puts the next occurrence above it in the same write."""
     project = task["project"]
     task_id = task["id"]
     # Checked before a move takes the task out of its old project.
@@ -619,7 +707,8 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     if not os.path.exists(filepath):
         create_project(project)
         
-    saved = next((t for t in parse_markdown_file(filepath, project) if t["id"] == task_id), None)
+    parsed = parse_markdown_file(filepath, project)
+    saved = next((t for t in parsed if t["id"] == task_id), None)
     with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
         
@@ -666,6 +755,8 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     # Replace lines between start_idx and end_idx
     # Format: [new_task_line] + [new_comments] + [existing_subtasks]
     replacement_lines = [new_task_line] + new_comment_lines + existing_subtask_lines
+    if repeat:
+        replacement_lines[:0] = next_occurrence_lines(lines[start_idx:end_idx + 1], parsed, repeat)
     lines[start_idx:end_idx + 1] = replacement_lines
     
     write_atomic(filepath, "\n".join(lines) + "\n")
@@ -739,7 +830,8 @@ def subtask_lines(children: List[str]) -> List[str]:
     first = next((i for i, line in enumerate(children) if line.lstrip().startswith("- [")), len(children))
     return children[first:]
 
-def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
+def remove_task_from_file(project: str, task_id: str,
+                          replacement: List[str] = ()) -> Tuple[bool, List[str]]:
     """Removes a task (and its children) from a markdown file.
     Returns (success, its subtask lines, indented as under a top-level task)."""
     filepath = project_file(project)
@@ -762,7 +854,7 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
                    for line in subtask_lines(lines[start_idx+1:end_idx+1])]
     
     # Remove task block
-    del lines[start_idx:end_idx+1]
+    lines[start_idx:end_idx+1] = replacement
     
     write_atomic(filepath, "\n".join(lines) + "\n")
         
@@ -901,8 +993,10 @@ def delete_section(project_name: str, section_name: str) -> bool:
     return True
 
 @one_writer
-def archive_task(project: str, task_id: str) -> bool:
-    """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md."""
+def archive_task(project: str, task_id: str):
+    """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md.
+    A recurring task still open leaves its next occurrence behind.
+    Returns False if there is no such task, else {"next_due": date or None}."""
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
     filepath = project_file(project)
@@ -919,6 +1013,16 @@ def archive_task(project: str, task_id: str) -> bool:
     if not task:
         return False
         
+    successor, next_due = [], None
+    plan = None if task["completed"] else plan_repeat(task)
+    if plan:
+        with open(filepath, "r", encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        start_idx, end_idx = find_task_in_lines(lines, task_id)
+        successor = next_occurrence_lines(lines[start_idx:end_idx + 1], tasks, plan)
+        next_due = plan[0].isoformat()
+        task["recurring"] = None
+
     # Force it to be completed
     task["completed"] = True
     task["indent_level"] = 0  # archived on its own line, not under whatever is there
@@ -926,7 +1030,7 @@ def archive_task(project: str, task_id: str) -> bool:
         task["completion_date"] = date.today().isoformat()
         
     # 2. Remove task from the project file
-    removed, comments_and_subtasks = remove_task_from_file(project, task_id)
+    removed, comments_and_subtasks = remove_task_from_file(project, task_id, successor)
     if not removed:
         return False
         
@@ -974,7 +1078,7 @@ def archive_task(project: str, task_id: str) -> bool:
         
     write_atomic(archive_filepath, "\n".join(lines) + "\n")
         
-    return True
+    return {"next_due": next_due}
 
 def get_archived_tasks() -> List[Dict[str, Any]]:
     """Scans all Markdown files in the Archive/ subdirectory of the vault and aggregates completed tasks."""
