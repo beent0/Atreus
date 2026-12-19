@@ -167,8 +167,10 @@ def ensure_block_ids_in_file(filepath: str) -> bool:
             
     return modified
 
-def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]]:
-    """Parses a markdown file into structured task lists."""
+def parse_markdown_file(filepath: str, project_name: str,
+                        keep_subtask_sections: bool = False) -> List[Dict[str, Any]]:
+    """Parses a markdown file into structured task lists.
+    A subtask is in its parent's section; with `keep_subtask_sections` (archive files) its own tag wins."""
     ensure_block_ids_in_file(filepath)
     
     with open(filepath, "r", encoding="utf-8") as f:
@@ -178,7 +180,7 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
     tasks = []
     
     current_section = "Default"
-    task_stack = []  # stack of (indent_level, task_id)
+    task_stack = []  # stack of (indent_level, task)
     last_task = None
     
     for line_idx, line in enumerate(lines):
@@ -324,13 +326,13 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
             title = " ".join(title_words)
             
             # Resolve Subtask hierarchy
-            parent_id = None
             while task_stack and task_stack[-1][0] >= indent_level:
                 task_stack.pop()
-                
-            if task_stack:
-                parent_id = task_stack[-1][1]
-                
+            parent = task_stack[-1][1] if task_stack else None
+            section = parent["section"] if parent else section_override or current_section
+            if keep_subtask_sections and section_override:
+                section = section_override
+            
             task_obj = {
                 "id": block_id,
                 "title": title,
@@ -344,14 +346,14 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
                 "completion_date": completion_date,
                 "labels": labels,
                 "project": project_name,
-                "section": section_override or current_section,
-                "parent_id": parent_id,
+                "section": section,
+                "parent_id": parent["id"] if parent else None,
                 "comments": [],
                 "indent_level": indent_level
             }
             
             tasks.append(task_obj)
-            task_stack.append((indent_level, block_id))
+            task_stack.append((indent_level, task_obj))
             last_task = task_obj
             
         elif last_task is not None and stripped:
@@ -561,7 +563,6 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
             return False
             
         # 2. Add to new project under correct section
-        task["indent_level"] = 0 # reset indent on project move
         add_task_to_file(task, comments_and_subtasks)
         return True
         
@@ -569,6 +570,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     if not os.path.exists(filepath):
         create_project(project)
         
+    saved = next((t for t in parse_markdown_file(filepath, project) if t["id"] == task_id), None)
     with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
         
@@ -582,13 +584,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
         
     # Check if section changed
     current_line = lines[start_idx]
-    # We need to scan backwards to find the current section header of the task in the file
-    current_section = "Default"
-    for idx in range(start_idx, -1, -1):
-        line = lines[idx]
-        if line.startswith("## ") or line.startswith("### "):
-            current_section = line.lstrip("#").strip()
-            break
+    current_section = saved["section"] if saved else task.get("section")
             
     if not stays_in_place(current_section, task.get("section")):
         # Move section: remove lines first, then re-add
@@ -599,7 +595,8 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     # Rebuild the main task line
     # Preserve original indent level
     task["indent_level"] = len(current_line) - len(current_line.lstrip(" "))
-    new_task_line = build_markdown_line(task)
+    # A subtask takes its parent's section, so its line carries no tag
+    new_task_line = build_markdown_line({**task, "section": None} if saved and saved["parent_id"] else task)
     
     # Replace the task line
     lines[start_idx] = new_task_line
@@ -627,8 +624,20 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
         
     return True
 
+def insert_under_heading(lines: List[str], heading_idx: int, new_lines: List[str]):
+    """Inserts a task block at the top of a section, after any indented lines that start it:
+    placed above them, the task would adopt them, and deleting it would delete them."""
+    at = heading_idx + 1
+    for i in range(at, len(lines)):
+        if lines[i].startswith(" ") and lines[i].strip():
+            at = i + 1
+        elif lines[i].strip():
+            break
+    lines[at:at] = [""] + new_lines
+
 def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
-    """Appends a task to a project file under its target section."""
+    """Appends a top-level task to a project file under its target section."""
+    task = {**task, "indent_level": 0}  # an old indent would attach it to the task above
     project = task["project"]
     section = section_name(task.get("section"))
     
@@ -646,9 +655,8 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     insert_lines = [task_line]
     
     # Add comments if any
-    comment_indent = " " * (task.get("indent_level", 0) + 2)
     for comment in task.get("comments", []):
-        insert_lines.append(f"{comment_indent}- {comment}")
+        insert_lines.append(f"  - {comment}")
         
     if extra_lines:
         insert_lines.extend(extra_lines)
@@ -663,10 +671,7 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
                 break
             
     if section_idx != -1:
-        # Found section header! Insert tasks immediately below it
-        lines.insert(section_idx + 1, "")
-        for offset, l in enumerate(insert_lines):
-            lines.insert(section_idx + 2 + offset, l)
+        insert_under_heading(lines, section_idx, insert_lines)
     else:
         # Section doesn't exist, create H2 header at the bottom
         if lines and lines[-1].strip():
@@ -687,7 +692,8 @@ def subtask_lines(children: List[str]) -> List[str]:
     return children[first:]
 
 def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
-    """Removes a task (and its children) from a markdown file. Returns (success, its subtask lines)."""
+    """Removes a task (and its children) from a markdown file.
+    Returns (success, its subtask lines, indented as under a top-level task)."""
     filepath = project_file(project)
     
     if not os.path.exists(filepath):
@@ -703,7 +709,9 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
         return False, []
         
     # Extract child lines (comments and subtasks)
-    child_lines = subtask_lines(lines[start_idx+1:end_idx+1])
+    indent = len(lines[start_idx]) - len(lines[start_idx].lstrip(" "))
+    child_lines = [line[min(indent, len(line) - len(line.lstrip(" "))):]
+                   for line in subtask_lines(lines[start_idx+1:end_idx+1])]
     
     # Remove task block
     del lines[start_idx:end_idx+1]
@@ -864,6 +872,7 @@ def archive_task(project: str, task_id: str) -> bool:
         
     # Force it to be completed
     task["completed"] = True
+    task["indent_level"] = 0  # archived on its own line, not under whatever is there
     if not task.get("completion_date"):
         task["completion_date"] = date.today().isoformat()
         
@@ -891,9 +900,8 @@ def archive_task(project: str, task_id: str) -> bool:
     insert_lines = [task_line]
     
     # Add comments if any
-    comment_indent = " " * (task.get("indent_level", 0) + 2)
     for comment in task.get("comments", []):
-        insert_lines.append(f"{comment_indent}- {comment}")
+        insert_lines.append(f"  - {comment}")
         
     if comments_and_subtasks:
         insert_lines.extend(comments_and_subtasks)
@@ -908,9 +916,7 @@ def archive_task(project: str, task_id: str) -> bool:
                 break
                 
     if section_idx != -1:
-        lines.insert(section_idx + 1, "")
-        for offset, l in enumerate(insert_lines):
-            lines.insert(section_idx + 2 + offset, l)
+        insert_under_heading(lines, section_idx, insert_lines)
     else:
         if lines and lines[-1].strip():
             lines.append("")
@@ -939,7 +945,7 @@ def get_archived_tasks() -> List[Dict[str, Any]]:
                 project_name = os.path.splitext(rel_path)[0]
                 
                 try:
-                    tasks = parse_markdown_file(filepath, project_name)
+                    tasks = parse_markdown_file(filepath, project_name, keep_subtask_sections=True)
                     all_archived.extend(tasks)
                 except Exception as e:
                     print(f"Error parsing archive file {filepath}: {e}")
@@ -958,7 +964,7 @@ def unarchive_task(project: str, task_id: str) -> bool:
         return False
         
     # Parse the archive file to find the task object
-    tasks = parse_markdown_file(archive_filepath, project)
+    tasks = parse_markdown_file(archive_filepath, project, keep_subtask_sections=True)
     task = next((t for t in tasks if t["id"] == task_id), None)
     if not task:
         return False

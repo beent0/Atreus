@@ -18,7 +18,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `Work.md`, `Uni/Maths.md` | Project `Work`, `Uni/Maths` |
 | `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
 | Checkbox line | Task, see [[Task Line Format]] |
-| Indented checkbox | Subtask (`parent_id`) |
+| Indented checkbox | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
 | Other indented line | Comment on the task above |
 | `Archive/{project}.md` | Archived tasks |
 
@@ -26,7 +26,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 - A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place; a task with no heading saved as `Tasks` moves under it (`stays_in_place`).
 - **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one.
 - Every request re-reads the files; there is no cache or lock.
-- Changing a task's section or project moves its whole block, including children. Moving, archiving and unarchiving write the task's comments twice.
+- Changing a task's section or project moves its whole block, including children. A moved, archived, unarchived or newly added task is written unindented, so a subtask leaves its parent; its subtasks are re-indented under it (`remove_task_from_file`, `add_task_to_file`). It goes at the top of its section, after any indented lines that start it, so it does not adopt them (`insert_under_heading`).
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 
 ## Project names
