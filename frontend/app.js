@@ -2092,7 +2092,7 @@ function closeTaskModal() {
 
 // ----------------- BACKUP RESTORE HANDLER -----------------
 async function triggerRestoreBackup(filename) {
-    if (!confirm(`CRITICAL WARNING: This will completely replace your current vault files with the contents of "${filename}". You might lose any modifications made after the backup date. Proceed?`)) return;
+    if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". You might lose any modifications made after the backup date. Proceed?`)) return;
     
     showSyncBanner();
     try {

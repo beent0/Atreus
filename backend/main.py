@@ -504,36 +504,70 @@ def trigger_backup(background_tasks: BackgroundTasks):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+def check_restorable(zip_path: str, vault_path: str):
+    """400 unless the zip can be read and extracts inside the vault. Changes nothing."""
+    try:
+        with zipfile.ZipFile(zip_path) as zipf:
+            names = zipf.namelist()
+            damaged = zipf.testzip()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Cannot read the backup: {e}")
+    if damaged:
+        raise HTTPException(status_code=400, detail=f"The backup is damaged: {damaged}")
+    if COUCH_EXPORT in names:
+        raise HTTPException(status_code=400, detail="This backup is a CouchDB export. See ZIMAOS_SETUP.md for how to import it.")
+
+    root = os.path.realpath(vault_path)
+    for name in names:
+        # The parent is resolved, so a linked folder cannot lead the extraction outside.
+        parent = os.path.realpath(os.path.dirname(os.path.join(root, name)))
+        if os.path.isabs(name) or ".." in name.split("/") or os.path.commonpath([root, parent]) != root:
+            raise HTTPException(status_code=400, detail=f"The backup would write outside the vault: {name}")
+
+def delete_notes(vault_path: str):
+    """Deletes the Markdown files outside hidden folders, then the folders left empty."""
+    folders = []
+    for root, dirs, names in os.walk(vault_path):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        folders.append(root)
+        for name in names:
+            if name.endswith(".md"):
+                os.remove(os.path.join(root, name))
+    for folder in reversed(folders[1:]):  # deepest first, never the vault itself
+        if not os.path.islink(folder) and not os.listdir(folder):
+            os.rmdir(folder)
+
 @app.post("/api/backups/restore")
 def restore_backup(data: Dict[str, str]):
     filename = data.get("filename")
     if not filename:
         raise HTTPException(status_code=400, detail="Filename required")
-        
+    if filename != os.path.basename(filename) or not filename.endswith(".zip"):
+        raise HTTPException(status_code=400, detail="Invalid backup filename")
+
     zip_path = os.path.join(BACKUP_DIR, filename)
-    
+
     if not os.path.exists(zip_path):
         raise HTTPException(status_code=404, detail="Backup file not found")
 
-    with zipfile.ZipFile(zip_path) as zipf:
-        if COUCH_EXPORT in zipf.namelist():
-            raise HTTPException(status_code=400, detail="This backup is a CouchDB export. See ZIMAOS_SETUP.md for how to import it.")
-        
     vault_path = get_vault_path()
-    
-    # 1. Clean current vault to avoid merging deleted files
+    # A path from the environment is the operator's own choice; a stored one came from the API.
+    if not os.environ.get("OBSIDIAN_VAULT_PATH"):
+        require_vault_dir(vault_path, 409)
+    check_restorable(zip_path, vault_path)
+
     try:
-        for item in os.listdir(vault_path):
-            item_path = os.path.join(vault_path, item)
-            if os.path.isdir(item_path):
-                shutil.rmtree(item_path)
-            else:
-                os.remove(item_path)
-                
-        # 2. Extract ZIP
+        # 1. Remove the notes, so ones deleted since the backup do not linger
+        delete_notes(vault_path)
+
+        # 2. Extract ZIP, replacing linked files rather than writing through them
         with zipfile.ZipFile(zip_path, 'r') as zipf:
+            for name in zipf.namelist():
+                target = os.path.join(vault_path, name)
+                if os.path.islink(target) and not os.path.isdir(target):
+                    os.remove(target)
             zipf.extractall(vault_path)
-            
+
         log_action("backup_restored", "", filename, "Backups")
         trigger_broadcast_sync()
         return {"status": "success"}
