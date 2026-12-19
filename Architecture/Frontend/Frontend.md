@@ -1,6 +1,13 @@
 ---
 level: 2
 tags: [architecture]
+sources:
+  - frontend/index.html
+  - frontend/styles.css
+  - frontend/manifest.json
+  - frontend/app.js
+  - frontend/sw.js
+  - PRODUCT.md
 ---
 
 # Frontend

@@ -1,6 +1,8 @@
 ---
 level: 2
 tags: [architecture]
+sources:
+  - run.sh
 ---
 
 # Deployment

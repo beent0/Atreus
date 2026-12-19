@@ -20,6 +20,7 @@ flowchart LR
 - [[Backend]]: server, API, storage, assistant
 - [[Frontend]]: views, syncing, task input
 - [[Deployment]]: Docker, homeserver, Android
+- [[Workflow]]: how a change is built, documented and reviewed
 
 ## How to read this
 Each folder has a note with the folder's name, which summarises it. Go one folder down for more detail. The `level` property on each note is its depth.

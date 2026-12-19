@@ -1,6 +1,8 @@
 ---
 level: 5
 tags: [architecture]
+sources:
+  - backend/vault_parser.py
 ---
 
 # Task line format
@@ -26,5 +28,7 @@ tags: [architecture]
 - Write: `build_markdown_line`. It writes markers in a fixed order and only the forms in the first column, so other spellings are rewritten on save.
 - Renaming a section changes only the heading, so tasks carrying the old `[section:: …]` tag keep the old name.
 - For a deadline task it leaves the time off `📅` and puts it in `⏰`.
+
+Related: [[Quick Add Syntax]]
 
 Up: [[Markdown Storage]]

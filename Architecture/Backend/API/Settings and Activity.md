@@ -1,6 +1,9 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - backend/main.py
+  - backend/activity_db.py
 ---
 
 # Settings, stats and activity
@@ -20,5 +23,7 @@ The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored va
 `backend/activity_db.py`: SQLite `backend/activity.db` (tables `system_settings`, `activity_log`), or in CouchDB a `settings` document and `activity` documents.
 
 The server address used by the client is not one of these: it is kept in the browser (see [[Sync]]).
+
+Related: [[View Rules]], [[Server Address and Offline]]
 
 Up: [[API]]

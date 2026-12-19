@@ -1,6 +1,12 @@
 ---
 level: 2
 tags: [architecture]
+sources:
+  - backend/main.py
+  - backend/requirements.txt
+  - backend/vault_parser.py
+  - backend/activity_db.py
+  - Dockerfile
 ---
 
 # Backend

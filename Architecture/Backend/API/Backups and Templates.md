@@ -1,6 +1,9 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - backend/main.py
+  - backend/vault_parser.py
 ---
 
 # Backups and templates
@@ -22,5 +25,7 @@ Zips go to `backups/`, named `auto_…` (made at startup) or `manual_…`. Only 
 | `GET /api/templates` | List templates |
 | `POST /api/templates/export` | Copy a project file to `templates/`, removing block IDs, checks and completion dates |
 | `POST /api/templates/import` | Copy a template over `{project}.md`, then assign new block IDs |
+
+Related: [[Docker]]
 
 Up: [[API]]

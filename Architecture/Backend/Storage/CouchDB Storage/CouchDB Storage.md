@@ -1,6 +1,9 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - backend/vault_parser.py
+  - backend/activity_db.py
 ---
 
 # CouchDB storage
