@@ -18,9 +18,9 @@ sources:
 | `every day`, `week`, `month` or a weekday | recurrence (label only, see [[Task and Project Routes]]) |
 | `today`, `tomorrow`, `in 3 days`, weekday name | due date |
 
-A tag may hold letters and digits of any script, `_`, `-` and `/`. An all-digit match such as `#123` stays in the title.
+In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
 
-The label field of the task form is comma separated. `normalizeLabels` makes each entry a valid tag on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries.
+The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
 A weekday means its next occurrence, never today. All dates, including `today` and `tomorrow`, come from `toISOString()`, so they are UTC dates and can differ from the local date near midnight.
 

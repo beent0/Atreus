@@ -267,8 +267,8 @@ function applyTheme(themeName) {
 // ================= NATURAL LANGUAGE PARSER =================
 // The label field's text as labels that can be written as #tags.
 function normalizeLabels(raw) {
-    const labels = raw.split(',')
-        .map(l => l.trim().replace(/^#+/, '').trim().replace(/\s+/g, '-'))
+    const labels = raw.split(/,|\s+(?=#)/)
+        .map(l => l.trim().replace(/^#+/, '').trim().replace(/[\s-]*\s[\s-]*/g, '-'))
         .filter(l => l && !/^\p{N}+$/u.test(l));
     return [...new Set(labels)];
 }
@@ -282,17 +282,18 @@ function parseNaturalLanguageTask(text) {
     let labels = [];
     let recurring = null;
     
-    // 1. Extract Tags (#word). All digits, as in "issue #123", stays in the title.
-    title = title.replace(/(^|\s)#([\p{L}\p{M}\p{N}_\/-]+)/gu, (match, before, tag) => {
-        if (/^\p{N}+$/u.test(tag)) return match;
+    // 1. Extract Tags (#word). A word that is not wholly a tag ("#R&D", "issue #123") stays in the title.
+    title = title.replace(/(^|\s)#(\S+)/gu, (match, before, word) => {
+        const tag = word.replace(/[.,;:!?)]+$/, '');
+        if (!/^[\p{L}\p{M}\p{N}_\/-]+$/u.test(tag) || /^\p{N}+$/u.test(tag)) return match;
         labels.push(tag);
-        return before;
+        return before + word.slice(tag.length);
     });
 
     // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
-    if (/\b(deadline|cutoff)\b/i.test(title) || /[🚨⏰]/.test(title)) {
+    if (/\b(deadline|cutoff)\b/i.test(title) || /[🚨⏰]/u.test(title)) {
         is_deadline = true;
-        title = title.replace(/\b(deadline|cutoff)\b/gi, '').replace(/[🚨⏰]/g, '');
+        title = title.replace(/\b(deadline|cutoff)\b/gi, '').replace(/[🚨⏰]/gu, '');
     }
 
     // 3. Extract 24h & 12h Time formats (e.g. at 14:30, 14:30, 2:30pm, 9am, 14h30)

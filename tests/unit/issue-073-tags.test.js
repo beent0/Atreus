@@ -31,3 +31,19 @@ test('typed labels become valid tags', () => {
         ['follow-up', 'work', 'reunião']);
     assert.deepStrictEqual([...app.normalizeLabels('')], []);
 });
+
+test('a # word that is not a valid tag is left whole', () => {
+    for (const word of ['#R&D', '#v1.0', '#c++', "#don't", '#a#b']) reads(`Ask ${word} team`, `Ask ${word} team`, []);
+});
+
+test('punctuation after a tag stays in the title', () => reads('At #home, sweep', 'At , sweep', ['home']));
+
+test('a # also separates typed labels, and spaced hyphens collapse', () => {
+    assert.deepStrictEqual([...app.normalizeLabels('#a #b, work #home, follow - up')],
+        ['a', 'b', 'work', 'home', 'follow-up']);
+});
+
+test('an emoji tag is not cut in half', () => {
+    const result = parse('x #🔥');
+    assert.deepStrictEqual([result.title, result.is_deadline], ['x #🔥', false]);
+});
