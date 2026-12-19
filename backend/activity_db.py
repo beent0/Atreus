@@ -103,17 +103,18 @@ def get_activity_log(limit: int = 50):
             })
         return activities
 
-def get_productivity_stats():
+def get_productivity_stats(today: str):
     """Compiles basic stats for the analytics page (completion count)."""
     # Simple count of completed tasks
     from backend.vault_parser import get_archived_tasks
-    completed_count = 0
+    archived = []
     try:
-        completed_count = len(get_archived_tasks())
-    except:
+        archived = get_archived_tasks()
+    except Exception:
         pass
     return {
-        "completed_count": completed_count
+        "completed_count": len(archived),
+        "completed_today": sum(1 for t in archived if t.get("completion_date") == today),
     }
 
 # Auto-initialize database on import
