@@ -37,6 +37,8 @@ def test_task_lifecycle(client, couch, make_task):
     assert tasks(client) == {}
     assert [t["id"] for t in ok(client.get("/api/archive"))] == ["task01"]
     ok(client.post("/api/tasks/Inbox/task01/unarchive"))
+    assert tasks(client)["task01"]["completed"] is False
+    assert ok(client.get("/api/archive")) == []
     ok(client.delete("/api/tasks/Inbox/task01"))
     assert tasks(client) == {}
 
@@ -52,6 +54,7 @@ def test_sections_and_project_deletion(client, couch, make_task):
 
     ok(client.delete(f"{url}/Pool"))
     assert tasks(client)["task01"]["section"] == ""  # the task is kept, unlike in Markdown
+    ok(client.post(url, json={"name": "Left behind"}))
     ok(client.delete("/api/projects?name=Areas%2FHealth"))
     assert tasks(client) == {}
     assert couch.docs == {}

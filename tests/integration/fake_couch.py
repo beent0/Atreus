@@ -34,9 +34,10 @@ class FakeCouch:
         return Response(200, dict(doc)) if doc else Response(404, {})
 
     def put(self, url, json, **kwargs):
+        assert "/" not in url.removeprefix(BASE + "/"), f"unescaped document id: {url}"
         doc_id = self._id(url)
         current = self.docs.get(doc_id)
-        if current and json.get("_rev") != current["_rev"]:
+        if json.get("_rev") != (current or {}).get("_rev"):
             return Response(409, {"error": "conflict"})
         if json.get("_deleted"):
             self.docs.pop(doc_id, None)
@@ -48,11 +49,11 @@ class FakeCouch:
     def post(self, url, json, **kwargs):
         assert url == BASE + "/_find", url
         found = [dict(d) for d in self.docs.values()
-                 if all(matches(d.get(key), wanted) for key, wanted in json["selector"].items())]
+                 if all(matches(d, key, wanted) for key, wanted in json["selector"].items())]
         return Response(200, {"docs": found[:json.get("limit", 25)]})
 
 
-def matches(value, wanted):
-    if isinstance(wanted, dict):
-        return value != wanted["$ne"]
-    return value == wanted
+def matches(doc, key, wanted):
+    if isinstance(wanted, dict):  # as in Mango, $ne does not match a missing field
+        return key in doc and doc[key] != wanted["$ne"]
+    return key in doc and doc[key] == wanted

@@ -60,8 +60,8 @@ def test_deleting_a_nested_project(page, server):
 def test_settings_survive_a_reload(page):
     page.click("#nav-settings")
     page.select_option("#setting-week-start", "sunday")
-    page.click("#btn-save-settings")
-    page.wait_for_load_state("networkidle")
+    with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "POST"):
+        page.click("#btn-save-settings")
     page.reload()
     page.click("#nav-settings")
     expect(page.locator("#setting-week-start")).to_have_value("sunday")
