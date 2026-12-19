@@ -28,4 +28,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 - Changing a task's section or project moves its whole block, including children. Moving, archiving and unarchiving write the task's comments twice.
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 
+## Project names
+`check_project_name` raises `InvalidProjectName` for a name that is not a string, is blank or absolute, holds a NUL, or has an empty, `.` or `..` part between slashes. `project_file` runs it and is how every project name becomes a path. The check is lexical and does not resolve symlinks, so a symlinked vault subfolder works.
+
 Up: [[Storage]]

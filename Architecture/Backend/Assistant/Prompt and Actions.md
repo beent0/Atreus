@@ -21,7 +21,7 @@ Built per request by `build_assistant_system_prompt`: today's date, projects wit
 | `COMPLETE_TASK` | id |
 | `CREATE_PROJECT` | name |
 
-Actions run without confirmation. A failing one is printed to the server log and the reply does not mention it.
+Actions run without confirmation. A failing one is printed to the server log and the reply does not mention it. That includes a project name that would leave the vault ([[Markdown Storage#Project names]]).
 
 Related: [[Storage]]
 
