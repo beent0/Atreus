@@ -429,6 +429,8 @@ function applyQuickAdd(form) {
     if (parsed.labels.length) {
         result.labels = normalizeLabels([form.labels, ...parsed.labels].join(', ')).join(', ');
     }
+    // A time is only saved beside a date, so a typed time on its own means today.
+    if (parsed.due_time && !result.due_date && !result.is_deadline) result.due_date = getTodayISO();
     return result;
 }
 

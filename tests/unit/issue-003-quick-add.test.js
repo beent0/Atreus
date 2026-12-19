@@ -36,3 +36,9 @@ test('a title of only shortcuts is left alone', () =>
 
 test('no p word sets no priority', () =>
     assert.strictEqual(app.parseNaturalLanguageTask('Pay rent').priority, null));
+
+test('a time with no date means today, unless it is a deadline', () => {
+    assert.strictEqual(apply({ title: 'Call at 9:30' }).due_date, app.getTodayISO());
+    assert.strictEqual(apply({ title: 'Call at 9:30 deadline' }).due_date, null);
+    assert.strictEqual(apply({ title: 'Call at 9:30', due_date: '2026-04-01' }).due_date, '2026-04-01');
+});

@@ -26,7 +26,7 @@ def test_enter_saves_the_parsed_task(form, server):
     expect(form.locator("#task-input-due-time")).to_have_value("09:30")
     expect(form.locator("#task-modal")).to_be_hidden()
     line = saved_line(form, server, "Pay rent")
-    assert line.startswith("- [ ] Pay rent #home 🔺 ^"), line
+    assert line.startswith("- [ ] Pay rent #home 📅 ") and " 09:30 🔺 ^" in line, line
 
 
 def test_save_keeps_a_priority_picked_after_the_words_were_read(form, server):
