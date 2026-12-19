@@ -25,3 +25,9 @@ test('a # inside a word or URL is not a tag', () => {
 
 test('a tag that starts another tag leaves no remainder', () =>
     reads('Fix sink #homework #home', 'Fix sink', ['homework', 'home']));
+
+test('typed labels become valid tags', () => {
+    assert.deepStrictEqual([...app.normalizeLabels('follow up, #work, , 2026, reunião, work')],
+        ['follow-up', 'work', 'reunião']);
+    assert.deepStrictEqual([...app.normalizeLabels('')], []);
+});

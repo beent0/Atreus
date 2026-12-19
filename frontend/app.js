@@ -265,6 +265,14 @@ function applyTheme(themeName) {
 }
 
 // ================= NATURAL LANGUAGE PARSER =================
+// The label field's text as labels that can be written as #tags.
+function normalizeLabels(raw) {
+    const labels = raw.split(',')
+        .map(l => l.trim().replace(/^#+/, '').trim().replace(/\s+/g, '-'))
+        .filter(l => l && !/^\p{N}+$/u.test(l));
+    return [...new Set(labels)];
+}
+
 function parseNaturalLanguageTask(text) {
     let title = text;
     let priority = 4;
@@ -2303,7 +2311,7 @@ function setupEventListeners() {
         }
         
         const rawLabels = document.getElementById('task-input-labels').value;
-        const labels = rawLabels ? rawLabels.split(',').map(l => l.trim()).filter(Boolean) : [];
+        const labels = normalizeLabels(rawLabels);
         
         // Preserve comments if editing
         const comments = activeEditingTask ? activeEditingTask.comments : [];
