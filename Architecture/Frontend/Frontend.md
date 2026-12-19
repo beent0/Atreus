@@ -43,6 +43,7 @@ Title, project, due date and priority come first; section, time, hard deadline, 
 `isPhone` in `app.js` and the 576px media query in `styles.css` are the one phone breakpoint.
 - The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button and the header's Quick Add.
 - The hamburger, the row buttons, the checkbox's hit area and the task menu entries are 44px.
+- A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.
 - The task menu's submenus open under their entry on a tap, not beside it on hover.
 - At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it.
 - The floating buttons and the chat panel stack below the scrim, and the drawer below the modals.

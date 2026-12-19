@@ -2007,23 +2007,18 @@ body {
     40% { transform: scale(1); }
 }
 
-.viewport:has(.board-layout) {
+.viewport:has(.active .board-layout) {
     overflow: hidden;
     display: flex;
     flex-direction: column;
 }
 
-.view-content:has(.board-layout) {
+.view-content.active:has(.board-layout) {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
     flex-grow: 1;
-}
-
-.view-content.active:has(.board-layout) {
-    display: flex;
-    flex-direction: column;
 }
 
 .tasks-container.board-layout {
@@ -2656,6 +2651,45 @@ body {
     }
     .viewport {
         padding-bottom: 96px !important;
+    }
+
+    /* A project's sections stack and the viewport scrolls them; empty ones
+       collapse to their header row. */
+    .viewport:has(.active .board-layout) {
+        display: block;
+        overflow-y: auto;
+    }
+    .view-content.active:has(.board-layout) {
+        height: auto;
+    }
+    .tasks-container.board-layout {
+        flex-direction: column;
+        gap: 12px;
+        height: auto;
+        overflow: visible;
+    }
+    .tasks-container.board-layout .section-block {
+        flex: none !important;
+        height: auto;
+        margin-bottom: 0;
+        overflow: visible;
+    }
+    .tasks-container.board-layout .tasks-flow {
+        overflow: visible;
+    }
+    .tasks-container.board-layout .section-empty .section-block-title {
+        margin-bottom: 0;
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+    .tasks-container.board-layout .section-empty .tasks-flow {
+        display: none;
+    }
+    .tasks-container.board-layout .add-section-container {
+        flex: none;
+    }
+    .tasks-container.board-layout .add-section-container button {
+        height: 44px;
     }
 }
 

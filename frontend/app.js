@@ -992,6 +992,7 @@ function renderTasksList(taskList) {
         const sorted = sortTasks(sections[secName]);
         
         if (sorted.length === 0) {
+            secBlock.classList.add('section-empty');
             const emptySec = document.createElement('div');
             emptySec.className = 'empty-section-tip';
             emptySec.innerHTML = `<span style="color:var(--text-muted); font-size:13px; font-style:italic;">No tasks in this section.</span>`;
