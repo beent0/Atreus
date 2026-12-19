@@ -61,8 +61,8 @@ def open_page(browser, server):
     """Opens the app in a new context. `now` freezes the browser's clock."""
     contexts, errors = [], []
 
-    def open_in(timezone_id="UTC", now=None):
-        context = browser.new_context(service_workers="block", timezone_id=timezone_id)
+    def open_in(timezone_id="UTC", now=None, **options):
+        context = browser.new_context(service_workers="block", timezone_id=timezone_id, **options)
         contexts.append(context)
         # Fonts and icons come from CDNs; the tests must not depend on the network.
         context.route(lambda url: not url.startswith(server.url), lambda route: route.abort())
@@ -84,3 +84,8 @@ def open_page(browser, server):
 @pytest.fixture
 def page(open_page):
     return open_page()
+
+
+@pytest.fixture
+def phone(open_page):
+    return open_page(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)

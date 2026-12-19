@@ -25,6 +25,7 @@
     --prio-2: #FFA04A; /* Medium */
     --prio-3: #4A90E2; /* Low */
     --prio-4: #A0A5B5; /* None */
+    --on-accent: #FFFFFF;
 }
 
 /* --- THEME 1: OBSIDIAN GLASSMORPHIC (Flagship Dark) --- */
@@ -70,6 +71,7 @@ body.atreus-snow {
     
     --accent: #7dd3fc;
     --accent-grad: linear-gradient(135deg, #7dd3fc 0%, #facc15 100%);
+    --on-accent: #0b1220;
     --accent-glow: rgba(125, 211, 252, 0.35);
     
     --glass-blur: blur(16px);
@@ -195,6 +197,7 @@ body {
     display: flex;
     flex-direction: column;
     height: 100%;
+    flex-shrink: 0;
     z-index: 100;
     transition: var(--transition-normal);
 }
@@ -471,7 +474,7 @@ body {
 /* ================= MAIN PANEL LAYOUT ================= */
 
 .main-panel {
-    flex-grow: 1;
+    flex: 1 1 0;
     height: 100%;
     background-color: var(--bg-viewport);
     backdrop-filter: var(--glass-blur);
@@ -483,6 +486,7 @@ body {
 
 .main-header {
     height: 56px;
+    flex-shrink: 0;
     padding: 0 28px;
     display: flex;
     align-items: center;
@@ -494,6 +498,7 @@ body {
     display: flex;
     align-items: center;
     gap: 16px;
+    min-width: 0;
 }
 
 .btn-sidebar-toggle {
@@ -510,6 +515,9 @@ body {
     font-size: 19px;
     font-weight: 800;
     letter-spacing: -0.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .view-subtitle {
@@ -523,13 +531,15 @@ body {
 
 .header-right {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 12px;
 }
 
 /* Viewport Content Panel */
 .viewport {
-    flex-grow: 1;
+    flex: 1 1 0;
+    min-height: 0;
     padding: 20px 28px;
     overflow-y: auto;
     position: relative;
@@ -559,6 +569,7 @@ body {
 
 /* Sync alert banner */
 .sync-banner {
+    flex-shrink: 0;
     background: rgba(154, 75, 255, 0.08);
     border-bottom: 1px solid rgba(154, 75, 255, 0.2);
     color: var(--text-primary);
@@ -594,7 +605,7 @@ body {
 
 .btn-primary {
     background: var(--accent-grad);
-    color: #FFFFFF;
+    color: var(--on-accent);
     box-shadow: 0 4px 15px var(--accent-glow);
     padding: 8px 16px;
 }
@@ -622,7 +633,7 @@ body {
 
 .btn-primary-sm {
     background: var(--accent-grad);
-    color: #FFFFFF;
+    color: var(--on-accent);
     padding: 6px 12px;
     font-size: 12.5px;
     box-shadow: 0 4px 10px var(--accent-glow);
@@ -1162,7 +1173,7 @@ body {
 }
 
 .calendar-day.today .day-number {
-    color: #FFFFFF;
+    color: var(--on-accent);
     background: var(--accent-grad);
     width: 20px;
     height: 20px;
@@ -1652,6 +1663,7 @@ body {
     width: 600px;
     max-width: 90%;
     max-height: 90vh;
+    max-height: 90dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1726,11 +1738,25 @@ body {
     gap: 8px;
 }
 
+/* Sticks to the bottom of the scrolling form; the negative values cancel the form's padding. */
 .modal-footer {
+    position: sticky;
+    bottom: -24px;
     display: flex;
     justify-content: flex-end;
     gap: 12px;
-    margin-top: 24px;
+    margin: 24px -24px -24px;
+    padding: 16px 24px;
+    background: var(--bg-app);
+    border-top: 1px solid var(--border-color);
+}
+
+.task-more summary {
+    cursor: pointer;
+    padding: 12px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
 }
 
 /* ================= MOBILE RESPONSIVE ================= */
@@ -1788,7 +1814,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #FFFFFF;
+    color: var(--on-accent);
     font-size: 22px;
     cursor: pointer;
     z-index: 999;
@@ -1870,7 +1896,7 @@ body {
 
 .ai-msg-user {
     background: var(--accent-grad);
-    color: #FFFFFF;
+    color: var(--on-accent);
     align-self: flex-end;
     border-bottom-right-radius: 4px;
     box-shadow: var(--shadow-sm);
@@ -2407,6 +2433,10 @@ body {
     /* Hide subtitle on very small screens to make room for title and action buttons */
     .view-subtitle {
         display: none !important;
+    }
+
+    .task-protip {
+        display: none;
     }
 
     /* Form Rows stacking */

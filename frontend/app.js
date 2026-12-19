@@ -2064,11 +2064,21 @@ async function openAddTaskModal(defaultDate = null) {
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
     await updateSectionsDropdownForProject(currentProj, 'Default');
     
+    setMoreOptions();
     document.getElementById('task-modal').style.display = 'flex';
     document.getElementById('task-input-title').focus();
 }
 
 let activeEditingTask = null;
+
+// A phone folds the less used fields away unless they already hold something.
+function setMoreOptions(task = null) {
+    const phone = window.matchMedia('(max-width: 576px)').matches;
+    document.getElementById('task-more-options').open = !phone || Boolean(task && (
+        deadlineFormTime(task) || task.deadline || task.recurring
+        || (task.labels && task.labels.length)
+        || (task.project !== 'Inbox' && !['', 'Default', 'Tasks'].includes(task.section || ''))));
+}
 
 // The time the edit form shows for a task.
 function deadlineFormTime(task) {
@@ -2128,6 +2138,7 @@ async function openEditTaskModal(taskId) {
     // Fetch and populate sections dropdown based on the task's project
     await updateSectionsDropdownForProject(task.project, task.section || 'Default');
     
+    setMoreOptions(task);
     document.getElementById('task-modal').style.display = 'flex';
     document.getElementById('task-input-title').focus();
 }
@@ -2235,6 +2246,10 @@ function setupEventListeners() {
             if (parsed.labels.length > 0) {
                 const labelsInput = document.getElementById('task-input-labels');
                 labelsInput.value = parsed.labels.join(', ');
+            }
+            // Do not fold away a value the typed words just filled in.
+            if (parsed.due_time || parsed.is_deadline || parsed.recurring || parsed.labels.length > 0) {
+                document.getElementById('task-more-options').open = true;
             }
         }
     };
