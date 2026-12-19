@@ -281,6 +281,49 @@ function applyTheme(themeName) {
     });
 }
 
+// ================= TODAY HEADER =================
+// The signature header spells the day's status in words and in Elder Futhark runes.
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+function numberWords(n) {
+    if (n < 20) return ONES[n];
+    if (n > 99) return String(n);
+    const word = TENS[Math.floor(n / 10) - 2];
+    return n % 10 ? `${word}-${ONES[n % 10]}` : word;
+}
+
+function statusPhrase(open, done) {
+    if (open > 0) return `${numberWords(open)} ${open === 1 ? 'task' : 'tasks'} left`;
+    return done > 0 ? 'the day is won' : 'the day is clear';
+}
+
+// The futhark has no x or q: x is written k-s and q as k.
+const RUNES = {
+    a: 'ᚨ', b: 'ᛒ', c: 'ᚲ', d: 'ᛞ', e: 'ᛖ', f: 'ᚠ', g: 'ᚷ', h: 'ᚺ', i: 'ᛁ', j: 'ᛃ', k: 'ᚲ', l: 'ᛚ', m: 'ᛗ',
+    n: 'ᚾ', o: 'ᛟ', p: 'ᛈ', q: 'ᚲ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', v: 'ᚹ', w: 'ᚹ', x: 'ᚲᛊ', y: 'ᛃ', z: 'ᛉ',
+    ' ': ' ᛫ ', '-': '᛫',
+};
+
+function toRunes(text) {
+    return [...text.toLowerCase()].map(c => RUNES[c] ?? c).join('');
+}
+
+// Open: due today or overdue. Done: completed today, archived or still in its file.
+function todayProgress(tasks, archivedToday, today) {
+    const open = tasks.filter(t => !t.completed && t.due_date && t.due_date <= today).length;
+    const done = archivedToday + tasks.filter(t => t.completed && t.completion_date === today).length;
+    return { open, done };
+}
+
+function formatDateLong(dateStr) {
+    const date = new Date(`${dateStr}T00:00`);
+    const weekday = date.toLocaleDateString('en-US', { weekday: 'long' });
+    const month = date.toLocaleDateString('en-US', { month: 'long' });
+    return `${weekday} ${date.getDate()} ${month}`;
+}
+
 // ================= NATURAL LANGUAGE PARSER =================
 // The label field's text as labels that can be written as #tags.
 function normalizeLabels(raw) {
