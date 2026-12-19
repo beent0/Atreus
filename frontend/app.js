@@ -37,14 +37,25 @@ function renderAssistantMarkdown(text) {
 }
 
 // ================= DATE HELPERS =================
+// Task dates are calendar dates in the user's timezone; toISOString() would give the UTC ones.
+function toLocalISO(d) {
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${d.getFullYear()}-${month}-${day}`;
+}
+
+function addDaysISO(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return toLocalISO(d);
+}
+
 function getTodayISO() {
-    return new Date().toISOString().split('T')[0];
+    return addDaysISO(0);
 }
 
 function getTomorrowISO() {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
+    return addDaysISO(1);
 }
 
 function formatDateDMY(dateStr) {
@@ -337,9 +348,7 @@ function parseNaturalLanguageTask(text) {
         const currentIdx = today.getDay();
         let diff = targetIdx - currentIdx;
         if (diff <= 0) diff += 7; // Next week's occurrence
-        const d = new Date();
-        d.setDate(today.getDate() + diff);
-        return d.toISOString().split('T')[0];
+        return addDaysISO(diff);
     };
     
     if (/\btoday\b/i.test(title)) {
@@ -351,9 +360,7 @@ function parseNaturalLanguageTask(text) {
     } else if (/\bin\s+(\d+)\s+days\b/i.test(title)) {
         const match = title.match(/\bin\s+(\d+)\s+days\b/i);
         const days = parseInt(match[1]);
-        const d = new Date();
-        d.setDate(today.getDate() + days);
-        due_date = d.toISOString().split('T')[0];
+        due_date = addDaysISO(days);
         title = title.replace(match[0], '');
     } else {
         const weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -1164,7 +1171,7 @@ function renderUpcomingTimeline() {
     for (let i = 0; i < 7; i++) {
         const d = new Date();
         d.setDate(today.getDate() + i);
-        const iso = d.toISOString().split('T')[0];
+        const iso = toLocalISO(d);
         
         const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed);
         
@@ -2813,9 +2820,7 @@ function syncDeadlineInputs() {
 }
 
 function getNextWeekISO() {
-    const d = new Date();
-    d.setDate(d.getDate() + 7);
-    return d.toISOString().split('T')[0];
+    return addDaysISO(7);
 }
 
 async function updateTaskSingleField(taskId, updates) {
@@ -3276,7 +3281,7 @@ function renderWorkloadMap() {
             const currDate = new Date(startDate.getTime());
             currDate.setDate(startDate.getDate() + col * 7 + row);
             
-            const iso = currDate.toISOString().split('T')[0];
+            const iso = toLocalISO(currDate);
             const isCurrentYear = currDate.getFullYear() === year;
             
             const square = document.createElement('div');
