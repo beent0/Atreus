@@ -1,4 +1,5 @@
 import os
+import json
 import requests
 import re
 import zipfile
@@ -11,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from backend import vault_parser
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
@@ -32,6 +34,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
+COUCH_EXPORT = "couchdb-export.json"
 
 # Active WebSockets clients
 active_connections = set()
@@ -148,11 +153,13 @@ async def startup_event():
     asyncio.create_task(watch_vault_changes())
     
     # Initialize Backups Directory
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-    os.makedirs(backup_dir, exist_ok=True)
+    os.makedirs(BACKUP_DIR, exist_ok=True)
     
     # Trigger an auto-backup on launch
-    create_zip_backup(auto=True)
+    try:
+        create_zip_backup(auto=True)
+    except Exception as e:
+        print(f"Auto backup failed: {e}")
 
 # ----------------- Task Endpoints -----------------
 
@@ -408,29 +415,32 @@ def save_settings(settings: SettingsModel):
 # ----------------- Backups Endpoints -----------------
 
 def create_zip_backup(auto=False) -> str:
-    """Helper that creates a timestamped zip archive of the active Obsidian vault."""
-    vault_path = get_vault_path()
-    if not os.path.exists(vault_path):
-        return ""
-        
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-    os.makedirs(backup_dir, exist_ok=True)
+    """Zips the vault, or an export of CouchDB. Raises if there is nothing to save."""
+    docs, files = None, []
+    if vault_parser.COUCHDB_URL:
+        docs = vault_parser.couchdb_export_documents()
+    else:
+        vault_path = get_vault_path()
+        files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
+        if not files:
+            raise RuntimeError("Nothing to back up: the vault is empty")
+
+    os.makedirs(BACKUP_DIR, exist_ok=True)
     
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     prefix = "auto_" if auto else "manual_"
     zip_filename = f"{prefix}backup_{timestamp}.zip"
-    zip_path = os.path.join(backup_dir, zip_filename)
+    zip_path = os.path.join(BACKUP_DIR, zip_filename)
     
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
-        for root, dirs, files in os.walk(vault_path):
-            for file in files:
-                filepath = os.path.join(root, file)
-                rel_path = os.path.relpath(filepath, vault_path)
-                zipf.write(filepath, rel_path)
+        if docs:
+            zipf.writestr(COUCH_EXPORT, json.dumps({"docs": docs}))
+        for filepath in files:
+            zipf.write(filepath, os.path.relpath(filepath, vault_path))
                 
     # Maintain maximum of 10 backups, delete oldest
     backups = sorted(
-        [os.path.join(backup_dir, f) for f in os.listdir(backup_dir) if f.endswith(".zip")],
+        [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.endswith(".zip")],
         key=os.path.getmtime
     )
     while len(backups) > 10:
@@ -441,14 +451,13 @@ def create_zip_backup(auto=False) -> str:
 
 @app.get("/api/backups")
 def list_backups():
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-    if not os.path.exists(backup_dir):
+    if not os.path.exists(BACKUP_DIR):
         return []
         
     backups = []
-    for f in os.listdir(backup_dir):
+    for f in os.listdir(BACKUP_DIR):
         if f.endswith(".zip"):
-            path = os.path.join(backup_dir, f)
+            path = os.path.join(BACKUP_DIR, f)
             stat = os.stat(path)
             backups.append({
                 "filename": f,
@@ -474,11 +483,14 @@ def restore_backup(data: Dict[str, str]):
     if not filename:
         raise HTTPException(status_code=400, detail="Filename required")
         
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-    zip_path = os.path.join(backup_dir, filename)
+    zip_path = os.path.join(BACKUP_DIR, filename)
     
     if not os.path.exists(zip_path):
         raise HTTPException(status_code=404, detail="Backup file not found")
+
+    with zipfile.ZipFile(zip_path) as zipf:
+        if COUCH_EXPORT in zipf.namelist():
+            raise HTTPException(status_code=400, detail="Restoring a CouchDB backup is not supported yet")
         
     vault_path = get_vault_path()
     

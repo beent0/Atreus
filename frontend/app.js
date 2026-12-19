@@ -2367,9 +2367,12 @@ function setupEventListeners() {
             if (result.status === 'success') {
                 alert("Manual ZIP backup compiled in backups/ folder successfully!");
                 await fetchBackups();
+            } else {
+                alert("Backup failed: " + (result.detail || "Unknown error"));
             }
         } catch (err) {
             console.error(err);
+            alert("Backup failed: " + err.message);
         } finally {
             hideSyncBanner();
         }

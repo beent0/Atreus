@@ -895,6 +895,15 @@ def get_couchdb_db_url() -> str:
 def couchdb_get_vault_path() -> str:
     return "/couchdb_vault"
 
+def couchdb_export_documents() -> List[Dict[str, Any]]:
+    """Every document except design documents. Raises rather than export nothing."""
+    res = requests.get(f"{get_couchdb_db_url()}/_all_docs", params={"include_docs": "true"})
+    res.raise_for_status()
+    docs = [row["doc"] for row in res.json()["rows"] if not row["doc"]["_id"].startswith("_design/")]
+    if not any(d.get("type") in ("task", "project", "section") for d in docs):
+        raise RuntimeError("Nothing to back up: CouchDB holds no tasks, projects or sections")
+    return docs
+
 def couchdb_get_all_tasks() -> List[Dict[str, Any]]:
     try:
         url = f"{get_couchdb_db_url()}/_find"
