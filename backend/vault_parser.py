@@ -451,6 +451,11 @@ def section_name(value: str) -> str:
     """The section a value names; a blank one means Default."""
     return (value or "").strip() or "Default"
 
+def same_section(first: str, second: str) -> bool:
+    """Whether two values name one section; `## Tasks` is where Default tasks are written."""
+    first, second = (section_name(value) for value in (first, second))
+    return first == second or {first, second} == {"Default", "Tasks"}
+
 def build_markdown_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
@@ -584,9 +589,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
             current_section = line.lstrip("#").strip()
             break
             
-    target_section = task.get("section", "Default")
-    
-    if current_section != target_section:
+    if not same_section(current_section, task.get("section")):
         # Move section: remove lines first, then re-add
         removed_task, comments_and_subtasks = remove_task_from_file(project, task_id)
         add_task_to_file(task, comments_and_subtasks)

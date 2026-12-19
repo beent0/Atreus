@@ -46,3 +46,12 @@ def test_the_assistant_creating_a_task_with_an_empty_section_writes_no_blank_hea
 
     assert blank_headings(vault, "Inbox") == []
     assert "[section::" not in (vault / "Inbox.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("section", ["Default", "", "  "])
+def test_saving_a_task_under_tasks_as_default_keeps_its_place(vault, make_task, section):
+    (vault / "Inbox.md").write_text("## Tasks\n- [ ] A ^aaaaaa\n- [ ] B ^task01\n")
+
+    vault_parser.save_task(make_task(title="B", section=section))
+
+    assert lines(vault, "Inbox") == ["## Tasks", "- [ ] A ^aaaaaa", "- [ ] B ^task01"]
