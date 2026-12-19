@@ -1663,6 +1663,7 @@ body {
     width: 600px;
     max-width: 90%;
     max-height: 90vh;
+    max-height: 90dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1737,11 +1738,25 @@ body {
     gap: 8px;
 }
 
+/* Sticks to the bottom of the scrolling form; the negative values cancel the form's padding. */
 .modal-footer {
+    position: sticky;
+    bottom: -24px;
     display: flex;
     justify-content: flex-end;
     gap: 12px;
-    margin-top: 24px;
+    margin: 24px -24px -24px;
+    padding: 16px 24px;
+    background: var(--bg-app);
+    border-top: 1px solid var(--border-color);
+}
+
+.task-more summary {
+    cursor: pointer;
+    padding: 12px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
 }
 
 /* ================= MOBILE RESPONSIVE ================= */
@@ -2418,6 +2433,10 @@ body {
     /* Hide subtitle on very small screens to make room for title and action buttons */
     .view-subtitle {
         display: none !important;
+    }
+
+    .task-protip {
+        display: none;
     }
 
     /* Form Rows stacking */
