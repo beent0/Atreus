@@ -26,7 +26,7 @@ sources:
 ## Code
 - Read: `parse_markdown_file`
 - Write: `build_markdown_line`. It writes markers in a fixed order and only the forms in the first column, so other spellings are rewritten on save.
-- Renaming a section changes only the heading, so tasks carrying the old `[section:: …]` tag keep the old name.
+- Renaming a section also rewrites the `[section:: …]` tags that carry the old name.
 - For a deadline task it leaves the time off `📅` and puts it in `⏰`.
 
 Related: [[Quick Add Syntax]]

@@ -187,7 +187,7 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
         
         # Parse H2/H3 as sections
         if line.startswith("## ") or line.startswith("### "):
-            current_section = stripped.lstrip("#").strip()
+            current_section = section_name(stripped.lstrip("#"))
             last_task = None
             task_stack = []
             continue
@@ -447,6 +447,16 @@ def delete_project(project_name: str) -> bool:
         return True
     return False
 
+def section_name(value: str) -> str:
+    """The section a value names; a blank one means Default."""
+    return (value or "").strip() or "Default"
+
+def stays_in_place(current: str, target: str) -> bool:
+    """Whether saving with `target` leaves a task under its current heading.
+    Default is written under `## Tasks`, but asking for Tasks still moves a task with no heading there."""
+    current, target = section_name(current), section_name(target)
+    return current == target or (current == "Tasks" and target == "Default")
+
 def build_markdown_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
@@ -497,8 +507,9 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         
     # Section override
     sec = ""
-    if task.get("section") and task["section"] not in ("Default", "Tasks"):
-        sec = f" [section:: {task['section']}]"
+    section = section_name(task.get("section"))
+    if section not in ("Default", "Tasks"):
+        sec = f" [section:: {section}]"
         
     return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{sec} ^{task['id']}"
 
@@ -579,9 +590,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
             current_section = line.lstrip("#").strip()
             break
             
-    target_section = task.get("section", "Default")
-    
-    if current_section != target_section:
+    if not stays_in_place(current_section, task.get("section")):
         # Move section: remove lines first, then re-add
         removed_task, comments_and_subtasks = remove_task_from_file(project, task_id)
         add_task_to_file(task, comments_and_subtasks)
@@ -621,7 +630,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
 def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     """Appends a task to a project file under its target section."""
     project = task["project"]
-    section = task.get("section", "Default")
+    section = section_name(task.get("section"))
     
     filepath = project_file(project)
     if not os.path.exists(filepath):
@@ -725,7 +734,7 @@ def get_project_sections(project_name: str) -> List[str]:
     for line in lines:
         if line.startswith("## ") or line.startswith("### "):
             sec = line.lstrip("#").strip()
-            if sec not in sections:
+            if sec and sec not in sections:
                 sections.append(sec)
                 
     if not sections:
