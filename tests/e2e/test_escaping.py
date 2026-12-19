@@ -51,3 +51,55 @@ def test_the_activity_log_is_not_run_as_html(page, server):
     page.click("#nav-view-more")
     page.click("#nav-analytics")
     shows_as_text(page, page.locator("#stats-activity-timeline"))
+
+
+@pytest.fixture
+def anas(page, server):
+    """A project whose name has an apostrophe, holding one task."""
+    path = server.vault / "Ana's.md"
+    path.write_text("## Tasks\n- [ ] Call her ^ana001\n")
+    page.reload()
+    expect(page.locator('.project-item[data-project="Ana\'s"]')).to_be_visible()
+    return path
+
+
+def project_menu(page, entry):
+    page.locator('.project-item[data-project="Ana\'s"]').click(button="right")
+    page.locator("#custom-context-menu .context-menu-item", has_text=entry).click()
+    expect(page.locator("#custom-context-menu")).to_be_hidden()
+
+
+def test_sidebar_delete_button_works_with_an_apostrophe(page, anas):
+    item = page.locator('.project-item[data-project="Ana\'s"]')
+    # The icon fonts are blocked here, so the button has no size to click on.
+    item.locator(".btn-delete-project").dispatch_event("click")
+    expect(item).to_have_count(0)
+    assert not anas.exists()
+
+
+def test_task_buttons_work_with_an_apostrophe(page, anas):
+    page.locator('.project-item[data-project="Ana\'s"]').click()
+    task = row(page, "Call her")
+    task.get_by_title("Delete Task").dispatch_event("click")
+    expect(task).to_have_count(0)
+    eventually(page, lambda: "ana001" not in anas.read_text())
+
+
+def test_project_menu_works_with_an_apostrophe(page, anas):
+    project_menu(page, "Open Project")
+    expect(row(page, "Call her")).to_be_visible()
+    project_menu(page, "Add Task")
+    expect(page.locator("#task-input-project")).to_have_value("Ana's")
+    page.click("#btn-task-modal-cancel")
+    project_menu(page, "Delete Project")
+    expect(page.locator('.project-item[data-project="Ana\'s"]')).to_have_count(0)
+    assert not anas.exists()
+
+
+def test_task_menu_works_with_an_apostrophe(page, server, anas):
+    menu(page, "Water the plants", "Move to Project", "Ana's")
+    eventually(page, lambda: "plant1" in anas.read_text())
+    page.locator('.project-item[data-project="Ana\'s"]').click()
+    menu(page, "Call her", "Delete Task")
+    expect(row(page, "Call her")).to_have_count(0)
+    eventually(page, lambda: "ana001" not in anas.read_text())

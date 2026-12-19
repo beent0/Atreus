@@ -648,11 +648,13 @@ function renderSidebar() {
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge">${escapeHtml(p.active_count || '')}</span>
-                <button class="btn-delete-project" onclick="event.stopPropagation(); triggerDeleteProject('${p.name}')">
+                <button class="btn-delete-project">
                     <i class="fa-regular fa-trash-can"></i>
                 </button>
             </div>
         `;
+        
+        onClickOnly(li.querySelector('.btn-delete-project'), () => triggerDeleteProject(p.name));
         
         // Register drop zone for project item
         li.addEventListener('dragover', (e) => {
@@ -691,6 +693,21 @@ function renderSidebar() {
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
     });
+}
+
+// ----------------- LISTENERS -----------------
+// Handlers are attached in code: data in an inline onclick string cannot be made safe by escaping.
+// A click handled here goes no further, so the row and the document do not also react.
+function onClickOnly(el, handler) {
+    el.onclick = (e) => {
+        e.stopPropagation();
+        handler();
+    };
+}
+
+function bindTaskItem(item, task) {
+    onClickOnly(item.querySelector('.task-checkbox'), () => toggleTaskComplete(task.id));
+    item.querySelector('.task-details').onclick = () => openEditTaskModal(task.id);
 }
 
 // ----------------- TASKS LIST RENDERING -----------------
@@ -998,11 +1015,11 @@ function renderTasksList(taskList) {
                 
                 item.innerHTML = `
                     <div class="task-checkbox-container">
-                        <button class="task-checkbox" onclick="event.stopPropagation(); toggleTaskComplete('${task.id}')">
+                        <button class="task-checkbox">
                             <i class="fa-solid fa-check"></i>
                         </button>
                     </div>
-                    <div class="task-details" onclick="openEditTaskModal('${task.id}')">
+                    <div class="task-details">
                         <div class="task-title">${escapeHtml(task.title)}</div>
                         <div class="task-meta">
                             ${tagsHtml}
@@ -1010,15 +1027,18 @@ function renderTasksList(taskList) {
                         ${commentsHtml}
                     </div>
                     <div class="task-actions">
-                        <button class="btn-icon" onclick="event.stopPropagation(); openEditTaskModal('${task.id}')" title="Edit Task">
+                        <button class="btn-icon" data-action="edit" title="Edit Task">
                             <i class="fa-regular fa-pen-to-square"></i>
                         </button>
-                        <button class="btn-icon" onclick="event.stopPropagation(); triggerDeleteTask('${task.project}', '${task.id}')" title="Delete Task">
+                        <button class="btn-icon" data-action="delete" title="Delete Task">
                             <i class="fa-regular fa-trash-can"></i>
                         </button>
                     </div>
                 `;
                 
+                bindTaskItem(item, task);
+                onClickOnly(item.querySelector('[data-action="edit"]'), () => openEditTaskModal(task.id));
+                onClickOnly(item.querySelector('[data-action="delete"]'), () => triggerDeleteTask(task.project, task.id));
                 flow.appendChild(item);
             });
         }
@@ -1259,11 +1279,11 @@ function renderTasksListIntoFlow(taskList, flowEl) {
         
         item.innerHTML = `
             <div class="task-checkbox-container">
-                <button class="task-checkbox" onclick="event.stopPropagation(); toggleTaskComplete('${task.id}')">
+                <button class="task-checkbox">
                     <i class="fa-solid fa-check"></i>
                 </button>
             </div>
-            <div class="task-details" onclick="openEditTaskModal('${task.id}')">
+            <div class="task-details">
                 <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
                     <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
@@ -1271,6 +1291,7 @@ function renderTasksListIntoFlow(taskList, flowEl) {
                 </div>
             </div>
         `;
+        bindTaskItem(item, task);
         flowEl.appendChild(item);
     });
 }
@@ -1558,7 +1579,7 @@ async function renderAnalytics() {
             if (task.completion_date) {
                 tagsHtml += `
                     <span class="task-tag date-tag" style="color:var(--accent);">
-                        <i class="fa-regular fa-calendar-check"></i> Archived: ${formatDateFriendly(task.completion_date)}
+                        <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
                     </span>
                 `;
             }
@@ -1587,12 +1608,13 @@ async function renderAnalytics() {
                     ${commentsHtml}
                 </div>
                 <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
-                    <button class="btn-icon" onclick="event.stopPropagation(); triggerUnarchiveTask('${task.project}', '${task.id}')" title="Unarchive Task">
+                    <button class="btn-icon" title="Unarchive Task">
                         <i class="fa-solid fa-rotate-left"></i>
                     </button>
                 </div>
             `;
             
+            onClickOnly(item.querySelector('.task-actions button'), () => triggerUnarchiveTask(task.project, task.id));
             listEl.appendChild(item);
         });
     };
@@ -1778,18 +1800,18 @@ function renderPriorityMatrix() {
                 const deadVal = task.deadline || task.due_time || 'Deadline';
                 tagsHtml += `
                     <span class="task-tag date-tag" style="font-size:10px; padding:2px 6px; background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;">
-                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${deadVal}
+                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${escapeHtml(deadVal)}
                     </span>
                 `;
             }
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
-                    <button class="task-checkbox" onclick="event.stopPropagation(); toggleTaskComplete('${task.id}')" style="width:16px; height:16px; font-size:10px;">
+                    <button class="task-checkbox" style="width:16px; height:16px; font-size:10px;">
                         <i class="fa-solid fa-check"></i>
                     </button>
                 </div>
-                <div class="task-details" onclick="openEditTaskModal('${task.id}')" style="flex-grow:1;">
+                <div class="task-details" style="flex-grow:1;">
                     <div class="task-title" style="font-size:13px; font-weight:500;">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
                         <span class="task-tag project-tag" style="font-size:10px; padding:2px 6px;">
@@ -1800,6 +1822,7 @@ function renderPriorityMatrix() {
                 </div>
             `;
             
+            bindTaskItem(card, task);
             flowEl.appendChild(card);
         });
     });
@@ -1826,11 +1849,12 @@ function renderBackups() {
             <td><code style="color:var(--accent); font-weight:600;">${escapeHtml(b.filename)}</code></td>
             <td>${escapeHtml(b.size_kb)} KB</td>
             <td>
-                <button class="btn btn-secondary-sm" onclick="triggerRestoreBackup('${b.filename}')">
+                <button class="btn btn-secondary-sm">
                     <i class="fa-solid fa-rotate-left"></i> Restore Vault
                 </button>
             </td>
         `;
+        tr.querySelector('button').onclick = () => triggerRestoreBackup(b.filename);
         listEl.appendChild(tr);
     });
 }
@@ -2905,28 +2929,35 @@ function positionAndShowMenu(e, menuEl) {
     menuEl.style.display = 'block';
 }
 
+// The click goes on to the document listener, which closes the menu.
+function bindMenuActions(menuEl, actions) {
+    menuEl.querySelectorAll('[data-action]').forEach(li => {
+        li.onclick = () => actions[li.dataset.action]();
+    });
+}
+
 function showTaskContextMenu(e, taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
     const menuEl = getContextMenuElement();
     
-    const projectsSubmenuHtml = state.projects.map(p => `
-        <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { project: '${p.name.replace(/'/g, "\\'")}', section: '' })">
+    const projectsSubmenuHtml = state.projects.map((p, i) => `
+        <li class="context-menu-item" data-action="move-${i}">
             <span class="menu-label">
                 <i class="fa-solid fa-folder-open" style="color:var(--accent);"></i>
-                ${p.name}
+                ${escapeHtml(p.name)}
             </span>
         </li>
     `).join('');
 
     menuEl.innerHTML = `
-        <li class="context-menu-item" onclick="openEditTaskModal('${taskId}')">
+        <li class="context-menu-item" data-action="edit">
             <span class="menu-label">
                 <i class="fa-regular fa-pen-to-square"></i> Edit Task
             </span>
         </li>
-        <li class="context-menu-item" onclick="toggleTaskComplete('${taskId}')">
+        <li class="context-menu-item" data-action="toggle">
             <span class="menu-label">
                 <i class="fa-solid fa-check-circle"></i> 
                 ${task.completed ? 'Mark Uncomplete' : 'Complete Task'}
@@ -2941,16 +2972,16 @@ function showTaskContextMenu(e, taskId) {
             </span>
             <i class="fa-solid fa-chevron-right submenu-arrow"></i>
             <ul class="context-menu-submenu">
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 1 })">
+                <li class="context-menu-item" data-action="priority-1">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-1);"></i> Priority 1</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 2 })">
+                <li class="context-menu-item" data-action="priority-2">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-2);"></i> Priority 2</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 3 })">
+                <li class="context-menu-item" data-action="priority-3">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-3);"></i> Priority 3</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 4 })">
+                <li class="context-menu-item" data-action="priority-4">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-4);"></i> Priority 4</span>
                 </li>
             </ul>
@@ -2962,20 +2993,20 @@ function showTaskContextMenu(e, taskId) {
             </span>
             <i class="fa-solid fa-chevron-right submenu-arrow"></i>
             <ul class="context-menu-submenu">
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: getTodayISO() })">
+                <li class="context-menu-item" data-action="today">
                     <span class="menu-label"><i class="fa-solid fa-calendar-day" style="color: #2ECC71;"></i> Today</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: getTomorrowISO() })">
+                <li class="context-menu-item" data-action="tomorrow">
                     <span class="menu-label"><i class="fa-solid fa-sun" style="color: #FFA04A;"></i> Tomorrow</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: getNextWeekISO() })">
+                <li class="context-menu-item" data-action="next-week">
                     <span class="menu-label"><i class="fa-solid fa-calendar-days" style="color: #9A4BFF;"></i> Next Week</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: null })">
+                <li class="context-menu-item" data-action="no-date">
                     <span class="menu-label"><i class="fa-solid fa-calendar-minus" style="color: var(--text-muted);"></i> No Date</span>
                 </li>
                 <div class="context-menu-divider"></div>
-                <li class="context-menu-item" onclick="promptCustomDueDate('${taskId}', '${task.due_date || ''}')">
+                <li class="context-menu-item" data-action="custom-date">
                     <span class="menu-label"><i class="fa-regular fa-calendar-plus"></i> Custom...</span>
                 </li>
             </ul>
@@ -2993,18 +3024,38 @@ function showTaskContextMenu(e, taskId) {
         
         <div class="context-menu-divider"></div>
         
-        <li class="context-menu-item" onclick="duplicateTask('${taskId}')">
+        <li class="context-menu-item" data-action="duplicate">
             <span class="menu-label">
                 <i class="fa-regular fa-copy"></i> Duplicate
             </span>
         </li>
         
-        <li class="context-menu-item" onclick="triggerDeleteTask('${task.project.replace(/'/g, "\\'")}', '${taskId}')">
+        <li class="context-menu-item" data-action="delete">
             <span class="menu-label" style="color: var(--prio-1);">
                 <i class="fa-regular fa-trash-can" style="color: var(--prio-1);"></i> Delete Task
             </span>
         </li>
     `;
+    
+    const update = (fields) => updateTaskSingleField(taskId, fields);
+    const actions = {
+        'edit': () => openEditTaskModal(taskId),
+        'toggle': () => toggleTaskComplete(taskId),
+        'today': () => update({ due_date: getTodayISO() }),
+        'tomorrow': () => update({ due_date: getTomorrowISO() }),
+        'next-week': () => update({ due_date: getNextWeekISO() }),
+        'no-date': () => update({ due_date: null }),
+        'custom-date': () => promptCustomDueDate(taskId, task.due_date || ''),
+        'duplicate': () => duplicateTask(taskId),
+        'delete': () => triggerDeleteTask(task.project, taskId),
+    };
+    [1, 2, 3, 4].forEach(priority => {
+        actions[`priority-${priority}`] = () => update({ priority });
+    });
+    state.projects.forEach((p, i) => {
+        actions[`move-${i}`] = () => update({ project: p.name, section: '' });
+    });
+    bindMenuActions(menuEl, actions);
     
     positionAndShowMenu(e, menuEl);
 }
@@ -3014,12 +3065,12 @@ function showProjectContextMenu(e, projectName) {
     
     if (projectName === 'Inbox') {
         menuEl.innerHTML = `
-            <li class="context-menu-item" onclick="switchView('inbox')">
+            <li class="context-menu-item" data-action="open">
                 <span class="menu-label">
                     <i class="fa-solid fa-inbox" style="color:var(--accent);"></i> Open Inbox
                 </span>
             </li>
-            <li class="context-menu-item" onclick="openAddTaskModalForSection('Inbox', 'Default')">
+            <li class="context-menu-item" data-action="add-task">
                 <span class="menu-label">
                     <i class="fa-solid fa-plus"></i> Add Task
                 </span>
@@ -3027,29 +3078,36 @@ function showProjectContextMenu(e, projectName) {
         `;
     } else {
         menuEl.innerHTML = `
-            <li class="context-menu-item" onclick="switchView('project', '${projectName.replace(/'/g, "\\'")}')">
+            <li class="context-menu-item" data-action="open">
                 <span class="menu-label">
                     <i class="fa-solid fa-folder-open" style="color:var(--accent);"></i> Open Project
                 </span>
             </li>
-            <li class="context-menu-item" onclick="openAddTaskModalForSection('${projectName.replace(/'/g, "\\'")}', 'Default')">
+            <li class="context-menu-item" data-action="add-task">
                 <span class="menu-label">
                     <i class="fa-solid fa-plus"></i> Add Task
                 </span>
             </li>
-            <li class="context-menu-item" onclick="triggerAddSection('${projectName.replace(/'/g, "\\'")}')">
+            <li class="context-menu-item" data-action="add-section">
                 <span class="menu-label">
                     <i class="fa-solid fa-circle-plus"></i> Add Section
                 </span>
             </li>
             <div class="context-menu-divider"></div>
-            <li class="context-menu-item" onclick="triggerDeleteProject('${projectName.replace(/'/g, "\\'")}')">
+            <li class="context-menu-item" data-action="delete">
                 <span class="menu-label" style="color: var(--prio-1);">
                     <i class="fa-regular fa-trash-can" style="color: var(--prio-1);"></i> Delete Project
                 </span>
             </li>
         `;
     }
+    
+    bindMenuActions(menuEl, {
+        'open': () => projectName === 'Inbox' ? switchView('inbox') : switchView('project', projectName),
+        'add-task': () => openAddTaskModalForSection(projectName, 'Default'),
+        'add-section': () => triggerAddSection(projectName),
+        'delete': () => triggerDeleteProject(projectName),
+    });
     
     positionAndShowMenu(e, menuEl);
 }
