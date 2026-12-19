@@ -12,7 +12,7 @@ Every feature or fix follows these steps. Asking for one authorizes its commits,
 
 1. **Branch** from up-to-date `main` as `<type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`), one branch per feature.
 2. **Shape** the work with the mattpocock main flow. The user types `/grill-with-docs`, then `/to-spec` and `/to-tickets` when the work spans sessions; suggest the next one when it is due. A small, clear change starts at step 3. A hard bug starts with `diagnosing-bugs`.
-3. **Build** with `tdd`, one red-green slice at a time.
+3. **Build** with `tdd`, one red-green slice at a time. Where each test goes: [[Testing]].
 4. **Commit** each green slice as its own conventional commit (`feat: …`), referencing its issue (`#12`) when there is one.
 5. **Update** the notes: [[Architecture Update]].
 6. **Review** the code and the notes: [[Feature Review]].
