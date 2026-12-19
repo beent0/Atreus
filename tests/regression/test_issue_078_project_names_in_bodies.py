@@ -77,3 +77,26 @@ def test_new_project_cannot_be_outside_the_vault(app_dirs, client):
 def test_assistant_cannot_create_a_project_outside_the_vault(app_dirs, client, monkeypatch):
     assert reply(client, monkeypatch, "[ACTION: CREATE_PROJECT | name: ../outside]").status_code == 200
     assert outside(app_dirs) == []
+
+
+def test_template_export_and_import_stay_in_their_folders(app_dirs, client):
+    inbox_task(app_dirs.vault)
+    templates = app_dirs.root / "templates"
+    templates.mkdir()
+    (templates / "ok_template.md").write_text("# T\n", encoding="utf-8")
+    # Something to read through "../", on each side.
+    (app_dirs.root / "secret.md").write_text("secret\n", encoding="utf-8")
+    (app_dirs.root / "secret_template.md").write_text("secret\n", encoding="utf-8")
+
+    export, load = "/api/templates/export", "/api/templates/import"
+    for url, project, template in [
+        (export, "../secret", "x"),
+        (load, "../outside", "ok"),
+        (load, str(app_dirs.root / "outside"), "ok"),
+        (load, "Copy", "../secret"),
+    ]:
+        body = {"project_name": project, "template_name": template}
+        assert client.post(url, json=body).status_code == 400, body
+    assert outside(app_dirs) == []
+    assert list(templates.iterdir()) == [templates / "ok_template.md"]
+    assert not (app_dirs.vault / "Copy.md").exists()
