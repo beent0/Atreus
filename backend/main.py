@@ -1,5 +1,4 @@
 import os
-import json
 import requests
 import re
 import zipfile
@@ -12,7 +11,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from backend import vault_parser
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
@@ -23,6 +21,11 @@ from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, 
     get_setting, set_setting
 )
+
+# Starting anyway would show an empty vault to someone whose tasks are still in CouchDB.
+if os.environ.get("COUCHDB_URL"):
+    raise SystemExit("CouchDB is no longer supported. Move your data with "
+                     "`python -m backend.migrate_couchdb URL DATA_DIR`, then unset COUCHDB_URL.")
 
 app = FastAPI(title="Atreus (Obsidian Backend) API")
 
@@ -36,7 +39,7 @@ app.add_middleware(
 )
 
 BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
-COUCH_EXPORT = "couchdb-export.json"
+COUCH_EXPORT = "couchdb-export.json"  # backups made while CouchDB was supported
 
 # Active WebSockets clients
 active_connections = set()
@@ -432,15 +435,11 @@ def save_settings(settings: SettingsModel):
 # ----------------- Backups Endpoints -----------------
 
 def create_zip_backup(auto=False) -> str:
-    """Zips the vault, or an export of CouchDB. Raises if there is nothing to save."""
-    docs, files = None, []
-    if vault_parser.COUCHDB_URL:
-        docs = vault_parser.couchdb_export_documents()
-    else:
-        vault_path = get_vault_path()
-        files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
-        if not files:
-            raise RuntimeError("Nothing to back up: the vault is empty")
+    """Zips the vault. Raises if there is nothing to save."""
+    vault_path = get_vault_path()
+    files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
+    if not files:
+        raise RuntimeError("Nothing to back up: the vault is empty")
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
     
@@ -450,8 +449,6 @@ def create_zip_backup(auto=False) -> str:
     zip_path = os.path.join(BACKUP_DIR, zip_filename)
     
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
-        if docs:
-            zipf.writestr(COUCH_EXPORT, json.dumps({"docs": docs}))
         for filepath in files:
             zipf.write(filepath, os.path.relpath(filepath, vault_path))
                 
@@ -507,7 +504,7 @@ def restore_backup(data: Dict[str, str]):
 
     with zipfile.ZipFile(zip_path) as zipf:
         if COUCH_EXPORT in zipf.namelist():
-            raise HTTPException(status_code=400, detail="Restoring a CouchDB backup is not supported yet")
+            raise HTTPException(status_code=400, detail="This backup is a CouchDB export; use backend.migrate_couchdb")
         
     vault_path = get_vault_path()
     
