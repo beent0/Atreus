@@ -11,6 +11,16 @@ Open `http://<server-ip>:8000`. There is no login: keep the port off the interne
 
 Tasks are Markdown files in `./data/vault`, which you can open in Obsidian. Settings, backups and templates are also under `./data`; copy that folder to back up the server.
 
+## Reverse proxy and other origins
+Other websites cannot change your tasks through your browser. The app served by Atreus and the Android APK need no setup.
+
+A reverse proxy must pass the `Host` header through (in nginx, `proxy_set_header Host $http_host;`, plus the usual `Upgrade` and `Connection` headers for `/ws`). If it cannot, or if you open the app from one address and set its server URL in Settings to another, list the address the browser shows under `environment` in `docker-compose.yml`:
+
+```yaml
+      - ATREUS_ALLOWED_ORIGINS=https://tasks.example.com
+```
+Separate several with commas, each with its `http://` or `https://`. Without this, saving can fail with a 403 error and live updates stop. This is not a login.
+
 ## Update
 ```sh
 docker compose pull && docker compose up -d
