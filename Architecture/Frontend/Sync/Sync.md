@@ -15,7 +15,7 @@ Refetch happens:
 - when the window gains focus or becomes visible
 - every 15 s as a fallback
 
-In Markdown mode the server also watches the vault and broadcasts when a `.md` file changes, so edits made in Obsidian appear.
+The server also watches the vault and broadcasts when a `.md` file changes, so edits made in Obsidian appear.
 
 The socket reconnects 3 s after closing.
 

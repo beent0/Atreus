@@ -17,16 +17,9 @@ sources:
 
 Zips go to `backups/`, named `auto_…` (made at startup) or `manual_…`. The newest 10 of each kind are kept. A failed startup backup is printed and does not stop the server.
 
-| Mode | A backup holds | Restore |
-| --- | --- | --- |
-| Markdown | The vault's files. Fails if there are none | Yes |
-| [[CouchDB Storage\|CouchDB]] | `couchdb-export.json`: `{"docs": [...]}`, every document except design documents. Fails if CouchDB does not answer within 30 s or holds no tasks | No: rejected with 400 |
-
-The compose files mount no volume for `backups/`, so zips are lost when the container is recreated (see [[Docker]]).
+A backup holds the vault's files, and fails if there are none. A zip holding `couchdb-export.json`, made while CouchDB was supported, is rejected with 400 (see [[Storage]]).
 
 ## Templates
-Templates work on files in the vault, so **they do not work in CouchDB mode**.
-
 | Route | Does |
 | --- | --- |
 | `GET /api/templates` | List templates |

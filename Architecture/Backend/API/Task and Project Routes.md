@@ -21,7 +21,7 @@ sources:
 | `DELETE /api/projects?name=` | Delete the project and its tasks |
 | `DELETE /api/projects/{name}` | The same, for names without `/` |
 | `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename |
-| `DELETE /api/projects/{name}/sections/{section}` | Delete (in Markdown, along with its tasks) |
+| `DELETE /api/projects/{name}/sections/{section}` | Delete, along with its tasks |
 
 Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. These routes reject absolute names and names with a `..` segment with 400. Names in request bodies are not checked.
 

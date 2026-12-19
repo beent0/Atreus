@@ -32,7 +32,7 @@ GitHub runs all of it, plus the notes checker's tests (`python -m unittest disco
 - A bug fix adds a regression test named for its issue.
 - A known, unfixed bug has a test marked `xfail(strict=True, raises=AssertionError)`. In Node, the test asserts the wrong result. Either fails once the bug is fixed: update it with the fix.
 - Tests use temporary folders (`tests/conftest.py`, `tests/e2e/serve.py`), never the real vault or backups.
-- CouchDB is only tested with fakes: `tests/integration/fake_couch.py` for the API, and a mocked `requests` in the regression tests.
+- The CouchDB migration is tested on sample documents, not against a real server.
 
 Related: [[Backend]], [[Frontend]]
 

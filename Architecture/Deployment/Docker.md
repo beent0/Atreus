@@ -4,7 +4,7 @@ tags: [architecture]
 sources:
   - Dockerfile
   - docker-compose.yml
-  - docker-compose.prod.yml
+  - ZIMAOS_SETUP.md
   - update-zimaos.sh
   - .github/workflows/docker-publish.yml
 ---
@@ -13,18 +13,20 @@ sources:
 
 `Dockerfile` copies `backend/` and `frontend/` onto `python:3.11-slim`.
 
-| File | Runs |
+`docker-compose.yml` is the only Compose file. It names `ghcr.io/beent0/atreus:latest` and can also build the checkout.
+
+| On the host | Holds |
 | --- | --- |
-| `docker-compose.yml` | Builds locally, with a CouchDB 3.3 container |
-| `docker-compose.prod.yml` | `ghcr.io/beent0/atreus:latest`, against a CouchDB on the host |
+| `./data/vault` | Tasks (`OBSIDIAN_VAULT_PATH`) |
+| `./data/activity.db` | Settings and activity (`ATREUS_DB_PATH`) |
+| `./data/backups`, `./data/templates` | Mounted over `/app/backups`, `/app/templates` |
 
 ## Release
-A push to `main` builds and publishes `latest` (`.github/workflows/docker-publish.yml`). `update-zimaos.sh` instead pulls `main` and rebuilds on the server. Setup guide: `ZIMAOS_DOCKER_COUCHDB_SETUP.md`.
+A push to `main` builds and publishes `latest` (`.github/workflows/docker-publish.yml`). Update with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main` and rebuilds on the server. Setup guide: `ZIMAOS_SETUP.md`.
 
 ## Watch out
-- Both Compose files contain the CouchDB credentials `admin:adminpassword`.
-- Neither mounts a volume for the app. So `backups/` is lost when the container is recreated, and so are the vault and `templates/` if `COUCHDB_URL` is removed.
+- The app has no login (see [[API]]).
 
-Related: [[CouchDB Storage]], [[Backups and Templates]]
+Related: [[Storage]], [[Backups and Templates]]
 
 Up: [[Deployment]]

@@ -54,12 +54,9 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 
 **Known gap:** the interface loads fonts from Google Fonts and icons from Cloudflare's CDN (`frontend/index.html`, `frontend/sw.js`). This conflicts with the fully local requirement; both need to be self-hosted.
 
-**Storage has two modes:**
-- Without `COUCHDB_URL`, tasks are Markdown checklists in an Obsidian vault.
-- With `COUCHDB_URL` set, as in both Docker Compose files, tasks are stored in CouchDB.
+**Storage:** tasks are Markdown checklists in an Obsidian vault; settings and activity are in SQLite (see `docs/adr/0001-markdown-only-storage.md`).
 
 **Undecided:**
-- Whether Markdown in Obsidian must remain a storage format. The owner did not mark it as a must-keep.
 - The long-term role of the AI assistant. It exists, but it is not one of the top three jobs.
 
 ## Brand Commitments
