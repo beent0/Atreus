@@ -38,6 +38,11 @@ function renderAssistantMarkdown(text) {
 
 // ================= DATE HELPERS =================
 // Task dates are calendar dates in the user's timezone; toISOString() would give the UTC ones.
+// The one phone breakpoint; styles.css uses the same width.
+function isPhone() {
+    return window.matchMedia('(max-width: 576px)').matches;
+}
+
 function toLocalISO(d) {
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
@@ -720,7 +725,24 @@ function onClickOnly(el, handler) {
     };
 }
 
+// The buttons at the end of a task row, the same in every view that lists tasks.
+function addRowActions(item, task) {
+    const actions = document.createElement('div');
+    actions.className = 'task-actions';
+    actions.innerHTML = `
+        <button type="button" class="btn-icon" data-action="more" title="More actions" aria-label="More actions">
+            <i class="fa-solid fa-ellipsis"></i>
+        </button>
+    `;
+    actions.querySelector('[data-action="more"]').onclick = (e) => {
+        e.stopPropagation();
+        showTaskContextMenu(e, task.id);
+    };
+    item.appendChild(actions);
+}
+
 function bindTaskItem(item, task) {
+    addRowActions(item, task);
     onClickOnly(item.querySelector('.task-checkbox'), () => toggleTaskComplete(task.id));
     item.querySelector('.task-details').onclick = () => openEditTaskModal(task.id);
 }
@@ -1041,19 +1063,9 @@ function renderTasksList(taskList) {
                         </div>
                         ${commentsHtml}
                     </div>
-                    <div class="task-actions">
-                        <button class="btn-icon" data-action="edit" title="Edit Task">
-                            <i class="fa-regular fa-pen-to-square"></i>
-                        </button>
-                        <button class="btn-icon" data-action="delete" title="Delete Task">
-                            <i class="fa-regular fa-trash-can"></i>
-                        </button>
-                    </div>
                 `;
                 
                 bindTaskItem(item, task);
-                onClickOnly(item.querySelector('[data-action="edit"]'), () => openEditTaskModal(task.id));
-                onClickOnly(item.querySelector('[data-action="delete"]'), () => triggerDeleteTask(task.project, task.id));
                 flow.appendChild(item);
             });
         }
@@ -2073,8 +2085,7 @@ let activeEditingTask = null;
 
 // A phone folds the less used fields away unless they already hold something.
 function setMoreOptions(task = null) {
-    const phone = window.matchMedia('(max-width: 576px)').matches;
-    document.getElementById('task-more-options').open = !phone || Boolean(task && (
+    document.getElementById('task-more-options').open = !isPhone() || Boolean(task && (
         deadlineFormTime(task) || task.deadline || task.recurring
         || (task.labels && task.labels.length)
         || (task.project !== 'Inbox' && !['', 'Default', 'Tasks'].includes(task.section || ''))));
@@ -3089,6 +3100,16 @@ function showTaskContextMenu(e, taskId) {
         actions[`move-${i}`] = () => update({ project: p.name, section: '' });
     });
     bindMenuActions(menuEl, actions);
+    menuEl.querySelectorAll('.context-menu-submenu').forEach(submenu => {
+        const entry = submenu.parentElement;
+        entry.addEventListener('click', (click) => {
+            if (submenu.contains(click.target)) return;
+            entry.classList.toggle('open');
+            // The opened entries may have pushed the menu off the screen.
+            const overflow = menuEl.getBoundingClientRect().bottom - window.innerHeight + 10;
+            if (overflow > 0) menuEl.style.top = `${Math.max(10, menuEl.offsetTop - overflow)}px`;
+        });
+    });
     
     positionAndShowMenu(e, menuEl);
 }

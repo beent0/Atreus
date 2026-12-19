@@ -1004,7 +1004,8 @@ body {
     transition: var(--transition-fast);
 }
 
-.task-item:hover .task-actions {
+.task-item:hover .task-actions,
+.task-actions:focus-within {
     opacity: 1;
 }
 
@@ -2521,3 +2522,49 @@ body {
     }
 }
 
+
+/* Phone touch targets. Last in the file, so it wins over the narrower-screen rules. */
+@media (max-width: 576px) {
+    .btn-sidebar-toggle,
+    .task-actions .btn-icon {
+        width: 44px;
+        height: 44px;
+    }
+    .task-details {
+        min-width: 0;
+    }
+    /* The circle keeps its size; an invisible 44px square around it takes the tap. */
+    .task-checkbox {
+        position: relative;
+    }
+    .task-checkbox::after {
+        content: '';
+        position: absolute;
+        inset: calc(50% - 22px);
+    }
+
+    .context-menu {
+        width: 240px; /* fixed, so an opened submenu cannot widen it off the screen */
+        max-height: calc(100dvh - 20px);
+        overflow-y: auto;
+    }
+    .context-menu-item {
+        min-height: 44px;
+        flex-wrap: wrap;
+    }
+    /* Submenus stack under their entry instead of flying out. */
+    .context-menu-item:hover > .context-menu-submenu {
+        display: none;
+    }
+    .context-menu-item.open > .context-menu-submenu {
+        display: block;
+        position: static;
+        flex: 0 0 100%;
+        border: none;
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+    .context-menu-item.open > .submenu-arrow {
+        transform: rotate(90deg);
+    }
+}
