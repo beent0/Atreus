@@ -17,7 +17,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=9">
+    <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body class="atreus-snow">
     <div class="app-container">
@@ -638,14 +638,14 @@
     </div>
 
     <!-- ================= AI ASSISTANT CHAT WIDGET ================= -->
-    <div class="ai-spark-btn" id="ai-chat-toggle" title="Ask AI Assistant">
-        <i class="fa-solid fa-sparkles"></i>
-    </div>
+    <button type="button" class="ai-spark-btn" id="ai-chat-toggle" title="Ask AI Assistant" aria-label="AI assistant">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+    </button>
 
     <div class="ai-chat-panel" id="ai-chat-panel" style="display: none;">
         <header class="ai-chat-header">
             <div class="ai-chat-title">
-                <i class="fa-solid fa-sparkles"></i>
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
                 <span>Private AI Assistant</span>
             </div>
             <button class="btn-icon" id="ai-chat-close" title="Close Chat"><i class="fa-solid fa-xmark"></i></button>

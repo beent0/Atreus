@@ -1815,6 +1815,8 @@ body {
     align-items: center;
     justify-content: center;
     color: var(--on-accent);
+    border: none;
+    padding: 0;
     font-size: 22px;
     cursor: pointer;
     z-index: 999;
