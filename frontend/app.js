@@ -3630,7 +3630,7 @@ function renderWorkloadMap() {
             
             <!-- Heatmap Card -->
             <div class="workload-heatmap-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px; margin-bottom:24px; overflow-x:auto;">
-                <div class="heatmap-wrapper" style="display:flex; gap:10px; min-width: 1220px; position:relative; padding-top: 22px; height:185px;">
+                <div class="heatmap-wrapper" style="display:flex; gap:10px; position:relative; padding-top: 22px; height:185px;">
                     <!-- Weekday labels -->
                     <div class="heatmap-weekdays" style="display:grid; grid-template-rows: repeat(7, 16px); gap:6px; font-size:12px; color:var(--text-muted); padding-top: 2px; text-align:right; width: 36px; line-height: 16px;">
                         ${(state.settings && state.settings.week_start) === 'monday' ?
@@ -3703,6 +3703,10 @@ function renderWorkloadMap() {
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
     const startDayOffset = isMondayStart ? (jan1.getDay() + 6) % 7 : jan1.getDay();
     const startDate = new Date(year, 0, 1 - startDayOffset);
+    // Late in the year the next eight weeks reach into the next one, so the grid does too.
+    const lastDay = [`${year}-12-31`, addDaysISO(56)].sort()[1];
+    const columns = Math.ceil((getDaysDiff(lastDay, toLocalISO(startDate)) + 1) / 7);
+    document.querySelector('.heatmap-wrapper').style.minWidth = `${columns * 22 + 54}px`;
     
     const gridEl = document.getElementById('heatmap-grid');
     const monthsEl = document.getElementById('heatmap-months');
@@ -3712,7 +3716,7 @@ function renderWorkloadMap() {
     let lastMonth = -1;
     const bottlenecks = {};
     
-    for (let col = 0; col < 53; col++) {
+    for (let col = 0; col < columns; col++) {
         const colDiv = document.createElement('div');
         colDiv.className = 'heatmap-column';
         colDiv.style.display = 'flex';
@@ -3725,7 +3729,7 @@ function renderWorkloadMap() {
             currDate.setDate(startDate.getDate() + col * 7 + row);
             
             const iso = toLocalISO(currDate);
-            const isCurrentYear = currDate.getFullYear() === year;
+            const isShown = currDate.getFullYear() >= year && iso <= lastDay;
             
             const square = document.createElement('div');
             square.className = 'heatmap-day';
@@ -3735,7 +3739,7 @@ function renderWorkloadMap() {
             square.style.transition = 'var(--transition-fast)';
             square.style.flexShrink = '0';
             
-            if (!isCurrentYear) {
+            if (!isShown) {
                 square.style.opacity = '0';
                 square.style.pointerEvents = 'none';
             } else {
