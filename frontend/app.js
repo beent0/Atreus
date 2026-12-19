@@ -274,14 +274,12 @@ function parseNaturalLanguageTask(text) {
     let labels = [];
     let recurring = null;
     
-    // 1. Extract Tags (#word)
-    const tags = title.match(/#\w+/g);
-    if (tags) {
-        tags.forEach(tag => {
-            labels.push(tag.substring(1));
-            title = title.replace(tag, '');
-        });
-    }
+    // 1. Extract Tags (#word). All digits, as in "issue #123", stays in the title.
+    title = title.replace(/(^|\s)#([\p{L}\p{M}\p{N}_\/-]+)/gu, (match, before, tag) => {
+        if (/^\p{N}+$/u.test(tag)) return match;
+        labels.push(tag);
+        return before;
+    });
 
     // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
     if (/\b(deadline|cutoff)\b/i.test(title) || /[🚨⏰]/.test(title)) {
