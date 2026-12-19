@@ -2183,7 +2183,12 @@ async function toggleTaskComplete(taskId) {
     }
 }
 
+let lastCompletionAt = 0;
+
 function completeTask(task) {
+    // The row goes at once, so the second tap of a double tap would tick the next one.
+    if (Date.now() - lastCompletionAt < 350) return;
+    lastCompletionAt = Date.now();
     commitCompletion(); // only one can be undone at a time
     const archive = !state.settings || state.settings.auto_archive_completed !== false;
     pendingCompletion = { task, archive, timer: setTimeout(commitCompletion, UNDO_MS) };

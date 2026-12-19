@@ -66,6 +66,7 @@ def test_a_second_completion_commits_the_first(open_page, server):
     (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants ^plant1\n- [ ] Feed the cat ^cat001\n")
     page = opened(open_page)
     complete(page)
+    page.clock.run_for(500)
     complete(page, "Feed the cat")
     eventually(page, lambda: "plant1" in archive(server))
     assert "cat001" in inbox(server)
@@ -147,3 +148,14 @@ def test_a_title_with_html_is_text_in_the_toast(open_page, server):
     complete(page, "Use")
     expect(page.locator("#undo-toast")).to_contain_text("Use <b>bold</b>")
     assert page.locator("#undo-toast b").count() == 0
+
+
+def test_a_double_tap_completes_only_one_task(open_page, server):
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants ^plant1\n- [ ] Feed the cat ^cat001\n")
+    page = opened(open_page)
+    box = row(page, TITLE).locator(".task-checkbox").bounding_box()
+    at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.click(*at)
+    page.mouse.click(*at)  # lands on the row that moved up
+    expect(row(page, "Feed the cat")).to_be_visible()
+    assert page.calls == []
