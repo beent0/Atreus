@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 
-from backend import activity_db, vault_parser
+from backend import activity_db
 from backend.main import app
 
 PROJECT = "Areas/Health #1"
@@ -84,22 +84,6 @@ class NestedProjectRoutes(unittest.TestCase):
             response = self.client.delete(f"/api/tasks/{encoded}/keep01")
             self.assertEqual(response.status_code, 400, name)
         self.assertIn("keep01", outside.read_text())
-
-
-class NestedProjectCouchUrls(unittest.TestCase):
-    def test_slashes_in_document_ids_are_escaped(self):
-        with mock.patch.object(vault_parser, "COUCHDB_URL", "http://couch"), \
-             mock.patch.object(vault_parser, "requests") as couch:
-            couch.get.return_value.status_code = 404
-            vault_parser.couchdb_create_project("Areas/Health")
-            vault_parser.couchdb_create_section("Areas/Health", "A/B")
-        self.assertEqual(
-            [call.args[0] for call in couch.put.call_args_list],
-            [
-                "http://couch/atreus/project_areas%2Fhealth",
-                "http://couch/atreus/section_areas%2Fhealth_a%2Fb",
-            ],
-        )
 
 
 if __name__ == "__main__":

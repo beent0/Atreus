@@ -3,7 +3,6 @@ import random
 import string
 import re
 from datetime import date
-from urllib.parse import quote
 from typing import List, Dict, Any, Tuple
 from backend.activity_db import get_setting, set_setting
 
@@ -15,7 +14,12 @@ def generate_block_id() -> str:
 def get_vault_path() -> str:
     """Gets the active Obsidian vault directory, fallback to default mock vault."""
     env_path = os.environ.get("OBSIDIAN_VAULT_PATH")
-    if env_path and os.path.exists(env_path):
+    if env_path:
+        # Create it rather than fall back: in Docker the fallback is lost with the container.
+        if not os.path.exists(env_path):
+            os.makedirs(env_path)
+            with open(os.path.join(env_path, "Inbox.md"), "w") as f:
+                f.write("# Inbox\n\n## Tasks\n")
         return env_path
         
     path = get_setting("obsidian_vault_path")
@@ -507,16 +511,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     # We remove the old comments (which are non-checkbox lines indented below start_idx) and insert new ones
     # For simplicity, let's keep the existing comments and subtasks in place.
     # If the user changed the comments, we can rebuild the comments block
-    existing_comment_lines = []
-    existing_subtask_lines = []
-    
-    # Scan child lines
-    for idx in range(start_idx + 1, end_idx + 1):
-        child_line = lines[idx]
-        if "- [" in child_line:
-            existing_subtask_lines.append(child_line)
-        else:
-            existing_comment_lines.append(child_line)
+    existing_subtask_lines = subtask_lines(lines[start_idx + 1:end_idx + 1])
             
     # Rebuild comments block
     new_comment_lines = []
@@ -590,8 +585,13 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     with open(filepath, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
+def subtask_lines(children: List[str]) -> List[str]:
+    """A task's child lines without its own comments, which are written from the task itself."""
+    first = next((i for i, line in enumerate(children) if line.lstrip().startswith("- [")), len(children))
+    return children[first:]
+
 def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
-    """Removes a task (and its children) from a markdown file. Returns (success, list_of_child_lines)."""
+    """Removes a task (and its children) from a markdown file. Returns (success, its subtask lines)."""
     vault_path = get_vault_path()
     filepath = os.path.join(vault_path, f"{project}.md")
     
@@ -608,7 +608,7 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
         return False, []
         
     # Extract child lines (comments and subtasks)
-    child_lines = lines[start_idx+1:end_idx+1]
+    child_lines = subtask_lines(lines[start_idx+1:end_idx+1])
     
     # Remove task block
     del lines[start_idx:end_idx+1]
@@ -701,6 +701,10 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
                 lines[i] = f"{header_level} {new_name}"
                 modified = True
                 break
+                
+    # Task lines repeat their section, which would otherwise keep the old name
+    if modified:
+        lines = [line.replace(f"[section:: {old_name}]", f"[section:: {new_name}]") for line in lines]
                 
     if modified:
         with open(filepath, "w", encoding="utf-8") as f:
@@ -880,343 +884,3 @@ def unarchive_task(project: str, task_id: str) -> bool:
     add_task_to_file(task, comments_and_subtasks)
     
     return True
-
-
-# =====================================================================
-# CouchDB Tasks Data Store Adapter
-# =====================================================================
-
-COUCHDB_URL = os.environ.get("COUCHDB_URL")
-COUCHDB_DB = os.environ.get("COUCHDB_DB", "atreus")
-
-import requests
-
-def get_couchdb_db_url() -> str:
-    return f"{COUCHDB_URL.rstrip('/')}/{COUCHDB_DB}"
-
-def couchdb_doc_url(doc_id: str) -> str:
-    """Project and section IDs contain names, which may hold slashes."""
-    return f"{get_couchdb_db_url()}/{quote(doc_id, safe='')}"
-
-def couchdb_get_vault_path() -> str:
-    return "/couchdb_vault"
-
-def couchdb_export_documents() -> List[Dict[str, Any]]:
-    """Every document except design documents. Raises rather than export nothing."""
-    try:
-        res = requests.get(f"{get_couchdb_db_url()}/_all_docs", params={"include_docs": "true"}, timeout=30)
-        res.raise_for_status()
-    except requests.RequestException as e:
-        # The original message holds the URL, which may carry the password.
-        status = getattr(e.response, "status_code", None)
-        raise RuntimeError(f"CouchDB export failed ({status or type(e).__name__})") from None
-    docs = [row["doc"] for row in res.json()["rows"] if not row["doc"]["_id"].startswith("_design/")]
-    # Projects don't count: the default ones are recreated on an empty database.
-    if not any(d.get("type") == "task" for d in docs):
-        raise RuntimeError("Nothing to back up: CouchDB holds no tasks")
-    return docs
-
-def couchdb_get_all_tasks() -> List[Dict[str, Any]]:
-    try:
-        url = f"{get_couchdb_db_url()}/_find"
-        payload = {
-            "selector": {
-                "type": "task",
-                "archived": {"$ne": True}
-            },
-            "limit": 10000
-        }
-        res = requests.post(url, json=payload)
-        if res.status_code == 200:
-            docs = res.json().get("docs", [])
-            for doc in docs:
-                doc["id"] = doc["_id"]
-            return docs
-    except Exception as e:
-        print(f"Error fetching tasks from CouchDB: {e}")
-    return []
-
-def couchdb_get_projects() -> List[Dict[str, Any]]:
-    try:
-        url = f"{get_couchdb_db_url()}/_find"
-        payload = {
-            "selector": {"type": "project"},
-            "limit": 1000
-        }
-        res = requests.post(url, json=payload)
-        if res.status_code == 200:
-            docs = res.json().get("docs", [])
-            if not docs:
-                defaults = ["Inbox", "Work", "Personal"]
-                for p in defaults:
-                    requests.put(f"{get_couchdb_db_url()}/project_{p.lower()}", json={
-                        "_id": f"project_{p.lower()}",
-                        "type": "project",
-                        "name": p
-                    })
-                return [{"name": p} for p in defaults]
-            return [{"name": d["name"]} for d in docs]
-    except Exception as e:
-        print(f"Error fetching projects from CouchDB: {e}")
-    return []
-
-def couchdb_save_task(task: Dict[str, Any], old_project: str = None) -> bool:
-    try:
-        task_id = task.get("id") or task.get("_id")
-        if not task_id:
-            import uuid
-            task_id = uuid.uuid4().hex
-            
-        doc_url = f"{get_couchdb_db_url()}/{task_id}"
-        res = requests.get(doc_url)
-        doc = {
-            "_id": task_id,
-            "type": "task",
-            "archived": False,
-            "completed": False
-        }
-        if res.status_code == 200:
-            doc = res.json()
-            
-        for k, v in task.items():
-            if k not in ["_rev", "id"]:
-                doc[k] = v
-                
-        res_put = requests.put(doc_url, json=doc)
-        return res_put.status_code in [200, 201, 202]
-    except Exception as e:
-        print(f"Error saving task to CouchDB: {e}")
-    return False
-
-def couchdb_delete_task(project: str, task_id: str) -> bool:
-    try:
-        doc_url = f"{get_couchdb_db_url()}/{task_id}"
-        res = requests.get(doc_url)
-        if res.status_code == 200:
-            doc = res.json()
-            doc["_deleted"] = True
-            res_del = requests.put(doc_url, json=doc)
-            return res_del.status_code in [200, 201, 202]
-    except Exception as e:
-        print(f"Error deleting task from CouchDB: {e}")
-    return False
-
-def couchdb_create_project(name: str) -> bool:
-    try:
-        project_id = f"project_{name.lower()}"
-        doc_url = couchdb_doc_url(project_id)
-        doc = {
-            "_id": project_id,
-            "type": "project",
-            "name": name
-        }
-        res = requests.put(doc_url, json=doc)
-        return res.status_code in [200, 201, 202, 412]
-    except Exception as e:
-        print(f"Error creating project in CouchDB: {e}")
-    return False
-
-def couchdb_delete_project(name: str) -> bool:
-    try:
-        project_id = f"project_{name.lower()}"
-        doc_url = couchdb_doc_url(project_id)
-        res = requests.get(doc_url)
-        if res.status_code == 200:
-            doc = res.json()
-            doc["_deleted"] = True
-            requests.put(doc_url, json=doc)
-            
-        find_url = f"{get_couchdb_db_url()}/_find"
-        res_tasks = requests.post(find_url, json={
-            "selector": {
-                "type": "task",
-                "project": name
-            },
-            "limit": 10000
-        })
-        if res_tasks.status_code == 200:
-            for t in res_tasks.json().get("docs", []):
-                t["_deleted"] = True
-                requests.put(f"{get_couchdb_db_url()}/{t['_id']}", json=t)
-                
-        res_sections = requests.post(find_url, json={
-            "selector": {
-                "type": "section",
-                "project": name
-            },
-            "limit": 1000
-        })
-        if res_sections.status_code == 200:
-            for s in res_sections.json().get("docs", []):
-                s["_deleted"] = True
-                requests.put(couchdb_doc_url(s['_id']), json=s)
-                
-        return True
-    except Exception as e:
-        print(f"Error deleting project from CouchDB: {e}")
-    return False
-
-def couchdb_get_project_sections(project_name: str) -> List[str]:
-    try:
-        url = f"{get_couchdb_db_url()}/_find"
-        payload = {
-            "selector": {
-                "type": "section",
-                "project": project_name
-            },
-            "limit": 1000
-        }
-        res = requests.post(url, json=payload)
-        if res.status_code == 200:
-            docs = res.json().get("docs", [])
-            return [d["name"] for d in docs]
-    except Exception as e:
-        print(f"Error fetching sections from CouchDB: {e}")
-    return []
-
-def couchdb_create_section(project_name: str, section_name: str) -> bool:
-    try:
-        section_id = f"section_{project_name.lower()}_{section_name.lower()}"
-        doc_url = couchdb_doc_url(section_id)
-        doc = {
-            "_id": section_id,
-            "type": "section",
-            "project": project_name,
-            "name": section_name
-        }
-        res = requests.put(doc_url, json=doc)
-        return res.status_code in [200, 201, 202, 412]
-    except Exception as e:
-        print(f"Error creating section in CouchDB: {e}")
-    return False
-
-def couchdb_rename_section(project_name: str, old_name: str, new_name: str) -> bool:
-    try:
-        old_id = f"section_{project_name.lower()}_{old_name.lower()}"
-        new_id = f"section_{project_name.lower()}_{new_name.lower()}"
-        
-        res_old = requests.get(couchdb_doc_url(old_id))
-        if res_old.status_code == 200:
-            old_doc = res_old.json()
-            old_doc["_deleted"] = True
-            requests.put(couchdb_doc_url(old_id), json=old_doc)
-            
-        requests.put(couchdb_doc_url(new_id), json={
-            "_id": new_id,
-            "type": "section",
-            "project": project_name,
-            "name": new_name
-        })
-        
-        find_url = f"{get_couchdb_db_url()}/_find"
-        res_tasks = requests.post(find_url, json={
-            "selector": {
-                "type": "task",
-                "project": project_name,
-                "section": old_name
-            },
-            "limit": 10000
-        })
-        if res_tasks.status_code == 200:
-            for t in res_tasks.json().get("docs", []):
-                t["section"] = new_name
-                requests.put(f"{get_couchdb_db_url()}/{t['_id']}", json=t)
-        return True
-    except Exception as e:
-        print(f"Error renaming section in CouchDB: {e}")
-    return False
-
-def couchdb_delete_section(project_name: str, section_name: str) -> bool:
-    try:
-        section_id = f"section_{project_name.lower()}_{section_name.lower()}"
-        res_sec = requests.get(couchdb_doc_url(section_id))
-        if res_sec.status_code == 200:
-            doc = res_sec.json()
-            doc["_deleted"] = True
-            requests.put(couchdb_doc_url(section_id), json=doc)
-            
-        find_url = f"{get_couchdb_db_url()}/_find"
-        res_tasks = requests.post(find_url, json={
-            "selector": {
-                "type": "task",
-                "project": project_name,
-                "section": section_name
-            },
-            "limit": 10000
-        })
-        if res_tasks.status_code == 200:
-            for t in res_tasks.json().get("docs", []):
-                t["section"] = ""
-                requests.put(f"{get_couchdb_db_url()}/{t['_id']}", json=t)
-        return True
-    except Exception as e:
-        print(f"Error deleting section from CouchDB: {e}")
-    return False
-
-def couchdb_archive_task(project: str, task_id: str) -> bool:
-    try:
-        doc_url = f"{get_couchdb_db_url()}/{task_id}"
-        res = requests.get(doc_url)
-        if res.status_code == 200:
-            doc = res.json()
-            doc["completed"] = True
-            doc["archived"] = True
-            doc["completion_date"] = date.today().isoformat()
-            res_put = requests.put(doc_url, json=doc)
-            return res_put.status_code in [200, 201, 202]
-    except Exception as e:
-        print(f"Error archiving task in CouchDB: {e}")
-    return False
-
-def couchdb_get_archived_tasks() -> List[Dict[str, Any]]:
-    try:
-        url = f"{get_couchdb_db_url()}/_find"
-        payload = {
-            "selector": {
-                "type": "task",
-                "archived": True
-            },
-            "limit": 10000
-        }
-        res = requests.post(url, json=payload)
-        if res.status_code == 200:
-            docs = res.json().get("docs", [])
-            for doc in docs:
-                doc["id"] = doc["_id"]
-            docs.sort(key=lambda t: t.get("completion_date") or "", reverse=True)
-            return docs
-    except Exception as e:
-        print(f"Error fetching archived tasks from CouchDB: {e}")
-    return []
-
-def couchdb_unarchive_task(project: str, task_id: str) -> bool:
-    try:
-        doc_url = f"{get_couchdb_db_url()}/{task_id}"
-        res = requests.get(doc_url)
-        if res.status_code == 200:
-            doc = res.json()
-            doc["completed"] = False
-            doc["archived"] = False
-            doc["completion_date"] = None
-            res_put = requests.put(doc_url, json=doc)
-            return res_put.status_code in [200, 201, 202]
-    except Exception as e:
-        print(f"Error unarchiving task in CouchDB: {e}")
-    return False
-
-if COUCHDB_URL:
-    get_vault_path = couchdb_get_vault_path
-    get_all_tasks = couchdb_get_all_tasks
-    get_projects = couchdb_get_projects
-    save_task = couchdb_save_task
-    delete_task = couchdb_delete_task
-    create_project = couchdb_create_project
-    delete_project = couchdb_delete_project
-    get_project_sections = couchdb_get_project_sections
-    create_section = couchdb_create_section
-    rename_section = couchdb_rename_section
-    delete_section = couchdb_delete_section
-    archive_task = couchdb_archive_task
-    get_archived_tasks = couchdb_get_archived_tasks
-    unarchive_task = couchdb_unarchive_task
-

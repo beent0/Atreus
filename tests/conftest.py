@@ -3,7 +3,7 @@ import os
 import tempfile
 from types import SimpleNamespace
 
-# Tests run in Markdown mode whatever the shell says. Must precede the backend imports.
+# The shell's settings must not reach the tests. Must precede the backend imports.
 for name in ("COUCHDB_URL", "OLLAMA_URL", "OLLAMA_MODEL"):
     os.environ.pop(name, None)
 

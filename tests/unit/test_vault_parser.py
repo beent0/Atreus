@@ -78,8 +78,24 @@ def test_inbox_is_listed_first_and_archive_is_hidden(vault):
     assert vp.get_all_tasks() == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: moving a task writes its comments twice")
-def test_moving_a_task_does_not_duplicate_comments(vault, make_task):
-    parse(vault, "- [ ] Run ^task01\n  - note\n")
-    vp.save_task(make_task(project="Work", comments=["note"]), old_project="Inbox")
-    assert (vault / "Work.md").read_text().count("note") == 1
+@pytest.mark.parametrize("target", [{"project": "Work"}, {"section": "Later"}])
+def test_moving_a_task_does_not_duplicate_comments(vault, make_task, target):
+    parse(vault, "## Tasks\n- [ ] Run ^task01\n  - note\n  - [ ] Step ^c00001\n    - deep\n## Later\n")
+    vp.save_task(make_task(comments=["note"], **target), old_project="Inbox")
+    text = "".join(path.read_text() for path in vault.glob("*.md"))
+    assert (text.count("- note"), text.count("- deep")) == (1, 1)
+
+
+def test_archiving_and_back_keeps_each_comment_once(vault, make_task):
+    parse(vault, "- [ ] Run ^task01\n  - note\n  - [ ] Step ^c00001\n    - deep\n")
+    for step in (vp.archive_task, vp.unarchive_task):
+        assert step("Inbox", "task01")
+        text = "".join(path.read_text() for path in vault.rglob("*.md"))
+        assert (text.count("- note"), text.count("- deep")) == (1, 1)
+
+
+def test_editing_a_task_keeps_its_subtasks_comments(vault, make_task):
+    parse(vault, "- [ ] Run ^task01\n  - note\n  - [ ] Step ^c00001\n    - deep\n")
+    vp.save_task(make_task(completed=True, comments=["note"]))
+    text = (vault / "Inbox.md").read_text()
+    assert (text.count("- note"), text.count("- deep")) == (1, 1)

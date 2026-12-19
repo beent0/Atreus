@@ -20,7 +20,7 @@ sources:
 The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored values.
 
 ## Where they live
-`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`), or in CouchDB a `settings` document and `activity` documents.
+`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`).
 
 The server address used by the client is not one of these: it is kept in the browser (see [[Sync]]).
 

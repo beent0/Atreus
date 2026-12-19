@@ -4,23 +4,15 @@ tags: [architecture]
 sources:
   - backend/vault_parser.py
   - backend/main.py
+  - backend/migrate_couchdb.py
+  - backend/activity_db.py
   - docker-compose.yml
-  - docker-compose.prod.yml
 ---
 
 # Storage
 
-`backend/vault_parser.py` exposes one set of functions (`get_all_tasks`, `save_task`, `create_project` and so on). It defines the Markdown versions first; if `COUCHDB_URL` is set, the module rebinds those names to `couchdb_*` versions at the bottom of the file.
+`backend/vault_parser.py` reads and writes tasks, projects and sections as Markdown ([[Markdown Storage]]). `backend/activity_db.py` keeps settings and the activity log in SQLite ([[Settings and Activity]]).
 
-| | [[Markdown Storage\|Markdown]] | [[CouchDB Storage\|CouchDB]] |
-| --- | --- | --- |
-| Selected when | `COUCHDB_URL` unset | `COUCHDB_URL` set (both Compose files) |
-| Source of truth | `.md` files | Documents |
-| Backups | Zip and restore the vault | JSON export, no restore |
-| Templates | Work | Do not work |
-| Assistant creating tasks | Works | Fails silently |
-| External edits push a refresh | Yes | No |
-
-Code that calls a function not in the rebound list (`add_task_to_file`, `ensure_block_ids_in_file`) always uses the Markdown version.
+`backend/migrate_couchdb.py` moves a database from the removed CouchDB mode into both: `python -m backend.migrate_couchdb SOURCE DATA_DIR`, where `SOURCE` is a URL, export file or CouchDB backup zip. It only reads from CouchDB, keeps a raw copy in `couchdb-export.json`, reads back every task and lists differences, and refuses a vault that holds anything but an empty Inbox. The app refuses to start while `COUCHDB_URL` is set. Why: `docs/adr/0001-markdown-only-storage.md`.
 
 Up: [[Backend]]

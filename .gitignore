@@ -10,6 +10,9 @@ backend/*.db
 # Automated zip backups
 backups/
 
+# Docker Compose data: the vault, database and backups
+/data/
+
 # Node & Android Build Artifacts
 node_modules/
 android/
