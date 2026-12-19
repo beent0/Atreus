@@ -3,6 +3,7 @@ import random
 import string
 import re
 from datetime import date
+from urllib.parse import quote
 from typing import List, Dict, Any, Tuple
 from backend.activity_db import get_setting, set_setting
 
@@ -777,6 +778,7 @@ def archive_task(project: str, task_id: str) -> bool:
         
     # 3. Add task to the Archive/{ProjectName}.md file!
     archive_filepath = os.path.join(archive_dir, f"{project}.md")
+    os.makedirs(os.path.dirname(archive_filepath), exist_ok=True)
     
     # Create the archive project file with a header if it doesn't exist
     if not os.path.exists(archive_filepath):
@@ -892,6 +894,10 @@ import requests
 def get_couchdb_db_url() -> str:
     return f"{COUCHDB_URL.rstrip('/')}/{COUCHDB_DB}"
 
+def couchdb_doc_url(doc_id: str) -> str:
+    """Project and section IDs contain names, which may hold slashes."""
+    return f"{get_couchdb_db_url()}/{quote(doc_id, safe='')}"
+
 def couchdb_get_vault_path() -> str:
     return "/couchdb_vault"
 
@@ -998,7 +1004,7 @@ def couchdb_delete_task(project: str, task_id: str) -> bool:
 def couchdb_create_project(name: str) -> bool:
     try:
         project_id = f"project_{name.lower()}"
-        doc_url = f"{get_couchdb_db_url()}/{project_id}"
+        doc_url = couchdb_doc_url(project_id)
         doc = {
             "_id": project_id,
             "type": "project",
@@ -1013,7 +1019,7 @@ def couchdb_create_project(name: str) -> bool:
 def couchdb_delete_project(name: str) -> bool:
     try:
         project_id = f"project_{name.lower()}"
-        doc_url = f"{get_couchdb_db_url()}/{project_id}"
+        doc_url = couchdb_doc_url(project_id)
         res = requests.get(doc_url)
         if res.status_code == 200:
             doc = res.json()
@@ -1043,7 +1049,7 @@ def couchdb_delete_project(name: str) -> bool:
         if res_sections.status_code == 200:
             for s in res_sections.json().get("docs", []):
                 s["_deleted"] = True
-                requests.put(f"{get_couchdb_db_url()}/{s['_id']}", json=s)
+                requests.put(couchdb_doc_url(s['_id']), json=s)
                 
         return True
     except Exception as e:
@@ -1071,7 +1077,7 @@ def couchdb_get_project_sections(project_name: str) -> List[str]:
 def couchdb_create_section(project_name: str, section_name: str) -> bool:
     try:
         section_id = f"section_{project_name.lower()}_{section_name.lower()}"
-        doc_url = f"{get_couchdb_db_url()}/{section_id}"
+        doc_url = couchdb_doc_url(section_id)
         doc = {
             "_id": section_id,
             "type": "section",
@@ -1089,13 +1095,13 @@ def couchdb_rename_section(project_name: str, old_name: str, new_name: str) -> b
         old_id = f"section_{project_name.lower()}_{old_name.lower()}"
         new_id = f"section_{project_name.lower()}_{new_name.lower()}"
         
-        res_old = requests.get(f"{get_couchdb_db_url()}/{old_id}")
+        res_old = requests.get(couchdb_doc_url(old_id))
         if res_old.status_code == 200:
             old_doc = res_old.json()
             old_doc["_deleted"] = True
-            requests.put(f"{get_couchdb_db_url()}/{old_id}", json=old_doc)
+            requests.put(couchdb_doc_url(old_id), json=old_doc)
             
-        requests.put(f"{get_couchdb_db_url()}/{new_id}", json={
+        requests.put(couchdb_doc_url(new_id), json={
             "_id": new_id,
             "type": "section",
             "project": project_name,
@@ -1123,11 +1129,11 @@ def couchdb_rename_section(project_name: str, old_name: str, new_name: str) -> b
 def couchdb_delete_section(project_name: str, section_name: str) -> bool:
     try:
         section_id = f"section_{project_name.lower()}_{section_name.lower()}"
-        res_sec = requests.get(f"{get_couchdb_db_url()}/{section_id}")
+        res_sec = requests.get(couchdb_doc_url(section_id))
         if res_sec.status_code == 200:
             doc = res_sec.json()
             doc["_deleted"] = True
-            requests.put(f"{get_couchdb_db_url()}/{section_id}", json=doc)
+            requests.put(couchdb_doc_url(section_id), json=doc)
             
         find_url = f"{get_couchdb_db_url()}/_find"
         res_tasks = requests.post(find_url, json={

@@ -7,7 +7,7 @@ import asyncio
 import shutil
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -161,6 +161,15 @@ async def startup_event():
     except Exception as e:
         print(f"Auto backup failed: {e}")
 
+def project_in_vault(request: Request):
+    """Project names may contain slashes, so reject those that would leave the vault."""
+    name = (request.path_params.get("project") or request.path_params.get("project_name")
+            or request.query_params.get("name", ""))
+    if os.path.isabs(name) or ".." in name.split("/"):
+        raise HTTPException(status_code=400, detail="Invalid project name")
+
+IN_VAULT = [Depends(project_in_vault)]
+
 # ----------------- Task Endpoints -----------------
 
 @app.get("/api/tasks", response_model=List[TaskModel])
@@ -219,7 +228,7 @@ def toggle_task(task_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.delete("/api/tasks/{project}/{task_id}")
+@app.delete("/api/tasks/{project:path}/{task_id}", dependencies=IN_VAULT)
 def delete_task_endpoint(project: str, task_id: str):
     try:
         # Get task details first for logging
@@ -245,7 +254,7 @@ def list_archive():
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/tasks/{project}/{task_id}/archive")
+@app.post("/api/tasks/{project:path}/{task_id}/archive", dependencies=IN_VAULT)
 def archive_task_endpoint(project: str, task_id: str):
     try:
         success = archive_task(project, task_id)
@@ -256,7 +265,7 @@ def archive_task_endpoint(project: str, task_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/tasks/{project}/{task_id}/unarchive")
+@app.post("/api/tasks/{project:path}/{task_id}/unarchive", dependencies=IN_VAULT)
 def unarchive_task_endpoint(project: str, task_id: str):
     try:
         success = unarchive_task(project, task_id)
@@ -290,26 +299,14 @@ def add_project(project: ProjectModel):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.delete("/api/projects/{project_name}")
-def delete_project_endpoint(project_name: str):
-    try:
-        success = delete_project(project_name)
-        if not success:
-            raise HTTPException(status_code=404, detail="Project not found")
-        log_action("project_deleted", "", project_name, project_name)
-        trigger_broadcast_sync()
-        return {"status": "success"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/api/projects/{project_name}/sections")
+@app.get("/api/projects/{project_name:path}/sections", dependencies=IN_VAULT)
 def get_sections(project_name: str):
     try:
         return get_project_sections(project_name)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/projects/{project_name}/sections")
+@app.post("/api/projects/{project_name:path}/sections", dependencies=IN_VAULT)
 def add_section(project_name: str, section: SectionModel):
     try:
         success = create_section(project_name, section.name)
@@ -321,7 +318,7 @@ def add_section(project_name: str, section: SectionModel):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.put("/api/projects/{project_name}/sections")
+@app.put("/api/projects/{project_name:path}/sections", dependencies=IN_VAULT)
 def edit_section(project_name: str, payload: RenameSectionModel):
     try:
         success = rename_section(project_name, payload.old_name, payload.new_name)
@@ -333,7 +330,7 @@ def edit_section(project_name: str, payload: RenameSectionModel):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.delete("/api/projects/{project_name}/sections/{section_name}")
+@app.delete("/api/projects/{project_name:path}/sections/{section_name:path}", dependencies=IN_VAULT)
 def remove_section(project_name: str, section_name: str):
     try:
         success = delete_section(project_name, section_name)
@@ -344,6 +341,26 @@ def remove_section(project_name: str, section_name: str):
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+def remove_project(project_name: str):
+    try:
+        success = delete_project(project_name)
+        if not success:
+            raise HTTPException(status_code=404, detail="Project not found")
+        log_action("project_deleted", "", project_name, project_name)
+        trigger_broadcast_sync()
+        return {"status": "success"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# A nested name goes in the query: in the path, "a/sections/b" would read as a section.
+@app.delete("/api/projects", dependencies=IN_VAULT)
+def delete_project_by_name(name: str):
+    return remove_project(name)
+
+@app.delete("/api/projects/{project_name}", dependencies=IN_VAULT)
+def delete_project_endpoint(project_name: str):
+    return remove_project(project_name)
 
 # ----------------- Analytics & Logs -----------------
 

@@ -18,6 +18,8 @@ One database, `atreus` (override with `COUCHDB_DB`), created at startup. Documen
 | `settings` | `settings` |
 | `activity` | generated |
 
+Project and section IDs contain names, so they are URL-encoded in document URLs.
+
 See [[Couch Behaviour]] for where it differs from Markdown.
 
 Up: [[Storage]]
