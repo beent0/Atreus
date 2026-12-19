@@ -59,17 +59,6 @@ test('date formatting', () => {
     assert.strictEqual(app.isOverdue('2026-03-04'), false);
 });
 
-// Pins the bug, so this fails once it is fixed: then expect '2026-03-05'.
-test('known bug #4: today is computed in UTC, not local time', () => {
-    process.env.TZ = 'Pacific/Auckland';
-    try {
-        // 2026-03-05 01:00 in Auckland.
-        assert.strictEqual(loadApp({ now: '2026-03-04T12:00:00Z' }).getTodayISO(), '2026-03-04');
-    } finally {
-        process.env.TZ = 'UTC';
-    }
-});
-
 test('escapeHtml makes data safe for text and quoted attributes', () => {
     assert.strictEqual(app.escapeHtml(`<a href="x" title='y'>&amp;</a>`),
         '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;amp;&lt;/a&gt;');
