@@ -1,4 +1,6 @@
 import functools
+import secrets
+import stat
 import threading
 import os
 import random
@@ -10,15 +12,48 @@ from backend.activity_db import get_setting, set_setting
 
 # The server answers requests in parallel threads, and each write reads a note and
 # writes it back, so writes take turns. Reentrant: some writes call others.
-_write_lock = threading.RLock()
+vault_lock = threading.RLock()
 
 
 def one_writer(write):
     @functools.wraps(write)
     def locked(*args, **kwargs):
-        with _write_lock:
+        with vault_lock:
             return write(*args, **kwargs)
     return locked
+
+
+def write_atomic(path: str, content, follow_link: bool = True):
+    """Replaces a file in one step, so a crash leaves the old content or the new, never a part.
+    Keeps its mode and, where allowed, its owner. A linked file is written through unless
+    `follow_link` is false, which replaces the link."""
+    target = os.path.realpath(path) if follow_link else path
+    try:
+        old = os.stat(target, follow_symlinks=follow_link)
+    except FileNotFoundError:
+        old = None
+    if old and stat.S_ISLNK(old.st_mode):
+        old = None
+    if old and not os.access(target, os.W_OK):
+        raise PermissionError(f"{path} is read-only")  # renaming over it would succeed
+    # Hidden and not .md, so neither the app nor Obsidian reads it as a note.
+    temporary = os.path.join(os.path.dirname(target), f".atreus-{secrets.token_hex(8)}.tmp")
+    binary = isinstance(content, bytes)
+    try:
+        with open(temporary, "xb" if binary else "x", encoding=None if binary else "utf-8") as f:
+            if old:
+                os.chmod(f.fileno(), stat.S_IMODE(old.st_mode))
+                try:
+                    os.chown(f.fileno(), old.st_uid, old.st_gid)
+                except (OSError, AttributeError):
+                    pass  # only root may give a file away
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.lexists(temporary):
+            os.remove(temporary)
 
 
 def generate_block_id() -> str:
@@ -33,8 +68,7 @@ def get_vault_path() -> str:
         # Create it rather than fall back: in Docker the fallback is lost with the container.
         if not os.path.exists(env_path):
             os.makedirs(env_path)
-            with open(os.path.join(env_path, "Inbox.md"), "w") as f:
-                f.write("# Inbox\n\n## Tasks\n")
+            write_atomic(os.path.join(env_path, "Inbox.md"), "# Inbox\n\n## Tasks\n")
         return env_path
         
     stored = get_setting("obsidian_vault_path")
@@ -45,12 +79,9 @@ def get_vault_path() -> str:
         if not os.path.exists(path):
             os.makedirs(path)
             # Create default files
-            with open(os.path.join(path, "Inbox.md"), "w") as f:
-                f.write("# Inbox\n\n## Tasks\n- [ ] Welcome to Atreus! 📅 2026-05-30 🔺 🔁 every day ^welcome\n  - This task is stored directly inside Obsidian!\n  - Double-click to edit.\n")
-            with open(os.path.join(path, "Work.md"), "w") as f:
-                f.write("# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing 📅 2026-06-01 ⭐ ^slide123\n- [ ] Code review for team pull request 🔵 ^code456\n")
-            with open(os.path.join(path, "Personal.md"), "w") as f:
-                f.write("# Personal\n\n## Health\n- [ ] Go for a 5km run 📅 2026-05-30 🔺 ^run789\n")
+            write_atomic(os.path.join(path, "Inbox.md"), "# Inbox\n\n## Tasks\n- [ ] Welcome to Atreus! 📅 2026-05-30 🔺 🔁 every day ^welcome\n  - This task is stored directly inside Obsidian!\n  - Double-click to edit.\n")
+            write_atomic(os.path.join(path, "Work.md"), "# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing 📅 2026-06-01 ⭐ ^slide123\n- [ ] Code review for team pull request 🔵 ^code456\n")
+            write_atomic(os.path.join(path, "Personal.md"), "# Personal\n\n## Health\n- [ ] Go for a 5km run 📅 2026-05-30 🔺 ^run789\n")
         # A stored folder that is only missing for now, such as an unmounted drive, is kept.
         if not stored:
             set_setting("obsidian_vault_path", path)
@@ -98,6 +129,7 @@ def _holds_only_notes(path: str) -> bool:
     return all(is_note(name) for _, _, names in _walk_visible(path, onerror=unreadable)
                for name in names)
 
+@one_writer
 def delete_notes(vault_path: str):
     """Deletes the notes, then every empty folder outside hidden folders."""
     folders = []
@@ -143,6 +175,7 @@ def project_file(name: str, base: str = None) -> str:
         raise InvalidProjectName("Invalid project name")
     return path
 
+@one_writer
 def ensure_block_ids_in_file(filepath: str) -> bool:
     """Reads a markdown file, adds a unique block ID to tasks without one, writes back."""
     if not os.path.exists(filepath):
@@ -177,8 +210,7 @@ def ensure_block_ids_in_file(filepath: str) -> bool:
                     modified = True
                     
     if modified:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+        write_atomic(filepath, "\n".join(lines) + "\n")
             
     return modified
 
@@ -452,8 +484,7 @@ def create_project(project_name: str) -> bool:
     if os.path.exists(filepath):
         return False  # Already exists
         
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(f"# {project_name}\n\n## Tasks\n")
+    write_atomic(filepath, f"# {project_name}\n\n## Tasks\n")
     return True
 
 @one_writer
@@ -637,8 +668,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     replacement_lines = [new_task_line] + new_comment_lines + existing_subtask_lines
     lines[start_idx:end_idx + 1] = replacement_lines
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True
 
@@ -702,8 +732,7 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
         lines.append("")
         lines.extend(insert_lines)
         
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
 
 def subtask_lines(children: List[str]) -> List[str]:
     """A task's child lines without its own comments, which are written from the task itself."""
@@ -735,8 +764,7 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
     # Remove task block
     del lines[start_idx:end_idx+1]
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True, child_lines
 
@@ -796,8 +824,7 @@ def create_section(project_name: str, section_name: str) -> bool:
     lines.append(f"## {section_name}")
     lines.append("")
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True
 
@@ -829,8 +856,7 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
         lines = [line.replace(f"[section:: {old_name}]", f"[section:: {new_name}]") for line in lines]
                 
     if modified:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+        write_atomic(filepath, "\n".join(lines) + "\n")
         return True
     return False
 
@@ -870,8 +896,7 @@ def delete_section(project_name: str, section_name: str) -> bool:
         
     del lines[start_idx:end_idx]
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True
 
@@ -910,8 +935,7 @@ def archive_task(project: str, task_id: str) -> bool:
     
     # Create the archive project file with a header if it doesn't exist
     if not os.path.exists(archive_filepath):
-        with open(archive_filepath, "w", encoding="utf-8") as f:
-            f.write(f"# Archive - {project}\n\n## Tasks\n")
+        write_atomic(archive_filepath, f"# Archive - {project}\n\n## Tasks\n")
             
     # Read the archive file
     with open(archive_filepath, "r", encoding="utf-8") as f:
@@ -948,8 +972,7 @@ def archive_task(project: str, task_id: str) -> bool:
         lines.append("")
         lines.extend(insert_lines)
         
-    with open(archive_filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(archive_filepath, "\n".join(lines) + "\n")
         
     return True
 
