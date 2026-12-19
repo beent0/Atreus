@@ -27,6 +27,7 @@ def test_status_changes_as_tasks_are_ticked(phone, server):
     expect(gloss).to_have_text("one task left")
     expect(phone.locator("#current-view-subtitle")).to_contain_text("1 of 2 done")
 
+    phone.wait_for_timeout(400)  # a quicker second tap counts as a double tap
     row(phone, "Call").locator(".task-checkbox").tap()
     expect(gloss).to_have_text("the day is won")
 

@@ -1,3 +1,5 @@
+import functools
+import threading
 import os
 import random
 import string
@@ -5,6 +7,19 @@ import re
 from datetime import date
 from typing import List, Dict, Any, Tuple
 from backend.activity_db import get_setting, set_setting
+
+# The server answers requests in parallel threads, and each write reads a note and
+# writes it back, so writes take turns. Reentrant: some writes call others.
+_write_lock = threading.RLock()
+
+
+def one_writer(write):
+    @functools.wraps(write)
+    def locked(*args, **kwargs):
+        with _write_lock:
+            return write(*args, **kwargs)
+    return locked
+
 
 def generate_block_id() -> str:
     """Generates a 6-character alphanumeric block reference ID."""
@@ -426,6 +441,7 @@ def get_projects() -> List[Dict[str, Any]]:
     projects.sort(key=lambda p: (p["name"] != "Inbox", p["name"].lower()))
     return projects
 
+@one_writer
 def create_project(project_name: str) -> bool:
     """Creates a new project file."""
     filepath = project_file(project_name)
@@ -440,6 +456,7 @@ def create_project(project_name: str) -> bool:
         f.write(f"# {project_name}\n\n## Tasks\n")
     return True
 
+@one_writer
 def delete_project(project_name: str) -> bool:
     """Deletes a project file."""
     filepath = project_file(project_name)
@@ -548,6 +565,7 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
             
     return task_idx, end_idx
 
+@one_writer
 def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     """Saves a task back to its markdown file, supporting project and section changes."""
     project = task["project"]
@@ -635,6 +653,7 @@ def insert_under_heading(lines: List[str], heading_idx: int, new_lines: List[str
             break
     lines[at:at] = [""] + new_lines
 
+@one_writer
 def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     """Appends a top-level task to a project file under its target section."""
     task = {**task, "indent_level": 0}  # an old indent would attach it to the task above
@@ -721,6 +740,7 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
         
     return True, child_lines
 
+@one_writer
 def delete_task(project: str, task_id: str) -> bool:
     """Completely deletes a task and its comments/subtasks from a project."""
     success, _ = remove_task_from_file(project, task_id)
@@ -750,6 +770,7 @@ def get_project_sections(project_name: str) -> List[str]:
         
     return sections
 
+@one_writer
 def create_section(project_name: str, section_name: str) -> bool:
     """Creates a new section H2 heading in the project file."""
     filepath = project_file(project_name)
@@ -780,6 +801,7 @@ def create_section(project_name: str, section_name: str) -> bool:
         
     return True
 
+@one_writer
 def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
     """Renames an existing section header in a project markdown file."""
     filepath = project_file(project_name)
@@ -812,6 +834,7 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
         return True
     return False
 
+@one_writer
 def delete_section(project_name: str, section_name: str) -> bool:
     """Deletes a section header and all its content up to the next section from the project file."""
     filepath = project_file(project_name)
@@ -852,6 +875,7 @@ def delete_section(project_name: str, section_name: str) -> bool:
         
     return True
 
+@one_writer
 def archive_task(project: str, task_id: str) -> bool:
     """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md."""
     vault_path = get_vault_path()
@@ -954,6 +978,7 @@ def get_archived_tasks() -> List[Dict[str, Any]]:
     all_archived.sort(key=lambda t: t.get("completion_date") or "", reverse=True)
     return all_archived
 
+@one_writer
 def unarchive_task(project: str, task_id: str) -> bool:
     """Moves a task (and its children/comments) from Archive/{ProjectName}.md back to {ProjectName}.md."""
     vault_path = get_vault_path()

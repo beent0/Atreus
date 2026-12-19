@@ -966,8 +966,7 @@ body {
     transform: rotate(45deg) scale(1.12);
 }
 
-.task-item.completed .task-checkbox::before,
-.task-item.completing .task-checkbox::before {
+.task-item.completed .task-checkbox::before {
     border-color: var(--accent);
     background: var(--accent);
     box-shadow: none;
@@ -1263,6 +1262,57 @@ body {
 .fab-add,
 .cal-day-count,
 .cal-day-panel {
+    display: none;
+}
+
+/* ================= UNDO TOAST ================= */
+/* Above the floating buttons, below the drawer and the modals. */
+.undo-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 92;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: max-content;
+    max-width: min(420px, calc(100vw - 32px));
+    min-height: 56px;
+    padding: 6px 6px 6px 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--border-radius-md);
+    box-shadow: var(--shadow-premium);
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+/* Kept in the page while empty, so a screen reader hears what appears in it. */
+.undo-toast:not(.show) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#undo-toast-text {
+    min-width: 0;
+    padding-right: 10px;
+    overflow-wrap: anywhere;
+}
+
+#undo-toast-btn {
+    flex-shrink: 0;
+    min-width: 64px;
+    min-height: 44px;
+    justify-content: center;
+}
+
+/* Nothing to undo must not be left to tab to. */
+.undo-toast:not(.show) #undo-toast-btn {
+    visibility: hidden;
+}
+
+#undo-toast-btn[hidden] {
     display: none;
 }
 
@@ -2007,23 +2057,18 @@ body {
     40% { transform: scale(1); }
 }
 
-.viewport:has(.board-layout) {
+.viewport:has(.active .board-layout) {
     overflow: hidden;
     display: flex;
     flex-direction: column;
 }
 
-.view-content:has(.board-layout) {
+.view-content.active:has(.board-layout) {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
     flex-grow: 1;
-}
-
-.view-content.active:has(.board-layout) {
-    display: flex;
-    flex-direction: column;
 }
 
 .tasks-container.board-layout {
@@ -2112,25 +2157,6 @@ body {
 .tasks-container.board-layout .section-block::-webkit-scrollbar-thumb {
     background: var(--border-color);
     border-radius: 4px;
-}
-
-/* ================= PREMIUM COMPLETING ANIMATION ================= */
-.task-item.completing {
-    opacity: 0.35;
-    transform: translateY(2px);
-    text-decoration: line-through;
-    background-color: var(--accent-soft);
-    transition: all 1.5s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.task-item.completing .task-title {
-    color: var(--text-muted);
-}
-
-
-.task-item.completing .task-checkbox i {
-    opacity: 1;
-    transform: scale(1);
 }
 
 /* ================= PRIORITY MATRIX (EISENHOWER GRID) ================= */
@@ -2619,6 +2645,11 @@ body {
         min-height: 44px;
     }
 
+    /* Clear of the floating button. */
+    .undo-toast {
+        bottom: 88px;
+    }
+
     /* The floating button adds a task; the AI moves to the header. */
     #ai-chat-toggle,
     #header-quick-add-btn {
@@ -2656,6 +2687,45 @@ body {
     }
     .viewport {
         padding-bottom: 96px !important;
+    }
+
+    /* A project's sections stack and the viewport scrolls them; empty ones
+       collapse to their header row. */
+    .viewport:has(.active .board-layout) {
+        display: block;
+        overflow-y: auto;
+    }
+    .view-content.active:has(.board-layout) {
+        height: auto;
+    }
+    .tasks-container.board-layout {
+        flex-direction: column;
+        gap: 12px;
+        height: auto;
+        overflow: visible;
+    }
+    .tasks-container.board-layout .section-block {
+        flex: none !important;
+        height: auto;
+        margin-bottom: 0;
+        overflow: visible;
+    }
+    .tasks-container.board-layout .tasks-flow {
+        overflow: visible;
+    }
+    .tasks-container.board-layout .section-empty .section-block-title {
+        margin-bottom: 0;
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+    .tasks-container.board-layout .section-empty .tasks-flow {
+        display: none;
+    }
+    .tasks-container.board-layout .add-section-container {
+        flex: none;
+    }
+    .tasks-container.board-layout .add-section-container button {
+        height: 44px;
     }
 }
 

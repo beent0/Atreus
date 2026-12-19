@@ -128,7 +128,11 @@ async function initApp() {
     await syncAllData();
     setupWebSocket();
     renderSidebar();
-    switchView('inbox');
+    window.addEventListener('popstate', onPopState);
+    // A reload with something open leaves its entry behind.
+    if (history.state?.overlay) leaveOverlayEntry();
+    const route = parseRoute(location.hash, state.projects);
+    switchView(route.view, route.project, { history: 'replace' });
 
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
@@ -207,7 +211,7 @@ function hideSyncBanner() {
 async function syncAllData() {
     try {
         const tasksRes = await fetch(`${API_BASE}/tasks`);
-        state.tasks = await tasksRes.json();
+        state.tasks = hideCompleting(await tasksRes.json());
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = await projRes.json();
@@ -502,10 +506,119 @@ function populateSettingsForm() {
     }
 }
 
+// ================= ROUTES AND BACK =================
+// The view is in the URL hash. Over it there is at most one history entry for whatever is open,
+// so the system Back closes the top layer before it leaves the view.
+const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'filters', 'analytics', 'matrix',
+    'workload', 'backups', 'settings'];
+
+function routeHash({ view, project }) {
+    return project ? `#/project/${encodeURIComponent(project)}` : `#/${view}`;
+}
+
+function parseRoute(hash, projects) {
+    const inbox = { view: 'inbox', project: null };
+    const [, view, name] = hash.split('/');
+    if (view !== 'project') return VIEWS.includes(view) ? { view, project: null } : inbox;
+    let project;
+    try {
+        project = decodeURIComponent(name || '');
+    } catch {
+        return inbox;
+    }
+    return projects.some(p => p.name === project) ? { view, project } : inbox;
+}
+
+let overlays = [];        // {name, hide}, the top one last
+let pendingBack = null;   // timer for the step back off the overlay entry
+let steppingBack = false; // back() was called and its popstate has not arrived
+let queuedView = null;    // a view written during that wait
+
+function pushOverlayEntry() {
+    if (!history.state?.overlay) history.pushState({ overlay: true }, '');
+}
+
+// Deferred, so that whatever opens or navigates in the same turn can reuse the entry.
+function leaveOverlayEntry() {
+    clearTimeout(pendingBack);
+    pendingBack = setTimeout(() => {
+        pendingBack = null;
+        steppingBack = true;
+        history.back();
+    }, 0);
+}
+
+function openOverlay(name, hide) {
+    if (overlays.some(o => o.name === name)) return;
+    overlays.push({ name, hide });
+    if (steppingBack) return; // onPopState pushes the entry
+    clearTimeout(pendingBack);
+    pendingBack = null;
+    pushOverlayEntry();
+}
+
+function closeOverlay(name) {
+    const index = overlays.findIndex(o => o.name === name);
+    if (index === -1) return;
+    overlays.splice(index, 1);
+    if (!overlays.length && !steppingBack) leaveOverlayEntry();
+}
+
+function writeEntry(hash, mode) {
+    if (mode === 'none') return;
+    if (steppingBack) {
+        queuedView = { hash, mode };
+        return;
+    }
+    // The same view: no new step, and a pending step back still runs.
+    if (hash === location.hash) return;
+    if (history.state?.overlay) {
+        // The overlay's entry becomes the new view's.
+        clearTimeout(pendingBack);
+        pendingBack = null;
+        history.replaceState(null, '', hash);
+        if (overlays.length) pushOverlayEntry();
+    } else {
+        history[mode === 'replace' ? 'replaceState' : 'pushState'](null, '', hash);
+    }
+}
+
+function onPopState() {
+    if (steppingBack) {
+        steppingBack = false;
+        const view = queuedView;
+        queuedView = null;
+        if (view) writeEntry(view.hash, view.mode);
+        if (overlays.length) pushOverlayEntry();
+        return;
+    }
+    const top = overlays.pop();
+    if (top) {
+        top.hide();
+        if (overlays.length) pushOverlayEntry();
+        return;
+    }
+    const route = parseRoute(location.hash, state.projects);
+    switchView(route.view, route.project, { history: 'replace' });
+}
+
+function openDrawer() {
+    document.getElementById('app-sidebar').classList.add('active');
+    openOverlay('drawer', closeDrawer);
+}
+
+function closeDrawer() {
+    document.getElementById('app-sidebar').classList.remove('active');
+    closeOverlay('drawer');
+}
+
 // ================= VIEW NAVIGATION =================
-async function switchView(viewName, project_name = null) {
+async function switchView(viewName, project_name = null, { history: mode = 'push' } = {}) {
     state.activeView = viewName;
     state.activeProject = project_name;
+    // Before the first await, so a closing overlay's entry is still there to reuse.
+    closeDrawer();
+    writeEntry(routeHash({ view: viewName, project: project_name }), mode);
     
     const viewportEl = document.getElementById('view-viewport');
     if (viewportEl) {
@@ -571,9 +684,6 @@ async function switchView(viewName, project_name = null) {
     } else {
         headerActions.style.display = 'none';
     }
-    
-    // Close sidebar on mobile
-    document.getElementById('app-sidebar').classList.remove('active');
     
     // Scroll viewport to top
     document.getElementById('view-viewport').scrollTop = 0;
@@ -647,7 +757,8 @@ function renderDayStatus() {
         return;
     }
     const today = getTodayISO();
-    const { open, done } = todayProgress(state.tasks, state.stats?.completed_today || 0, today);
+    // A completion still waiting for Undo already counts as done.
+    const { open, done } = todayProgress(state.tasks, (state.stats?.completed_today || 0) + completing.size, today);
     const phrase = statusPhrase(open, done);
     const progress = open + done ? ` · ${done} of ${open + done} done` : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
@@ -692,7 +803,9 @@ function renderActiveView() {
             renderCalendar();
             break;
         case 'filters':
-            renderLabelsCloud();
+            // Query results are shown in the tasks panel.
+            if (document.getElementById('view-tasks').classList.contains('active')) runFilterQuery();
+            else renderLabelsCloud();
             break;
         case 'analytics':
             renderAnalytics();
@@ -1009,6 +1122,7 @@ function renderTasksList(taskList) {
         const sorted = sortTasks(sections[secName]);
         
         if (sorted.length === 0) {
+            secBlock.classList.add('section-empty');
             const emptySec = document.createElement('div');
             emptySec.className = 'empty-section-tip';
             emptySec.innerHTML = `<span style="color:var(--text-muted); font-size:13px; font-style:italic;">No tasks in this section.</span>`;
@@ -2018,51 +2132,131 @@ function renderBackups() {
 // ================= ACTION CONTROLLERS & SUBMISSIONS =================
 
 // ----------------- TASK ACTIONS -----------------
-const completingTimeouts = {};
+// A completion waits for Undo before the server is told: the call is delayed, never reversed,
+// as unarchiving would lose the task's section and parent.
+const UNDO_MS = 6000;
+const completing = new Set(); // {task, archive}, hidden until the server has answered
+let pendingCompletion = null; // the one of those that can still be undone
+let toastTimer = null;
+
+// The tasks to show while a completion is waiting.
+function applyPendingCompletion(tasks, pending) {
+    return pending ? tasks.filter(t => t.id !== pending.task.id) : tasks;
+}
+
+// Every completion not yet on the server, kept up to date with where its task is now.
+function hideCompleting(tasks) {
+    completing.forEach(entry => {
+        entry.task = tasks.find(t => t.id === entry.task.id) || entry.task;
+        tasks = applyPendingCompletion(tasks, entry);
+    });
+    return tasks;
+}
+
+function renderTasksChanged() {
+    renderSidebar();
+    renderActiveView();
+    renderDayStatus();
+}
+
+function restoreTask(entry) {
+    completing.delete(entry);
+    if (!state.tasks.some(t => t.id === entry.task.id)) state.tasks.push(entry.task);
+    renderTasksChanged();
+}
 
 async function toggleTaskComplete(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    
-    // Hidden views keep their old rows, so look only in the one on screen.
-    const itemEl = document.querySelector(`.view-content.active .task-item[data-task-id="${taskId}"]`);
-    if (!itemEl) return;
-    
-    if (completingTimeouts[taskId]) {
-        // Undo completion!
-        clearTimeout(completingTimeouts[taskId]);
-        delete completingTimeouts[taskId];
-        itemEl.classList.remove('completing');
-        itemEl.querySelector('.task-checkbox').classList.remove('active');
+    if (!task.completed) {
+        completeTask(task);
         return;
     }
-    
-    // Start completing transition
-    itemEl.classList.add('completing');
-    itemEl.querySelector('.task-checkbox').classList.add('active');
-    
-    // 1.5 seconds delay before archiving or toggling complete
-    completingTimeouts[taskId] = setTimeout(async () => {
-        delete completingTimeouts[taskId];
-        try {
-            const shouldArchive = !state.settings || state.settings.auto_archive_completed !== false;
-            let url = `${API_BASE}/tasks/${encodeURIComponent(task.project)}/${taskId}/archive`;
-            if (!shouldArchive) {
-                url = `${API_BASE}/tasks/${taskId}/toggle`;
-            }
-            const res = await fetch(url, {
-                method: 'POST'
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                await syncAllData();
-            }
-        } catch (err) {
-            console.error("Error completing/archiving task:", err);
-            itemEl.classList.remove('completing');
-            itemEl.querySelector('.task-checkbox').classList.remove('active');
+    try {
+        const res = await fetch(`${API_BASE}/tasks/${taskId}/toggle`, { method: 'POST' });
+        const result = await res.json();
+        if (result.status === 'success') {
+            await syncAllData();
         }
-    }, 1500);
+    } catch (err) {
+        console.error("Error uncompleting task:", err);
+    }
+}
+
+let lastCompletionAt = 0;
+
+function completeTask(task) {
+    // The row goes at once, so the second tap of a double tap would tick the next one.
+    if (Date.now() - lastCompletionAt < 350) return;
+    lastCompletionAt = Date.now();
+    commitCompletion(); // only one can be undone at a time
+    const archive = !state.settings || state.settings.auto_archive_completed !== false;
+    pendingCompletion = { task, archive, timer: setTimeout(commitCompletion, UNDO_MS) };
+    completing.add(pendingCompletion);
+    state.tasks = applyPendingCompletion(state.tasks, pendingCompletion);
+    renderTasksChanged();
+    showToast(`Completed \u201c${task.title}\u201d`, { undo: true });
+}
+
+function takePendingCompletion() {
+    const entry = pendingCompletion;
+    if (!entry) return null;
+    pendingCompletion = null;
+    clearTimeout(entry.timer);
+    hideToast();
+    return entry;
+}
+
+function undoCompletion() {
+    const entry = takePendingCompletion();
+    if (!entry) return;
+    restoreTask(entry);
+    syncAllData(); // puts it back in its place
+}
+
+// `keepalive` lets the request outlive a page that is closing.
+async function commitCompletion({ keepalive = false } = {}) {
+    const entry = takePendingCompletion();
+    if (!entry) return;
+    const { id, project, title } = entry.task;
+    const url = entry.archive
+        ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
+        : `${API_BASE}/tasks/${id}/toggle`;
+    // Toggling a task that was completed elsewhere meanwhile would reopen it.
+    let done = !entry.archive && entry.task.completed;
+    try {
+        if (!done) {
+            const res = await fetch(url, { method: 'POST', keepalive });
+            done = res.ok && (await res.json()).status === 'success';
+        }
+    } catch (err) {
+        console.error("Error completing/archiving task:", err);
+    }
+    if (done) {
+        completing.delete(entry);
+    } else {
+        restoreTask(entry);
+        const message = `Could not complete \u201c${title}\u201d`;
+        // The toast may be offering Undo for a later completion.
+        if (pendingCompletion) alert(message);
+        else showToast(message);
+    }
+    await syncAllData();
+}
+
+function showToast(message, { undo = false } = {}) {
+    clearTimeout(toastTimer);
+    document.getElementById('undo-toast-text').textContent = message;
+    document.getElementById('undo-toast-btn').hidden = !undo;
+    document.getElementById('undo-toast').classList.add('show');
+    // The Undo toast goes when its completion is committed.
+    if (!undo) toastTimer = setTimeout(hideToast, UNDO_MS);
+}
+
+function hideToast() {
+    clearTimeout(toastTimer);
+    document.getElementById('undo-toast').classList.remove('show');
+    document.getElementById('undo-toast-text').textContent = '';
 }
 
 async function triggerUnarchiveTask(project, taskId) {
@@ -2209,6 +2403,7 @@ async function openAddTaskModal(defaultDate = null) {
     
     setMoreOptions();
     document.getElementById('task-modal').style.display = 'flex';
+    openOverlay('task', closeTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
@@ -2326,6 +2521,7 @@ async function openEditTaskModal(taskId) {
     
     setMoreOptions(task);
     document.getElementById('task-modal').style.display = 'flex';
+    openOverlay('task', closeTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
@@ -2349,6 +2545,12 @@ function renderModalComments(comments) {
 function closeTaskModal() {
     document.getElementById('task-modal').style.display = 'none';
     activeEditingTask = null;
+    closeOverlay('task');
+}
+
+function closeProjectModal() {
+    document.getElementById('project-modal').style.display = 'none';
+    closeOverlay('project');
 }
 
 // ----------------- BACKUP RESTORE HANDLER -----------------
@@ -2387,9 +2589,7 @@ function setupEventListeners() {
     });
     
     // Toggle sidebar on mobile
-    document.getElementById('sidebar-toggle').onclick = () => {
-        document.getElementById('app-sidebar').classList.add('active');
-    };
+    document.getElementById('sidebar-toggle').onclick = openDrawer;
     
     // Close sidebar click outside
     document.addEventListener('click', (e) => {
@@ -2397,18 +2597,25 @@ function setupEventListeners() {
         const toggle = document.getElementById('sidebar-toggle');
         if (window.innerWidth <= 992 && sidebar.classList.contains('active')) {
             if (!sidebar.contains(e.target) && !toggle.contains(e.target)) {
-                sidebar.classList.remove('active');
+                closeDrawer();
             }
         }
     });
     
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            document.getElementById('app-sidebar').classList.remove('active');
+            closeDrawer();
         }
     });
     
     setupRescheduleSheet();
+    
+    // A completion still waiting is sent before the page can be closed or suspended.
+    document.getElementById('undo-toast-btn').onclick = undoCompletion;
+    window.addEventListener('pagehide', () => commitCompletion({ keepalive: true }));
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') commitCompletion({ keepalive: true });
+    });
     
     // Turning the phone can cross the breakpoint the calendar is drawn for.
     window.matchMedia('(max-width: 576px)').addEventListener('change', () => {
@@ -2565,11 +2772,12 @@ function setupEventListeners() {
     document.getElementById('add-project-btn').onclick = () => {
         document.getElementById('project-input-name').value = '';
         document.getElementById('project-modal').style.display = 'flex';
+        openOverlay('project', closeProjectModal);
         document.getElementById('project-input-name').focus();
     };
     
-    document.getElementById('btn-project-modal-close').onclick = () => document.getElementById('project-modal').style.display = 'none';
-    document.getElementById('btn-project-modal-cancel').onclick = () => document.getElementById('project-modal').style.display = 'none';
+    document.getElementById('btn-project-modal-close').onclick = closeProjectModal;
+    document.getElementById('btn-project-modal-cancel').onclick = closeProjectModal;
     
     document.getElementById('project-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -2584,7 +2792,7 @@ function setupEventListeners() {
             });
             const result = await res.json();
             if (result.status === 'success') {
-                document.getElementById('project-modal').style.display = 'none';
+                closeProjectModal();
                 await syncAllData();
                 switchView('project', name);
             } else {
@@ -2837,16 +3045,22 @@ function setupEventListeners() {
     const viewMoreBtn = document.getElementById('nav-view-more');
     const viewMorePopover = document.getElementById('view-more-popover');
     if (viewMoreBtn && viewMorePopover) {
+        const closeViewMore = () => {
+            viewMorePopover.style.display = 'none';
+            closeOverlay('view-more');
+        };
         viewMoreBtn.onclick = (e) => {
             e.stopPropagation();
-            const isShown = viewMorePopover.style.display === 'block';
-            viewMorePopover.style.display = isShown ? 'none' : 'block';
+            if (viewMorePopover.style.display === 'block') {
+                closeViewMore();
+                return;
+            }
+            viewMorePopover.style.display = 'block';
+            openOverlay('view-more', closeViewMore);
         };
         
         document.addEventListener('click', (e) => {
-            if (!viewMoreBtn.contains(e.target)) {
-                viewMorePopover.style.display = 'none';
-            }
+            if (!viewMoreBtn.contains(e.target)) closeViewMore();
         });
     }
 }
@@ -2861,20 +3075,23 @@ function setupAIChatEventListeners() {
     const inputField = document.getElementById('ai-chat-input');
     const panel = document.getElementById('ai-chat-panel');
     
+    const close = () => {
+        panel.style.display = 'none';
+        closeOverlay('ai');
+    };
     const toggle = () => {
         if (panel.style.display === 'none') {
             panel.style.display = 'flex';
+            openOverlay('ai', close);
             inputField.focus();
         } else {
-            panel.style.display = 'none';
+            close();
         }
     };
     toggleBtn.onclick = toggle;
     document.getElementById('header-ai-btn').onclick = toggle;
     
-    closeBtn.onclick = () => {
-        panel.style.display = 'none';
-    };
+    closeBtn.onclick = close;
     
     sendBtn.onclick = handleSendAIChat;
     inputField.onkeypress = (e) => {
@@ -3042,10 +3259,12 @@ function openRescheduleSheet(taskId) {
     document.getElementById('reschedule-task-title').textContent = task.title;
     document.getElementById('reschedule-date').value = task.due_date || '';
     document.getElementById('reschedule-sheet').style.display = 'flex';
+    openOverlay('reschedule', closeRescheduleSheet);
 }
 
 function closeRescheduleSheet() {
     document.getElementById('reschedule-sheet').style.display = 'none';
+    closeOverlay('reschedule');
 }
 
 function reschedule(dueDate) {
@@ -3116,6 +3335,7 @@ function hideContextMenu() {
     if (menuEl) {
         menuEl.style.display = 'none';
     }
+    closeOverlay('menu');
 }
 
 function positionAndShowMenu(e, menuEl) {
@@ -3149,12 +3369,16 @@ function positionAndShowMenu(e, menuEl) {
     menuEl.style.left = posX + 'px';
     menuEl.style.top = posY + 'px';
     menuEl.style.display = 'block';
+    openOverlay('menu', hideContextMenu);
 }
 
-// The click goes on to the document listener, which closes the menu.
+// The menu closes first, so what an action opens is the top layer.
 function bindMenuActions(menuEl, actions) {
     menuEl.querySelectorAll('[data-action]').forEach(li => {
-        li.onclick = () => actions[li.dataset.action]();
+        li.onclick = () => {
+            hideContextMenu();
+            actions[li.dataset.action]();
+        };
     });
 }
 

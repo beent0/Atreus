@@ -28,10 +28,13 @@ def test_adding_a_task_saves_it_to_the_vault(page, server):
     assert "Buy milk" in (server.vault / "Inbox.md").read_text()
 
 
-def test_completing_a_task_archives_it(page, server):
+def test_completing_a_task_archives_it(open_page, server):
+    page = open_page(install_clock=True)
     row(page, "Water the plants").locator(".task-checkbox").click()
     expect(row(page, "Water the plants")).to_have_count(0)
-    assert "plant1" in (server.vault / "Archive" / "Inbox.md").read_text()
+    page.clock.run_for(7000)  # past the Undo window
+    archive = server.vault / "Archive" / "Inbox.md"
+    eventually(page, lambda: archive.exists() and "plant1" in archive.read_text())
 
 
 def test_creating_a_project_lists_it(page, server):
@@ -42,10 +45,12 @@ def test_creating_a_project_lists_it(page, server):
     assert (server.vault / "Garden.md").exists()
 
 
-def test_a_task_in_a_nested_project_can_be_completed(page, server):
+def test_a_task_in_a_nested_project_can_be_completed(open_page, server):
+    page = open_page(install_clock=True)
     page.click('.project-item[data-project="Areas/Health"]')
     row(page, "Run 5k").locator(".task-checkbox").click()
     expect(row(page, "Run 5k")).to_have_count(0)
+    page.clock.run_for(7000)
     archive = server.vault / "Archive" / "Areas" / "Health.md"
     eventually(page, lambda: archive.exists() and "run001" in archive.read_text())
 

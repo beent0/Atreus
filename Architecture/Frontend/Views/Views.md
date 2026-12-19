@@ -8,7 +8,7 @@ sources:
 
 # Views
 
-`switchView(name)` picks a panel, then `renderActiveView()` calls its renderer.
+`switchView(name, project)` picks a panel, then `renderActiveView()` calls its renderer.
 
 | View | Renderer |
 | --- | --- |
@@ -27,6 +27,11 @@ Lists (Inbox, Today, project, Upcoming, Priority Matrix and the phone calendar's
 Reschedule (`openRescheduleSheet`) offers Today, Tomorrow, Next week, No date and a date picker, as a bottom sheet on a phone and a small modal elsewhere. The menu's Custom... entry opens it too.
 
 On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. Wider screens show task titles in the cells, and a click on a day adds a task.
+
+## Routes and Back
+The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`. A reload opens it again (`parseRoute`; anything unknown is the Inbox), and Back returns to the view before.
+
+Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the Reschedule sheet, the task menu, the assistant, the drawer or the View more popover. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
 ## Today header
 On Today the main header takes the `signature` class (`renderDayStatus`): aurora, gold ridge, the date with "N of M done", and a band that spells the status in Elder Futhark (`toRunes`, hidden from screen readers) over the same words in English (`statusPhrase`): "six tasks left", "one task left", "the day is won" or "the day is clear". Other views keep the compact header, with the same aurora and a thin gold ridge along its bottom edge. `th` and `ng` are one rune each.

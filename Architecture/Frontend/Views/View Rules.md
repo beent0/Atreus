@@ -11,7 +11,18 @@ sources:
 - **List sorting** (`task_sort_order`): `priority_then_due` (default), `due_then_priority`, `project_then_priority`.
 - **Priority Matrix**: important means priority 1 or 2. Urgent means labelled `urgent`, or due today or earlier and not labelled `not-urgent`.
 - **Workload**: a day's weight sums tasks due that day or in the 4 days after it, as `(5 - priority) × (1 - 0.2 × days away)`. With `carry_over_overdue`, overdue tasks add to today at factor 1.2. Two or more tasks due on one day is flagged as a bottleneck.
-- **Completing** a task waits 1.5 s (click again to undo), then archives it, or only toggles it if `auto_archive_completed` is off.
+- **Completing** a task: see below.
 - Tasks can be dragged between projects, sections, days and matrix quadrants. Touch screens reschedule with the Reschedule button instead ([[Views]]).
+
+## Completing and Undo
+- A second tick within 350 ms is ignored, as the row below has just moved under the finger.
+The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
+- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitCompletion` archives the task, or only toggles it if `auto_archive_completed` is off.
+- One completion can be undone at a time: a new one commits the one before.
+- Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done.
+- Hiding or leaving the page commits at once, with a `keepalive` request.
+- The commit uses the project the task is in by then. A task meanwhile completed elsewhere is not toggled back.
+- If the commit fails, the row returns with a message.
+- Unticking a completed task acts at once.
 
 Up: [[Views]]
