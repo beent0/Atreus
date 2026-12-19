@@ -183,7 +183,7 @@ async function syncAllData() {
         
         if (state.activeProject) {
             try {
-                const secRes = await fetch(`${API_BASE}/projects/${state.activeProject}/sections`);
+                const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(state.activeProject)}/sections`);
                 state.activeProjectSections = await secRes.json();
             } catch (secErr) {
                 console.error("Error fetching sections:", secErr);
@@ -435,7 +435,7 @@ async function switchView(viewName, project_name = null) {
     
     if (project_name) {
         try {
-            const secRes = await fetch(`${API_BASE}/projects/${project_name}/sections`);
+            const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(project_name)}/sections`);
             state.activeProjectSections = await secRes.json();
         } catch (secErr) {
             console.error("Error fetching sections:", secErr);
@@ -1047,7 +1047,7 @@ async function triggerAddSection(projectName) {
     if (!trimmed) return;
     
     try {
-        const res = await fetch(`${API_BASE}/projects/${projectName}/sections`, {
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: trimmed })
@@ -1071,7 +1071,7 @@ async function triggerRenameSection(projectName, oldName) {
     if (!trimmed || trimmed === oldName) return;
     
     try {
-        const res = await fetch(`${API_BASE}/projects/${projectName}/sections`, {
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ old_name: oldName, new_name: trimmed })
@@ -1094,7 +1094,7 @@ async function triggerDeleteSection(projectName, sectionName) {
     }
     
     try {
-        const res = await fetch(`${API_BASE}/projects/${projectName}/sections/${sectionName}`, {
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`, {
             method: 'DELETE'
         });
         const result = await res.json();
@@ -1850,7 +1850,7 @@ async function toggleTaskComplete(taskId) {
         delete completingTimeouts[taskId];
         try {
             const shouldArchive = !state.settings || state.settings.auto_archive_completed !== false;
-            let url = `${API_BASE}/tasks/${task.project}/${taskId}/archive`;
+            let url = `${API_BASE}/tasks/${encodeURIComponent(task.project)}/${taskId}/archive`;
             if (!shouldArchive) {
                 url = `${API_BASE}/tasks/${taskId}/toggle`;
             }
@@ -1871,7 +1871,7 @@ async function toggleTaskComplete(taskId) {
 
 async function triggerUnarchiveTask(project, taskId) {
     try {
-        const res = await fetch(`${API_BASE}/tasks/${project}/${taskId}/unarchive`, {
+        const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}/unarchive`, {
             method: 'POST'
         });
         const result = await res.json();
@@ -1890,7 +1890,7 @@ async function triggerUnarchiveTask(project, taskId) {
 async function triggerDeleteTask(project, taskId) {
     if (!confirm("Are you sure you want to permanently delete this task line from your Obsidian note?")) return;
     try {
-        const res = await fetch(`${API_BASE}/tasks/${project}/${taskId}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}`, { method: 'DELETE' });
         const result = await res.json();
         if (result.status === 'success') {
             await syncAllData();
@@ -1904,7 +1904,7 @@ async function triggerDeleteTask(project, taskId) {
 async function triggerDeleteProject(projectName) {
     if (!confirm(`Warning: This will permanently delete the Markdown file "${projectName}.md" inside your vault. Proceed?`)) return;
     try {
-        const res = await fetch(`${API_BASE}/projects/${projectName}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}`, { method: 'DELETE' });
         const result = await res.json();
         if (result.status === 'success') {
             if (state.activeProject === projectName) {
@@ -1943,7 +1943,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     let sections = ['Default'];
     if (projectName) {
         try {
-            const res = await fetch(`${API_BASE}/projects/${projectName}/sections`);
+            const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`);
             const fetched = await res.json();
             if (Array.isArray(fetched) && fetched.length > 0) {
                 sections = fetched;
@@ -2194,7 +2194,7 @@ function setupEventListeners() {
 
                 // 1. Create section via backend API so it persists in project note & tab view
                 try {
-                    const res = await fetch(`${API_BASE}/projects/${selectedProject}/sections`, {
+                    const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(selectedProject)}/sections`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ name: cleanName })
@@ -2254,7 +2254,7 @@ function setupEventListeners() {
         // Ensure section exists in the project Markdown file
         if (section !== 'Default') {
             try {
-                await fetch(`${API_BASE}/projects/${project}/sections`, {
+                await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ name: section })
