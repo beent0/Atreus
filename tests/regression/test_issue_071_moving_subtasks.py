@@ -1,7 +1,7 @@
 """#71: a moved subtask kept its indentation, so it attached to whatever was above it."""
 import pytest
 
-from backend import vault_parser
+from backend import activity_db, migrate_couchdb, vault_parser
 
 START = """## Work
 - [ ] Parent ^par001
@@ -94,3 +94,47 @@ def test_saving_a_copy_of_a_subtask_writes_it_top_level(inbox):
     found = tasks()
     assert (found["copy01"]["parent_id"], found["copy01"]["indent_level"]) == (None, 0)
     assert found["sub001"]["parent_id"] == "par001"
+
+
+def test_an_archived_subtasks_own_section_is_read_back(vault):
+    (vault / "Archive").mkdir()
+    (vault / "Archive" / "Inbox.md").write_text(
+        "## Tasks\n- [x] Parent [section:: Gym] ^par001\n  - [x] Sub [section:: Later] ^sub001\n")
+
+    archived = {t["id"]: t for t in vault_parser.get_archived_tasks()}
+    assert (archived["sub001"]["parent_id"], archived["sub001"]["section"]) == ("par001", "Later")
+
+    assert vault_parser.unarchive_task("Inbox", "sub001")
+    assert tasks()["sub001"]["section"] == "Later"
+
+
+@pytest.mark.parametrize("child", [{"section": "Later"}, {"section": "Default"}])
+def test_migrating_keeps_an_archived_subtasks_own_section(tmp_path, monkeypatch, child):
+    monkeypatch.setattr(activity_db, "DB_PATH", str(tmp_path / "unused.db"))
+    done = {"type": "task", "project": "Inbox", "completed": True, "archived": True,
+            "completion_date": "2026-01-02"}
+    docs = [{**done, "_id": "parent", "title": "Parent", "section": "Gym"},
+            {**done, "_id": "child", "title": "Child", "parent_id": "parent", **child}]
+
+    assert migrate_couchdb.migrate(docs, tmp_path / "data") == []
+
+
+@pytest.mark.parametrize("orphan", ["  - orphan note\n", "\n  - orphan note\n", "  - [ ] Lone ^lone01\n"])
+@pytest.mark.parametrize("add", ["move", "archive"])
+def test_a_task_put_under_a_heading_does_not_adopt_the_lines_there(vault, orphan, add):
+    target = vault / ("Inbox.md" if add == "move" else "Archive/Inbox.md")
+    target.parent.mkdir(exist_ok=True)
+    target.write_text(f"## Tasks\n{orphan}")
+    source = vault / ("Side.md" if add == "move" else "Inbox.md")
+    source.write_text((source.read_text() if source.exists() else "## Tasks\n")
+                      + "- [ ] New ^new001\n")
+
+    if add == "move":
+        task = tasks("Side")["new001"]
+        vault_parser.save_task({**task, "project": "Inbox"}, old_project="Side")
+        assert vault_parser.delete_task("Inbox", "new001")
+    else:
+        assert vault_parser.archive_task("Inbox", "new001")
+        assert vault_parser.delete_task("Archive/Inbox", "new001")
+
+    assert orphan.strip() in target.read_text()

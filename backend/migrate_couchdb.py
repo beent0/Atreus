@@ -65,6 +65,9 @@ def task_lines(task: dict, depth: int, keep_section: bool) -> list:
         "recurring": one_line(task.get("recurring")),
         "section": one_line(task["section"]) if keep_section and task["section"] else None,
     })
+    if keep_section and depth and not task["section"]:
+        # Untagged, it would be read back in its parent's section
+        line = line.replace(f" ^{task['id']}", f" [section:: Default] ^{task['id']}")
     return [line] + [f"{' ' * (depth + 2)}- {one_line(c)}" for c in task.get("comments") or []]
 
 
@@ -118,7 +121,8 @@ def expected(task: dict) -> dict:
 
 def check(vault: Path, project: str, tasks: list) -> list:
     path = vault / f"{project}.md"
-    found = {t["id"]: t for t in vault_parser.parse_markdown_file(str(path), project)}
+    found = {t["id"]: t for t in vault_parser.parse_markdown_file(
+        str(path), project, keep_subtask_sections=project.startswith("Archive/"))}
     problems = []
     for task in tasks:
         read = found.get(task["id"])
