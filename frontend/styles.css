@@ -395,7 +395,8 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--accent);
+    position: relative;
+    background: linear-gradient(#10263a, #1b4350 65%, var(--bg-app));
 }
 
 .header-left {
@@ -439,8 +440,17 @@ body {
     gap: 12px;
 }
 
-/* The signature header of the Today view */
-.header-ridge,
+/* Every header ends in a thin gold ridge; Today's signature header draws it large. */
+.header-ridge {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 12px;
+    fill: var(--bg-app);
+    pointer-events: none;
+}
+
 .rune-band {
     display: none;
 }
@@ -451,10 +461,7 @@ body {
     grid-template-rows: 56px auto auto 1fr;
     column-gap: 8px;
     height: 236px;
-    position: relative;
     overflow: hidden;
-    border-bottom: none;
-    background: linear-gradient(#10263a, #1b4350 65%, var(--bg-app));
 }
 
 .signature .header-left { display: contents; }
@@ -480,21 +487,19 @@ body {
 }
 
 .signature .header-ridge {
-    display: block;
-    position: absolute;
-    left: 0;
     bottom: 40px;
-    width: 100%;
     height: 72px;
-    fill: var(--bg-app);
-    pointer-events: none;
 }
 
 .header-ridge path:last-child {
     fill: none;
     stroke: var(--accent);
-    stroke-width: 2.5px;
+    stroke-width: 1.5px;
     vector-effect: non-scaling-stroke;
+}
+
+.signature .header-ridge path:last-child {
+    stroke-width: 2.5px;
 }
 
 .signature .rune-band {
@@ -536,13 +541,13 @@ body {
 .main-header.signature.compact {
     grid-template-rows: 1fr;
     height: 56px;
-    border-bottom: 1px solid var(--accent);
 }
 
 .signature.compact .view-title { grid-area: 1 / 2; align-self: center; font-size: 24px; }
 .signature.compact .view-subtitle,
-.signature.compact .header-ridge,
 .signature.compact .rune-band { display: none; }
+.signature.compact .header-ridge { bottom: 0; height: 12px; }
+.signature.compact .header-ridge path:last-child { stroke-width: 1.5px; }
 
 @media (max-height: 700px) {
     .main-header.signature:not(.compact) {
@@ -909,7 +914,17 @@ body {
     justify-content: center;
 }
 
-.task-checkbox::before {
+/* The same diamond, small, beside a task in the workload tooltip. */
+.prio-mark {
+    flex-shrink: 0;
+    position: relative;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+}
+
+.task-checkbox::before,
+.prio-mark::before {
     content: '';
     position: absolute;
     inset: 4px;
@@ -919,14 +934,22 @@ body {
     transition: var(--transition-fast);
 }
 
+/* A 14px mark has less room than a 24px checkbox. */
+.prio-mark::before {
+    inset: 2px;
+}
+
 /* Priority 1 is filled, 2 holds a smaller diamond, 3 is crossed by a bar. */
-[data-priority="1"] .task-checkbox::before { border-color: var(--war-text); background: var(--war); }
-[data-priority="2"] .task-checkbox::before {
+[data-priority="1"] .task-checkbox::before,
+.prio-mark[data-priority="1"]::before { border-color: var(--war-text); background: var(--war); }
+[data-priority="2"] .task-checkbox::before,
+.prio-mark[data-priority="2"]::before {
     border-color: var(--prio-2);
     background: var(--prio-2);
     box-shadow: inset 0 0 0 2px var(--bg-app);
 }
-[data-priority="3"] .task-checkbox::before {
+[data-priority="3"] .task-checkbox::before,
+.prio-mark[data-priority="3"]::before {
     border-color: var(--prio-3);
     background: linear-gradient(315deg, transparent 41%, var(--prio-3) 41% 59%, transparent 59%);
 }

@@ -78,7 +78,7 @@ A northern night lit from one place. The ground is nearly black blue, text is sn
 
 **Key Characteristics:**
 - One theme, dark.
-- Ruled rows, flat surfaces, one gold ridge.
+- Ruled rows, flat surfaces, a gold ridge under every header.
 - Runes always spell something true, with the English under them.
 
 ## Colors
@@ -86,7 +86,7 @@ A northern night lit from one place. The ground is nearly black blue, text is sn
 Cold neutrals, one warm light, one alarm.
 
 ### Primary
-- **Runic Gold** (#e8b44a): ridge, thin header rule, primary button, floating Add, selected navigation, focus ring, completing checkbox.
+- **Runic Gold** (#e8b44a): ridges (large on Today, thin under every header), primary button, floating Add, selected navigation, focus ring, completing checkbox.
 
 ### Secondary
 - **War Red** (#c8372d): fills only (priority 1, the Q1 badge). Text in red uses **War Text** (#ff7a6b): overdue, deadlines, destructive menu entries.
@@ -119,7 +119,7 @@ Cold neutrals, one warm light, one alarm.
 
 ## Layout
 
-A 236px sidebar, a drawer at 992px and below, one phone breakpoint at 576px. Phone headers are 64px and others 56px. The Today header is 236px, 172px on screens 700px high or less, and folds to the compact height when a long list scrolls. Rows are at least 60px on a phone, with 44px touch targets.
+A 236px sidebar, a drawer at 992px and below, one phone breakpoint at 576px. Phone headers are 64px and others 56px; every one has the aurora gradient and ends in a thin gold ridge. The Today header is 236px, 172px on screens 700px high or less, and folds to the compact height when a long list scrolls. Rows are at least 60px on a phone, with 44px touch targets.
 
 ## Elevation & Depth
 

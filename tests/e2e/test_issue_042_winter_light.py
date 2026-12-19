@@ -16,7 +16,8 @@ def fill_vault(page, server):
         for p, mark in [(1, "🔺"), (2, "⭐"), (3, "🔵"), (4, "")])
     (server.vault / "Inbox.md").write_text(f"## Tasks\n{lines}")
     page.reload()
-    page.wait_for_function("state.tasks.length >= 4")
+    # The row is drawn once the app has opened its first view, so a later switchView holds.
+    expect(row(page, "Task p4")).to_be_visible()
 
 
 def test_there_is_no_theme_picker(phone):
@@ -97,3 +98,40 @@ def test_chips_and_badges_are_readable(page, server, selector):
     colour, background = page.locator(selector).first.evaluate(
         "el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]")
     assert contrast(rgb_colors(colour)[0], rgb_colors(background)[0]) >= 4.5
+
+
+@pytest.mark.parametrize("view", ["inbox", "matrix", "settings"])
+@pytest.mark.parametrize("fixture", ["page", "phone"])
+def test_every_header_has_the_aurora_and_a_ridge(request, fixture, view):
+    page = request.getfixturevalue(fixture)
+    page.evaluate("view => switchView(view)", view)
+    header = page.locator(".main-header")
+    assert "gradient" in header.evaluate("h => getComputedStyle(h).backgroundImage")
+    ridge = page.locator(".header-ridge")
+    expect(ridge).to_be_visible()
+    top, ridge_box = header.bounding_box(), ridge.bounding_box()
+    title = page.locator(".view-title").bounding_box()
+    assert abs((ridge_box["y"] + ridge_box["height"]) - (top["y"] + top["height"])) <= 1
+    assert title["y"] + title["height"] <= ridge_box["y"] + 1
+
+
+def test_workload_tooltip_marks_priority_without_emoji(page, server):
+    fill_vault(page, server)
+    page.evaluate("switchView('workload')")
+    today = page.evaluate("formatDateDMY(getTodayISO())")
+    page.locator(f'.heatmap-day[title^="{today}"]').hover()
+    tooltip = page.locator("#heatmap-tooltip")
+    expect(tooltip.locator(".prio-mark")).to_have_count(4)
+    assert not any(mark in tooltip.inner_text() for mark in "🔺🔸🔹▫")
+
+
+def test_activity_log_names_the_project_with_an_icon(page):
+    row(page, "Water the plants").locator(".task-checkbox").click()
+    expect(row(page, "Water the plants")).to_have_count(0)
+    page.evaluate("""fetch('/api/tasks', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id: 'log01', title: 'Logged', completed: false, priority: 4, project: 'Inbox'})})""")
+    expect(row(page, "Logged")).to_be_visible()
+    page.evaluate("switchView('analytics')")
+    entry = page.locator(".activity-log-item", has_text="Logged")
+    expect(entry.locator(".fa-folder-open")).to_be_visible()
+    assert "📁" not in entry.inner_text()

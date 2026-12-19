@@ -20,8 +20,14 @@ test('with nothing left the day is won if something was done, else clear', () =>
 });
 
 test('words become Elder Futhark runes, with a dot between words', () => {
-    assert.strictEqual(app.toRunes('the day is won'), 'ᛏᚺᛖ ᛫ ᛞᚨᛃ ᛫ ᛁᛊ ᛫ ᚹᛟᚾ');
+    assert.strictEqual(app.toRunes('the day is won'), 'ᚦᛖ ᛫ ᛞᚨᛃ ᛫ ᛁᛊ ᛫ ᚹᛟᚾ');
     assert.strictEqual(app.toRunes('Left'), 'ᛚᛖᚠᛏ');
+});
+
+test('th and ng are each one rune', () => {
+    assert.strictEqual(app.toRunes('Thirteen'), 'ᚦᛁᚱᛏᛖᛖᚾ');
+    assert.strictEqual(app.toRunes('three'), 'ᚦᚱᛖᛖ');
+    assert.strictEqual(app.toRunes('nothing'), 'ᚾᛟᚦᛁᛜ');
 });
 
 test('letters and marks the futhark lacks are still written in runes', () => {

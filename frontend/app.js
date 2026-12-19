@@ -285,11 +285,12 @@ function statusPhrase(open, done) {
 const RUNES = {
     a: 'ᚨ', b: 'ᛒ', c: 'ᚲ', d: 'ᛞ', e: 'ᛖ', f: 'ᚠ', g: 'ᚷ', h: 'ᚺ', i: 'ᛁ', j: 'ᛃ', k: 'ᚲ', l: 'ᛚ', m: 'ᛗ',
     n: 'ᚾ', o: 'ᛟ', p: 'ᛈ', q: 'ᚲ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', v: 'ᚹ', w: 'ᚹ', x: 'ᚲᛊ', y: 'ᛃ', z: 'ᛉ',
-    ' ': ' ᛫ ', '-': '᛫',
+    th: 'ᚦ', ng: 'ᛜ', ' ': ' ᛫ ', '-': '᛫',
 };
 
 function toRunes(text) {
-    return [...text.toLowerCase()].map(c => RUNES[c] ?? c).join('');
+    // th and ng are single runes, so they are matched before single letters.
+    return text.toLowerCase().replace(/th|ng|./gsu, c => RUNES[c] ?? c);
 }
 
 // Open: due today or overdue. Done: completed today, archived or still in its file.
@@ -1822,7 +1823,7 @@ async function fetchActivityLogs() {
                 <div class="activity-log-details">
                     <div class="activity-log-title">
                         You <strong>${actionText}</strong> <code>${escapeHtml(log.task_title)}</code>
-                        <span>in 📁${escapeHtml(log.project)}</span>
+                        <span>in <i class="fa-solid fa-folder-open"></i> ${escapeHtml(log.project)}</span>
                     </div>
                     <div class="activity-log-time">${timeFormatted}</div>
                 </div>
@@ -3654,9 +3655,8 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
         dueTasksHtml = '<div style="color:var(--text-muted); font-style:italic;">No tasks due</div>';
     } else {
         dueTasksHtml = tasks.map(t => {
-            const prioIcon = t.priority === 1 ? '🔺' : t.priority === 2 ? '🔸' : t.priority === 3 ? '🔹' : '▫️';
             return `<div style="margin-top: 4px; display:flex; align-items:flex-start; gap:6px;">
-                <span>${prioIcon}</span>
+                <span class="prio-mark" data-priority="${escapeHtml(t.priority)}"></span>
                 <span>${escapeHtml(t.title)}</span>
             </div>`;
         }).join('');
