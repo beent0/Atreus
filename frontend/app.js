@@ -20,7 +20,7 @@ const state = {
 let SERVER_URL = localStorage.getItem('atreus_server_url') || '';
 let API_BASE = SERVER_URL ? `${SERVER_URL.replace(/\/+$/, '')}/api` : '/api';
 
-// ================= DATE HELPERS =================
+// ================= HTML HELPERS =================
 // Data put into an HTML string goes through this, in element text and in quoted attributes.
 function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, c =>
@@ -36,6 +36,7 @@ function renderAssistantMarkdown(text) {
         .replace(/\n/g, '<br>');
 }
 
+// ================= DATE HELPERS =================
 function getTodayISO() {
     return new Date().toISOString().split('T')[0];
 }
