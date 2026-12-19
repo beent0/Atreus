@@ -25,6 +25,7 @@
     --prio-2: #FFA04A; /* Medium */
     --prio-3: #4A90E2; /* Low */
     --prio-4: #A0A5B5; /* None */
+    --on-accent: #FFFFFF;
 }
 
 /* --- THEME 1: OBSIDIAN GLASSMORPHIC (Flagship Dark) --- */
@@ -70,6 +71,7 @@ body.atreus-snow {
     
     --accent: #7dd3fc;
     --accent-grad: linear-gradient(135deg, #7dd3fc 0%, #facc15 100%);
+    --on-accent: #0b1220;
     --accent-glow: rgba(125, 211, 252, 0.35);
     
     --glass-blur: blur(16px);
@@ -603,7 +605,7 @@ body {
 
 .btn-primary {
     background: var(--accent-grad);
-    color: #FFFFFF;
+    color: var(--on-accent);
     box-shadow: 0 4px 15px var(--accent-glow);
     padding: 8px 16px;
 }
@@ -631,7 +633,7 @@ body {
 
 .btn-primary-sm {
     background: var(--accent-grad);
-    color: #FFFFFF;
+    color: var(--on-accent);
     padding: 6px 12px;
     font-size: 12.5px;
     box-shadow: 0 4px 10px var(--accent-glow);
@@ -1171,7 +1173,7 @@ body {
 }
 
 .calendar-day.today .day-number {
-    color: #FFFFFF;
+    color: var(--on-accent);
     background: var(--accent-grad);
     width: 20px;
     height: 20px;
@@ -1797,7 +1799,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #FFFFFF;
+    color: var(--on-accent);
     font-size: 22px;
     cursor: pointer;
     z-index: 999;
@@ -1879,7 +1881,7 @@ body {
 
 .ai-msg-user {
     background: var(--accent-grad);
-    color: #FFFFFF;
+    color: var(--on-accent);
     align-self: flex-end;
     border-bottom-right-radius: 4px;
     box-shadow: var(--shadow-sm);
