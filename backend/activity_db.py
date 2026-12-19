@@ -4,7 +4,7 @@ from datetime import datetime, date, timedelta
 import json
 import requests
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "activity.db")
+DB_PATH = os.environ.get("ATREUS_DB_PATH") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "activity.db")
 COUCHDB_URL = os.environ.get("COUCHDB_URL")
 COUCHDB_DB = os.environ.get("COUCHDB_DB", "atreus")
 

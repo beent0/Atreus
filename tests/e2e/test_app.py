@@ -61,7 +61,7 @@ def test_backup_now_writes_a_zip(page, server):
     eventually(page, lambda: list((server.data / "backups").glob("manual_*.zip")))
 
 
-@pytest.mark.xfail(strict=True, reason="Known bug #3: Enter saves the text unparsed")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug #3: Enter saves the text unparsed")
 def test_quick_add_parses_when_submitted_with_enter(page, server):
     add_task(page, "Pay rent p1", submit_with_enter=True)
     eventually(page, lambda: "Pay rent 🔺" in (server.vault / "Inbox.md").read_text())

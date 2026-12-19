@@ -1,10 +1,15 @@
 """Shared fixtures. Every test gets its own vault, database, backups and templates."""
 import os
+import tempfile
 from types import SimpleNamespace
 
 # Tests run in Markdown mode whatever the shell says. Must precede the backend imports.
 for name in ("COUCHDB_URL", "OLLAMA_URL", "OLLAMA_MODEL"):
     os.environ.pop(name, None)
+
+# Importing the backend creates its database, so point that away from the real one.
+_import_db = tempfile.TemporaryDirectory()
+os.environ["ATREUS_DB_PATH"] = os.path.join(_import_db.name, "activity.db")
 
 import pytest
 from fastapi.testclient import TestClient

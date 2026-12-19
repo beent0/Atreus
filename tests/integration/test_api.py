@@ -120,19 +120,19 @@ def test_assistant_explains_an_unreachable_ollama(client, monkeypatch):
     assert "Could not communicate" in ok(client.post("/api/assistant/chat", json=body))["response"]
 
 
-@pytest.mark.xfail(strict=True, reason="Known bug #5: no next occurrence is created")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug #5: no next occurrence is created")
 def test_completing_a_recurring_task_creates_the_next(client, make_task):
     ok(client.post("/api/tasks", json=make_task(recurring="every day", due_date="2026-03-04")))
     ok(client.post("/api/tasks/Inbox/task01/archive"))
     assert len(tasks(client)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="Known bug: route handlers turn 404 into 500")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: route handlers turn 404 into 500")
 def test_a_missing_task_is_404(client):
     assert client.post("/api/tasks/nope00/toggle").status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="Known bug: tasks keep the old name in [section::]")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: tasks keep the old name in [section::]")
 def test_renaming_a_section_moves_its_tasks(client, make_task):
     ok(client.post("/api/projects", json={"name": "Work"}))
     ok(client.post("/api/projects/Work/sections", json={"name": "Next"}))

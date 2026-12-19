@@ -59,11 +59,12 @@ test('date formatting', () => {
     assert.strictEqual(app.isOverdue('2026-03-04'), false);
 });
 
-test('today is the local date', { todo: 'known bug #4: computed in UTC' }, () => {
+// Pins the bug, so this fails once it is fixed: then expect '2026-03-05'.
+test('known bug #4: today is computed in UTC, not local time', () => {
     process.env.TZ = 'Pacific/Auckland';
     try {
         // 2026-03-05 01:00 in Auckland.
-        assert.strictEqual(loadApp({ now: '2026-03-04T12:00:00Z' }).getTodayISO(), '2026-03-05');
+        assert.strictEqual(loadApp({ now: '2026-03-04T12:00:00Z' }).getTodayISO(), '2026-03-04');
     } finally {
         process.env.TZ = 'UTC';
     }

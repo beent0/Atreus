@@ -78,7 +78,7 @@ def test_inbox_is_listed_first_and_archive_is_hidden(vault):
     assert vp.get_all_tasks() == []
 
 
-@pytest.mark.xfail(strict=True, reason="Known bug: moving a task writes its comments twice")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: moving a task writes its comments twice")
 def test_moving_a_task_does_not_duplicate_comments(vault, make_task):
     parse(vault, "- [ ] Run ^task01\n  - note\n")
     vp.save_task(make_task(project="Work", comments=["note"]), old_project="Inbox")
