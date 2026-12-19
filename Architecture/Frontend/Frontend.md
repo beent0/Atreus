@@ -25,6 +25,14 @@ One global `state` object holds tasks, projects, settings and the active view. R
 
 Fonts and icons load from Google Fonts and cdnjs, which conflicts with the fully local requirement in `PRODUCT.md`.
 
+## Rendering rules
+Task text, project and section names, activity entries, file names and assistant replies are data, never markup.
+- Data reaches the page through `escapeHtml` (in an HTML string) or `textContent`.
+- Handlers are attached in code. No inline `onclick` carries data, because escaping does not protect a string inside a script.
+- Assistant replies go through `renderAssistantMarkdown`, which escapes before it adds its few tags.
+
+Related: [[Prompt and Actions]]
+
 ## Inside
 - [[Views]]
 - [[Sync]]
