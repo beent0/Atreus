@@ -20,7 +20,7 @@ sources:
 | `🔺` `⭐` `🔵` | priority 1, 2, 3 (none = 4) | `[priority:: n]` |
 | `🔁 rule` | recurrence | `[repeat:: …]` |
 | `✅ date` | completion date | |
-| `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks` | |
+| `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; a subtask's is ignored and dropped on save | |
 | `^id` | task ID, last on the line | |
 
 ## Code
