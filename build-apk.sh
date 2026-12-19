@@ -61,6 +61,9 @@ fi
 echo -e "${BLUE}Installing Capacitor Android platform...${NC}"
 npm install @capacitor/android
 
+# Android's Back button steps through the app's history instead of leaving it
+npm install @capacitor/app
+
 # Add android platform directory
 if [ ! -d "android" ]; then
     echo -e "${BLUE}Adding Android project structure...${NC}"
@@ -69,8 +72,8 @@ fi
 
 # 3. Synchronize Web Assets
 echo -e ""
-echo -e "${BLUE}[3/4] Copying front-end assets to Android...${NC}"
-npx cap copy
+echo -e "${BLUE}[3/4] Syncing front-end assets and plugins to Android...${NC}"
+npx cap sync
 
 # 4. Compilation Instructions
 echo -e ""

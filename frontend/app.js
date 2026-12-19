@@ -128,7 +128,11 @@ async function initApp() {
     await syncAllData();
     setupWebSocket();
     renderSidebar();
-    switchView('inbox');
+    window.addEventListener('popstate', onPopState);
+    // A reload with something open leaves its entry behind.
+    if (history.state?.overlay) leaveOverlayEntry();
+    const route = parseRoute(location.hash, state.projects);
+    switchView(route.view, route.project, { history: 'replace' });
 
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
@@ -485,10 +489,119 @@ function populateSettingsForm() {
     }
 }
 
+// ================= ROUTES AND BACK =================
+// The view is in the URL hash. Over it there is at most one history entry for whatever is open,
+// so the system Back closes the top layer before it leaves the view.
+const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'filters', 'analytics', 'matrix',
+    'workload', 'backups', 'settings'];
+
+function routeHash({ view, project }) {
+    return project ? `#/project/${encodeURIComponent(project)}` : `#/${view}`;
+}
+
+function parseRoute(hash, projects) {
+    const inbox = { view: 'inbox', project: null };
+    const [, view, name] = hash.split('/');
+    if (view !== 'project') return VIEWS.includes(view) ? { view, project: null } : inbox;
+    let project;
+    try {
+        project = decodeURIComponent(name || '');
+    } catch {
+        return inbox;
+    }
+    return projects.some(p => p.name === project) ? { view, project } : inbox;
+}
+
+let overlays = [];        // {name, hide}, the top one last
+let pendingBack = null;   // timer for the step back off the overlay entry
+let steppingBack = false; // back() was called and its popstate has not arrived
+let queuedView = null;    // a view written during that wait
+
+function pushOverlayEntry() {
+    if (!history.state?.overlay) history.pushState({ overlay: true }, '');
+}
+
+// Deferred, so that whatever opens or navigates in the same turn can reuse the entry.
+function leaveOverlayEntry() {
+    clearTimeout(pendingBack);
+    pendingBack = setTimeout(() => {
+        pendingBack = null;
+        steppingBack = true;
+        history.back();
+    }, 0);
+}
+
+function openOverlay(name, hide) {
+    if (overlays.some(o => o.name === name)) return;
+    overlays.push({ name, hide });
+    if (steppingBack) return; // onPopState pushes the entry
+    clearTimeout(pendingBack);
+    pendingBack = null;
+    pushOverlayEntry();
+}
+
+function closeOverlay(name) {
+    const index = overlays.findIndex(o => o.name === name);
+    if (index === -1) return;
+    overlays.splice(index, 1);
+    if (!overlays.length && !steppingBack) leaveOverlayEntry();
+}
+
+function writeEntry(hash, mode) {
+    if (mode === 'none') return;
+    if (steppingBack) {
+        queuedView = { hash, mode };
+        return;
+    }
+    // The same view: no new step, and a pending step back still runs.
+    if (hash === location.hash) return;
+    if (history.state?.overlay) {
+        // The overlay's entry becomes the new view's.
+        clearTimeout(pendingBack);
+        pendingBack = null;
+        history.replaceState(null, '', hash);
+        if (overlays.length) pushOverlayEntry();
+    } else {
+        history[mode === 'replace' ? 'replaceState' : 'pushState'](null, '', hash);
+    }
+}
+
+function onPopState() {
+    if (steppingBack) {
+        steppingBack = false;
+        const view = queuedView;
+        queuedView = null;
+        if (view) writeEntry(view.hash, view.mode);
+        if (overlays.length) pushOverlayEntry();
+        return;
+    }
+    const top = overlays.pop();
+    if (top) {
+        top.hide();
+        if (overlays.length) pushOverlayEntry();
+        return;
+    }
+    const route = parseRoute(location.hash, state.projects);
+    switchView(route.view, route.project, { history: 'replace' });
+}
+
+function openDrawer() {
+    document.getElementById('app-sidebar').classList.add('active');
+    openOverlay('drawer', closeDrawer);
+}
+
+function closeDrawer() {
+    document.getElementById('app-sidebar').classList.remove('active');
+    closeOverlay('drawer');
+}
+
 // ================= VIEW NAVIGATION =================
-async function switchView(viewName, project_name = null) {
+async function switchView(viewName, project_name = null, { history: mode = 'push' } = {}) {
     state.activeView = viewName;
     state.activeProject = project_name;
+    // Before the first await, so a closing overlay's entry is still there to reuse.
+    closeDrawer();
+    writeEntry(routeHash({ view: viewName, project: project_name }), mode);
     
     const viewportEl = document.getElementById('view-viewport');
     if (viewportEl) {
@@ -554,9 +667,6 @@ async function switchView(viewName, project_name = null) {
     } else {
         headerActions.style.display = 'none';
     }
-    
-    // Close sidebar on mobile
-    document.getElementById('app-sidebar').classList.remove('active');
     
     // Scroll viewport to top
     document.getElementById('view-viewport').scrollTop = 0;
@@ -2192,6 +2302,7 @@ async function openAddTaskModal(defaultDate = null) {
     
     setMoreOptions();
     document.getElementById('task-modal').style.display = 'flex';
+    openOverlay('task', closeTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
@@ -2265,6 +2376,7 @@ async function openEditTaskModal(taskId) {
     
     setMoreOptions(task);
     document.getElementById('task-modal').style.display = 'flex';
+    openOverlay('task', closeTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
@@ -2288,6 +2400,12 @@ function renderModalComments(comments) {
 function closeTaskModal() {
     document.getElementById('task-modal').style.display = 'none';
     activeEditingTask = null;
+    closeOverlay('task');
+}
+
+function closeProjectModal() {
+    document.getElementById('project-modal').style.display = 'none';
+    closeOverlay('project');
 }
 
 // ----------------- BACKUP RESTORE HANDLER -----------------
@@ -2326,9 +2444,7 @@ function setupEventListeners() {
     });
     
     // Toggle sidebar on mobile
-    document.getElementById('sidebar-toggle').onclick = () => {
-        document.getElementById('app-sidebar').classList.add('active');
-    };
+    document.getElementById('sidebar-toggle').onclick = openDrawer;
     
     // Close sidebar click outside
     document.addEventListener('click', (e) => {
@@ -2336,14 +2452,14 @@ function setupEventListeners() {
         const toggle = document.getElementById('sidebar-toggle');
         if (window.innerWidth <= 992 && sidebar.classList.contains('active')) {
             if (!sidebar.contains(e.target) && !toggle.contains(e.target)) {
-                sidebar.classList.remove('active');
+                closeDrawer();
             }
         }
     });
     
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            document.getElementById('app-sidebar').classList.remove('active');
+            closeDrawer();
         }
     });
     
@@ -2529,11 +2645,12 @@ function setupEventListeners() {
     document.getElementById('add-project-btn').onclick = () => {
         document.getElementById('project-input-name').value = '';
         document.getElementById('project-modal').style.display = 'flex';
+        openOverlay('project', closeProjectModal);
         document.getElementById('project-input-name').focus();
     };
     
-    document.getElementById('btn-project-modal-close').onclick = () => document.getElementById('project-modal').style.display = 'none';
-    document.getElementById('btn-project-modal-cancel').onclick = () => document.getElementById('project-modal').style.display = 'none';
+    document.getElementById('btn-project-modal-close').onclick = closeProjectModal;
+    document.getElementById('btn-project-modal-cancel').onclick = closeProjectModal;
     
     document.getElementById('project-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -2548,7 +2665,7 @@ function setupEventListeners() {
             });
             const result = await res.json();
             if (result.status === 'success') {
-                document.getElementById('project-modal').style.display = 'none';
+                closeProjectModal();
                 await syncAllData();
                 switchView('project', name);
             } else {
@@ -2801,16 +2918,22 @@ function setupEventListeners() {
     const viewMoreBtn = document.getElementById('nav-view-more');
     const viewMorePopover = document.getElementById('view-more-popover');
     if (viewMoreBtn && viewMorePopover) {
+        const closeViewMore = () => {
+            viewMorePopover.style.display = 'none';
+            closeOverlay('view-more');
+        };
         viewMoreBtn.onclick = (e) => {
             e.stopPropagation();
-            const isShown = viewMorePopover.style.display === 'block';
-            viewMorePopover.style.display = isShown ? 'none' : 'block';
+            if (viewMorePopover.style.display === 'block') {
+                closeViewMore();
+                return;
+            }
+            viewMorePopover.style.display = 'block';
+            openOverlay('view-more', closeViewMore);
         };
         
         document.addEventListener('click', (e) => {
-            if (!viewMoreBtn.contains(e.target)) {
-                viewMorePopover.style.display = 'none';
-            }
+            if (!viewMoreBtn.contains(e.target)) closeViewMore();
         });
     }
 }
@@ -2825,20 +2948,23 @@ function setupAIChatEventListeners() {
     const inputField = document.getElementById('ai-chat-input');
     const panel = document.getElementById('ai-chat-panel');
     
+    const close = () => {
+        panel.style.display = 'none';
+        closeOverlay('ai');
+    };
     const toggle = () => {
         if (panel.style.display === 'none') {
             panel.style.display = 'flex';
+            openOverlay('ai', close);
             inputField.focus();
         } else {
-            panel.style.display = 'none';
+            close();
         }
     };
     toggleBtn.onclick = toggle;
     document.getElementById('header-ai-btn').onclick = toggle;
     
-    closeBtn.onclick = () => {
-        panel.style.display = 'none';
-    };
+    closeBtn.onclick = close;
     
     sendBtn.onclick = handleSendAIChat;
     inputField.onkeypress = (e) => {
@@ -3006,10 +3132,12 @@ function openRescheduleSheet(taskId) {
     document.getElementById('reschedule-task-title').textContent = task.title;
     document.getElementById('reschedule-date').value = task.due_date || '';
     document.getElementById('reschedule-sheet').style.display = 'flex';
+    openOverlay('reschedule', closeRescheduleSheet);
 }
 
 function closeRescheduleSheet() {
     document.getElementById('reschedule-sheet').style.display = 'none';
+    closeOverlay('reschedule');
 }
 
 function reschedule(dueDate) {
@@ -3080,6 +3208,7 @@ function hideContextMenu() {
     if (menuEl) {
         menuEl.style.display = 'none';
     }
+    closeOverlay('menu');
 }
 
 function positionAndShowMenu(e, menuEl) {
@@ -3113,12 +3242,16 @@ function positionAndShowMenu(e, menuEl) {
     menuEl.style.left = posX + 'px';
     menuEl.style.top = posY + 'px';
     menuEl.style.display = 'block';
+    openOverlay('menu', hideContextMenu);
 }
 
-// The click goes on to the document listener, which closes the menu.
+// The menu closes first, so what an action opens is the top layer.
 function bindMenuActions(menuEl, actions) {
     menuEl.querySelectorAll('[data-action]').forEach(li => {
-        li.onclick = () => actions[li.dataset.action]();
+        li.onclick = () => {
+            hideContextMenu();
+            actions[li.dataset.action]();
+        };
     });
 }
 
