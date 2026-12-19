@@ -92,3 +92,11 @@ def test_desktop_sheet_is_a_small_modal(page):
     assert card.bounding_box()["width"] <= 420
     page.keyboard.press("Escape")
     expect(card).to_be_hidden()
+
+
+def test_sheet_closes_when_its_task_disappears(phone, server):
+    phone.locator('#view-tasks [data-action="reschedule"]').first.tap()
+    expect(phone.locator("#reschedule-sheet")).to_be_visible()
+    (server.vault / "Inbox.md").write_text("## Tasks\n")
+    phone.evaluate("syncAllData()")
+    expect(phone.locator("#reschedule-sheet")).to_be_hidden()

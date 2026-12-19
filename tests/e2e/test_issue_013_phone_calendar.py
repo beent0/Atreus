@@ -1,4 +1,5 @@
 """On a phone, tapping a calendar day lists that day's tasks (#13)."""
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -62,3 +63,10 @@ def test_desktop_calendar_is_unchanged(page, server):
     expect(page.locator(".cal-day-count").first).to_be_hidden()
     day(page, "2026-03-10").click(position={"x": 10, "y": 10})
     expect(page.locator("#task-input-due")).to_have_value("2026-03-10")
+
+
+def test_ticking_in_the_day_list_marks_the_visible_row(calendar):
+    calendar.evaluate("switchView('upcoming'); switchView('calendar')")
+    item = calendar.locator("#cal-day-panel .task-item").first
+    item.locator(".task-checkbox").tap()
+    expect(item).to_have_class(re.compile("completing"))

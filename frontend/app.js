@@ -229,6 +229,7 @@ async function syncAllData() {
         
         renderSidebar();
         renderActiveView();
+        if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
     } catch (err) {
         console.error("Error syncing data:", err);
     }
@@ -1942,7 +1943,8 @@ async function toggleTaskComplete(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
-    const itemEl = document.querySelector(`.task-item[data-task-id="${taskId}"]`);
+    // Hidden views keep their old rows, so look only in the one on screen.
+    const itemEl = document.querySelector(`.view-content.active .task-item[data-task-id="${taskId}"]`);
     if (!itemEl) return;
     
     if (completingTimeouts[taskId]) {
