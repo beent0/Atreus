@@ -10,6 +10,8 @@ sources:
 
 The client holds a copy of the data and refetches it with `syncAllData`: tasks, projects, stats and the open project's sections (not settings).
 
+A task whose completion is still waiting for Undo is left out of what is fetched ([[View Rules]]).
+
 Refetch happens:
 - on a `{"type": "sync_tasks"}` WebSocket message, sent after server-side changes
 - when the window gains focus or becomes visible

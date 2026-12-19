@@ -86,7 +86,7 @@ A northern night lit from one place. The ground is nearly black blue, text is sn
 Cold neutrals, one warm light, one alarm.
 
 ### Primary
-- **Runic Gold** (#e8b44a): ridges (large on Today, thin under every header), primary button, floating Add, selected navigation, focus ring, completing checkbox.
+- **Runic Gold** (#e8b44a): ridges (large on Today, thin under every header), primary button, floating Add, selected navigation, focus ring, completed checkbox.
 
 ### Secondary
 - **War Red** (#c8372d): fills only (priority 1, the Q1 badge). Text in red uses **War Text** (#ff7a6b): overdue, deadlines, destructive menu entries.
@@ -142,7 +142,10 @@ Flat gold with dark ink for the primary action; surface with a rule for the rest
 No box: a rule underneath, surface tint on hover. Meta is plain text with an icon, muted; lateness and deadlines are War Text and bold.
 
 ### Priority diamond
-Priority 1 filled war red; 2 gold holding a smaller diamond; 3 snow crossed by a bar; none a muted outline. Completing fills it gold. A 44px square takes the tap.
+Priority 1 filled war red; 2 gold holding a smaller diamond; 3 snow crossed by a bar; none a muted outline. A completed one is filled gold. A 44px square takes the tap.
+
+### Undo toast
+A floating surface with a strong rule, the task named in snow and a gold Undo button 44px high. Centred at the bottom, above the Add button on a phone and below the drawer and modals.
 
 ### Signature header
 Aurora gradient (#10263a to #1b4350 to ground), a gold mountain ridge (2.5px stroke), the date and "N of M done", and a rune band between two gold rules.

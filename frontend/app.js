@@ -211,7 +211,7 @@ function hideSyncBanner() {
 async function syncAllData() {
     try {
         const tasksRes = await fetch(`${API_BASE}/tasks`);
-        state.tasks = await tasksRes.json();
+        state.tasks = hideCompleting(await tasksRes.json());
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = await projRes.json();
@@ -740,7 +740,8 @@ function renderDayStatus() {
         return;
     }
     const today = getTodayISO();
-    const { open, done } = todayProgress(state.tasks, state.stats?.completed_today || 0, today);
+    // A completion still waiting for Undo already counts as done.
+    const { open, done } = todayProgress(state.tasks, (state.stats?.completed_today || 0) + completing.size, today);
     const phrase = statusPhrase(open, done);
     const progress = open + done ? ` · ${done} of ${open + done} done` : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
@@ -785,7 +786,9 @@ function renderActiveView() {
             renderCalendar();
             break;
         case 'filters':
-            renderLabelsCloud();
+            // Query results are shown in the tasks panel.
+            if (document.getElementById('view-tasks').classList.contains('active')) runFilterQuery();
+            else renderLabelsCloud();
             break;
         case 'analytics':
             renderAnalytics();
@@ -2112,51 +2115,126 @@ function renderBackups() {
 // ================= ACTION CONTROLLERS & SUBMISSIONS =================
 
 // ----------------- TASK ACTIONS -----------------
-const completingTimeouts = {};
+// A completion waits for Undo before the server is told: the call is delayed, never reversed,
+// as unarchiving would lose the task's section and parent.
+const UNDO_MS = 6000;
+const completing = new Set(); // {task, archive}, hidden until the server has answered
+let pendingCompletion = null; // the one of those that can still be undone
+let toastTimer = null;
+
+// The tasks to show while a completion is waiting.
+function applyPendingCompletion(tasks, pending) {
+    return pending ? tasks.filter(t => t.id !== pending.task.id) : tasks;
+}
+
+// Every completion not yet on the server, kept up to date with where its task is now.
+function hideCompleting(tasks) {
+    completing.forEach(entry => {
+        entry.task = tasks.find(t => t.id === entry.task.id) || entry.task;
+        tasks = applyPendingCompletion(tasks, entry);
+    });
+    return tasks;
+}
+
+function renderTasksChanged() {
+    renderSidebar();
+    renderActiveView();
+    renderDayStatus();
+}
+
+function restoreTask(entry) {
+    completing.delete(entry);
+    if (!state.tasks.some(t => t.id === entry.task.id)) state.tasks.push(entry.task);
+    renderTasksChanged();
+}
 
 async function toggleTaskComplete(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    
-    // Hidden views keep their old rows, so look only in the one on screen.
-    const itemEl = document.querySelector(`.view-content.active .task-item[data-task-id="${taskId}"]`);
-    if (!itemEl) return;
-    
-    if (completingTimeouts[taskId]) {
-        // Undo completion!
-        clearTimeout(completingTimeouts[taskId]);
-        delete completingTimeouts[taskId];
-        itemEl.classList.remove('completing');
-        itemEl.querySelector('.task-checkbox').classList.remove('active');
+    if (!task.completed) {
+        completeTask(task);
         return;
     }
-    
-    // Start completing transition
-    itemEl.classList.add('completing');
-    itemEl.querySelector('.task-checkbox').classList.add('active');
-    
-    // 1.5 seconds delay before archiving or toggling complete
-    completingTimeouts[taskId] = setTimeout(async () => {
-        delete completingTimeouts[taskId];
-        try {
-            const shouldArchive = !state.settings || state.settings.auto_archive_completed !== false;
-            let url = `${API_BASE}/tasks/${encodeURIComponent(task.project)}/${taskId}/archive`;
-            if (!shouldArchive) {
-                url = `${API_BASE}/tasks/${taskId}/toggle`;
-            }
-            const res = await fetch(url, {
-                method: 'POST'
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                await syncAllData();
-            }
-        } catch (err) {
-            console.error("Error completing/archiving task:", err);
-            itemEl.classList.remove('completing');
-            itemEl.querySelector('.task-checkbox').classList.remove('active');
+    try {
+        const res = await fetch(`${API_BASE}/tasks/${taskId}/toggle`, { method: 'POST' });
+        const result = await res.json();
+        if (result.status === 'success') {
+            await syncAllData();
         }
-    }, 1500);
+    } catch (err) {
+        console.error("Error uncompleting task:", err);
+    }
+}
+
+function completeTask(task) {
+    commitCompletion(); // only one can be undone at a time
+    const archive = !state.settings || state.settings.auto_archive_completed !== false;
+    pendingCompletion = { task, archive, timer: setTimeout(commitCompletion, UNDO_MS) };
+    completing.add(pendingCompletion);
+    state.tasks = applyPendingCompletion(state.tasks, pendingCompletion);
+    renderTasksChanged();
+    showToast(`Completed \u201c${task.title}\u201d`, { undo: true });
+}
+
+function takePendingCompletion() {
+    const entry = pendingCompletion;
+    if (!entry) return null;
+    pendingCompletion = null;
+    clearTimeout(entry.timer);
+    hideToast();
+    return entry;
+}
+
+function undoCompletion() {
+    const entry = takePendingCompletion();
+    if (!entry) return;
+    restoreTask(entry);
+    syncAllData(); // puts it back in its place
+}
+
+// `keepalive` lets the request outlive a page that is closing.
+async function commitCompletion({ keepalive = false } = {}) {
+    const entry = takePendingCompletion();
+    if (!entry) return;
+    const { id, project, title } = entry.task;
+    const url = entry.archive
+        ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
+        : `${API_BASE}/tasks/${id}/toggle`;
+    // Toggling a task that was completed elsewhere meanwhile would reopen it.
+    let done = !entry.archive && entry.task.completed;
+    try {
+        if (!done) {
+            const res = await fetch(url, { method: 'POST', keepalive });
+            done = res.ok && (await res.json()).status === 'success';
+        }
+    } catch (err) {
+        console.error("Error completing/archiving task:", err);
+    }
+    if (done) {
+        completing.delete(entry);
+    } else {
+        restoreTask(entry);
+        const message = `Could not complete \u201c${title}\u201d`;
+        // The toast may be offering Undo for a later completion.
+        if (pendingCompletion) alert(message);
+        else showToast(message);
+    }
+    await syncAllData();
+}
+
+function showToast(message, { undo = false } = {}) {
+    clearTimeout(toastTimer);
+    document.getElementById('undo-toast-text').textContent = message;
+    document.getElementById('undo-toast-btn').hidden = !undo;
+    document.getElementById('undo-toast').classList.add('show');
+    // The Undo toast goes when its completion is committed.
+    if (!undo) toastTimer = setTimeout(hideToast, UNDO_MS);
+}
+
+function hideToast() {
+    clearTimeout(toastTimer);
+    document.getElementById('undo-toast').classList.remove('show');
+    document.getElementById('undo-toast-text').textContent = '';
 }
 
 async function triggerUnarchiveTask(project, taskId) {
@@ -2464,6 +2542,13 @@ function setupEventListeners() {
     });
     
     setupRescheduleSheet();
+    
+    // A completion still waiting is sent before the page can be closed or suspended.
+    document.getElementById('undo-toast-btn').onclick = undoCompletion;
+    window.addEventListener('pagehide', () => commitCompletion({ keepalive: true }));
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') commitCompletion({ keepalive: true });
+    });
     
     // Turning the phone can cross the breakpoint the calendar is drawn for.
     window.matchMedia('(max-width: 576px)').addEventListener('change', () => {

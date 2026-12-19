@@ -58,10 +58,11 @@ def server(tmp_path):
 
 @pytest.fixture
 def open_page(browser, server):
-    """Opens the app in a new context. `now` freezes the browser's clock."""
+    """Opens the app in a new context. `now` freezes the browser's clock, `install_clock`
+    lets the test move it, and `ready` is the text that shows the app has loaded."""
     contexts, errors = [], []
 
-    def open_in(timezone_id="UTC", now=None, **options):
+    def open_in(timezone_id="UTC", now=None, install_clock=False, ready="Water the plants", **options):
         context = browser.new_context(service_workers="block", timezone_id=timezone_id, **options)
         contexts.append(context)
         # Fonts and icons come from CDNs; the tests must not depend on the network.
@@ -69,10 +70,12 @@ def open_page(browser, server):
         page = context.new_page()
         if now:
             page.clock.set_fixed_time(now)
+        if install_clock:
+            page.clock.install()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(server.url)
-        expect(page.get_by_text("Water the plants")).to_be_visible()
+        expect(page.get_by_text(ready).first).to_be_visible()
         return page
 
     yield open_in
