@@ -20,6 +20,22 @@ const state = {
 let SERVER_URL = localStorage.getItem('atreus_server_url') || '';
 let API_BASE = SERVER_URL ? `${SERVER_URL.replace(/\/+$/, '')}/api` : '/api';
 
+// ================= HTML HELPERS =================
+// Data put into an HTML string goes through this, in element text and in quoted attributes.
+function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// Escapes first, so the only tags in the result are the ones added here.
+function renderAssistantMarkdown(text) {
+    return escapeHtml(text)
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/`(.*?)`/g, '<code>$1</code>')
+        .replace(/\n/g, '<br>');
+}
+
 // ================= DATE HELPERS =================
 function getTodayISO() {
     return new Date().toISOString().split('T')[0];
@@ -629,15 +645,17 @@ function renderSidebar() {
         li.innerHTML = `
             <div class="project-item-left">
                 <div class="project-item-dot" style="background-color: var(--accent);"></div>
-                <span>${p.name}</span>
+                <span>${escapeHtml(p.name)}</span>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
-                <span class="badge">${p.active_count || ''}</span>
-                <button class="btn-delete-project" onclick="event.stopPropagation(); triggerDeleteProject('${p.name}')">
+                <span class="badge">${escapeHtml(p.active_count || '')}</span>
+                <button class="btn-delete-project">
                     <i class="fa-regular fa-trash-can"></i>
                 </button>
             </div>
         `;
+        
+        onClickOnly(li.querySelector('.btn-delete-project'), () => triggerDeleteProject(p.name));
         
         // Register drop zone for project item
         li.addEventListener('dragover', (e) => {
@@ -676,6 +694,21 @@ function renderSidebar() {
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
     });
+}
+
+// ----------------- LISTENERS -----------------
+// Handlers are attached in code: data in an inline onclick string cannot be made safe by escaping.
+// A click handled here goes no further, so the row and the document do not also react.
+function onClickOnly(el, handler) {
+    el.onclick = (e) => {
+        e.stopPropagation();
+        handler();
+    };
+}
+
+function bindTaskItem(item, task) {
+    onClickOnly(item.querySelector('.task-checkbox'), () => toggleTaskComplete(task.id));
+    item.querySelector('.task-details').onclick = () => openEditTaskModal(task.id);
 }
 
 // ----------------- TASKS LIST RENDERING -----------------
@@ -887,7 +920,7 @@ function renderTasksList(taskList) {
                     const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                     tagsHtml += `
                         <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-regular fa-clock"></i> ${displayDate}
+                            <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
                         </span>
                     `;
                 }
@@ -929,7 +962,7 @@ function renderTasksList(taskList) {
                     
                     tagsHtml += `
                         <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="${isLate ? '' : 'background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;'}">
-                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${displayStr}
+                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${escapeHtml(displayStr)}
                         </span>
                     `;
                 }
@@ -938,7 +971,7 @@ function renderTasksList(taskList) {
                 if (task.recurring) {
                     tagsHtml += `
                         <span class="task-tag recur-tag">
-                            <i class="fa-solid fa-arrows-rotate"></i> ${task.recurring}
+                            <i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}
                         </span>
                     `;
                 }
@@ -948,7 +981,7 @@ function renderTasksList(taskList) {
                     task.labels.forEach(l => {
                         tagsHtml += `
                             <span class="task-tag">
-                                <i class="fa-solid fa-tag"></i> ${l}
+                                <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
                             </span>
                         `;
                     });
@@ -958,14 +991,14 @@ function renderTasksList(taskList) {
                 if (!state.activeProject) {
                     tagsHtml += `
                         <span class="task-tag project-tag">
-                            <i class="fa-solid fa-folder-open"></i> ${task.project}
+                            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                         </span>
                     `;
                     
                     if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
                         tagsHtml += `
                             <span class="task-tag section-tag" style="background-color:rgba(154, 75, 255, 0.08); color:var(--accent); border:1px solid rgba(154, 75, 255, 0.2);">
-                                <i class="fa-solid fa-bars-staggered"></i> ${task.section}
+                                <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
                             </span>
                         `;
                     }
@@ -976,34 +1009,37 @@ function renderTasksList(taskList) {
                 if (task.comments && task.comments.length > 0) {
                     commentsHtml = `
                         <div class="task-comments-list">
-                            ${task.comments.map(c => `<div class="task-comment-item">• ${c}</div>`).join('')}
+                            ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
                         </div>
                     `;
                 }
                 
                 item.innerHTML = `
                     <div class="task-checkbox-container">
-                        <button class="task-checkbox" onclick="event.stopPropagation(); toggleTaskComplete('${task.id}')">
+                        <button class="task-checkbox">
                             <i class="fa-solid fa-check"></i>
                         </button>
                     </div>
-                    <div class="task-details" onclick="openEditTaskModal('${task.id}')">
-                        <div class="task-title">${task.title}</div>
+                    <div class="task-details">
+                        <div class="task-title">${escapeHtml(task.title)}</div>
                         <div class="task-meta">
                             ${tagsHtml}
                         </div>
                         ${commentsHtml}
                     </div>
                     <div class="task-actions">
-                        <button class="btn-icon" onclick="event.stopPropagation(); openEditTaskModal('${task.id}')" title="Edit Task">
+                        <button class="btn-icon" data-action="edit" title="Edit Task">
                             <i class="fa-regular fa-pen-to-square"></i>
                         </button>
-                        <button class="btn-icon" onclick="event.stopPropagation(); triggerDeleteTask('${task.project}', '${task.id}')" title="Delete Task">
+                        <button class="btn-icon" data-action="delete" title="Delete Task">
                             <i class="fa-regular fa-trash-can"></i>
                         </button>
                     </div>
                 `;
                 
+                bindTaskItem(item, task);
+                onClickOnly(item.querySelector('[data-action="edit"]'), () => openEditTaskModal(task.id));
+                onClickOnly(item.querySelector('[data-action="delete"]'), () => triggerDeleteTask(task.project, task.id));
                 flow.appendChild(item);
             });
         }
@@ -1244,18 +1280,19 @@ function renderTasksListIntoFlow(taskList, flowEl) {
         
         item.innerHTML = `
             <div class="task-checkbox-container">
-                <button class="task-checkbox" onclick="event.stopPropagation(); toggleTaskComplete('${task.id}')">
+                <button class="task-checkbox">
                     <i class="fa-solid fa-check"></i>
                 </button>
             </div>
-            <div class="task-details" onclick="openEditTaskModal('${task.id}')">
-                <div class="task-title">${task.title}</div>
+            <div class="task-details">
+                <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
-                    <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${task.project}</span>
-                    ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${task.recurring}</span>` : ''}
+                    <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
+                    ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}</span>` : ''}
                 </div>
             </div>
         `;
+        bindTaskItem(item, task);
         flowEl.appendChild(item);
     });
 }
@@ -1416,7 +1453,7 @@ function renderLabelsCloud() {
     sortedTags.forEach(t => {
         const btn = document.createElement('span');
         btn.className = 'cloud-tag';
-        btn.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${t} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
+        btn.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${escapeHtml(t)} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
         btn.onclick = () => {
             // Apply tag filter in text box
             document.getElementById('filter-query-input').value = `@${t}`;
@@ -1519,7 +1556,7 @@ async function renderAnalytics() {
                 task.labels.forEach(l => {
                     tagsHtml += `
                         <span class="task-tag">
-                            <i class="fa-solid fa-tag"></i> ${l}
+                            <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
                         </span>
                     `;
                 });
@@ -1527,14 +1564,14 @@ async function renderAnalytics() {
             // Project tag
             tagsHtml += `
                 <span class="task-tag project-tag">
-                    <i class="fa-solid fa-folder-open"></i> ${task.project}
+                    <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                 </span>
             `;
             // Section tag if exists
             if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
                 tagsHtml += `
                     <span class="task-tag" style="background-color:rgba(255,255,255,0.03); border:1px solid var(--border-color);">
-                        <i class="fa-solid fa-circle-nodes"></i> ${task.section}
+                        <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
                     </span>
                 `;
             }
@@ -1543,7 +1580,7 @@ async function renderAnalytics() {
             if (task.completion_date) {
                 tagsHtml += `
                     <span class="task-tag date-tag" style="color:var(--accent);">
-                        <i class="fa-regular fa-calendar-check"></i> Archived: ${formatDateFriendly(task.completion_date)}
+                        <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
                     </span>
                 `;
             }
@@ -1553,7 +1590,7 @@ async function renderAnalytics() {
             if (task.comments && task.comments.length > 0) {
                 commentsHtml = `
                     <div class="task-comments-list">
-                        ${task.comments.map(c => `<div class="task-comment-item">• ${c}</div>`).join('')}
+                        ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
                     </div>
                 `;
             }
@@ -1565,19 +1602,20 @@ async function renderAnalytics() {
                     </button>
                 </div>
                 <div class="task-details" style="cursor:default; flex-grow:1;">
-                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted); font-weight:500;">${task.title}</div>
+                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted); font-weight:500;">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
                         ${tagsHtml}
                     </div>
                     ${commentsHtml}
                 </div>
                 <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
-                    <button class="btn-icon" onclick="event.stopPropagation(); triggerUnarchiveTask('${task.project}', '${task.id}')" title="Unarchive Task">
+                    <button class="btn-icon" title="Unarchive Task">
                         <i class="fa-solid fa-rotate-left"></i>
                     </button>
                 </div>
             `;
             
+            onClickOnly(item.querySelector('.task-actions button'), () => triggerUnarchiveTask(task.project, task.id));
             listEl.appendChild(item);
         });
     };
@@ -1645,8 +1683,8 @@ async function fetchActivityLogs() {
                 </div>
                 <div class="activity-log-details">
                     <div class="activity-log-title">
-                        You <strong>${actionText}</strong> <code>${log.task_title}</code>
-                        <span>in 📁${log.project}</span>
+                        You <strong>${actionText}</strong> <code>${escapeHtml(log.task_title)}</code>
+                        <span>in 📁${escapeHtml(log.project)}</span>
                     </div>
                     <div class="activity-log-time">${timeFormatted}</div>
                 </div>
@@ -1755,7 +1793,7 @@ function renderPriorityMatrix() {
                 const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                 tagsHtml += `
                     <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="font-size:10px; padding:2px 6px;">
-                        <i class="fa-regular fa-clock"></i> ${displayDate}
+                        <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
                     </span>
                 `;
             }
@@ -1763,28 +1801,29 @@ function renderPriorityMatrix() {
                 const deadVal = task.deadline || task.due_time || 'Deadline';
                 tagsHtml += `
                     <span class="task-tag date-tag" style="font-size:10px; padding:2px 6px; background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;">
-                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${deadVal}
+                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${escapeHtml(deadVal)}
                     </span>
                 `;
             }
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
-                    <button class="task-checkbox" onclick="event.stopPropagation(); toggleTaskComplete('${task.id}')" style="width:16px; height:16px; font-size:10px;">
+                    <button class="task-checkbox" style="width:16px; height:16px; font-size:10px;">
                         <i class="fa-solid fa-check"></i>
                     </button>
                 </div>
-                <div class="task-details" onclick="openEditTaskModal('${task.id}')" style="flex-grow:1;">
-                    <div class="task-title" style="font-size:13px; font-weight:500;">${task.title}</div>
+                <div class="task-details" style="flex-grow:1;">
+                    <div class="task-title" style="font-size:13px; font-weight:500;">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
                         <span class="task-tag project-tag" style="font-size:10px; padding:2px 6px;">
-                            <i class="fa-solid fa-folder-open"></i> ${task.project}
+                            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                         </span>
                         ${tagsHtml}
                     </div>
                 </div>
             `;
             
+            bindTaskItem(card, task);
             flowEl.appendChild(card);
         });
     });
@@ -1808,14 +1847,15 @@ function renderBackups() {
         
         tr.innerHTML = `
             <td><strong>${timeFormatted}</strong></td>
-            <td><code style="color:var(--accent); font-weight:600;">${b.filename}</code></td>
-            <td>${b.size_kb} KB</td>
+            <td><code style="color:var(--accent); font-weight:600;">${escapeHtml(b.filename)}</code></td>
+            <td>${escapeHtml(b.size_kb)} KB</td>
             <td>
-                <button class="btn btn-secondary-sm" onclick="triggerRestoreBackup('${b.filename}')">
+                <button class="btn btn-secondary-sm">
                     <i class="fa-solid fa-rotate-left"></i> Restore Vault
                 </button>
             </td>
         `;
+        tr.querySelector('button').onclick = () => triggerRestoreBackup(b.filename);
         listEl.appendChild(tr);
     });
 }
@@ -2686,6 +2726,7 @@ async function handleSendAIChat() {
             body: JSON.stringify({ messages: aiMessagesHistory })
         });
         const result = await res.json();
+        if (typeof result.response !== 'string') throw new Error('The assistant sent no reply');
         
         // Remove Loader
         loader.remove();
@@ -2715,14 +2756,7 @@ function appendAIChatBubble(text, sender) {
     const div = document.createElement('div');
     div.className = `ai-msg ai-msg-${sender}`;
     
-    // Basic Markdown to HTML parsing for nice bullets and bold text!
-    let html = text
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        .replace(/`(.*?)`/g, '<code>$1</code>')
-        .replace(/\n/g, '<br>');
-        
-    div.innerHTML = html;
+    div.innerHTML = renderAssistantMarkdown(text);
     container.appendChild(div);
 }
 
@@ -2896,28 +2930,35 @@ function positionAndShowMenu(e, menuEl) {
     menuEl.style.display = 'block';
 }
 
+// The click goes on to the document listener, which closes the menu.
+function bindMenuActions(menuEl, actions) {
+    menuEl.querySelectorAll('[data-action]').forEach(li => {
+        li.onclick = () => actions[li.dataset.action]();
+    });
+}
+
 function showTaskContextMenu(e, taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
     const menuEl = getContextMenuElement();
     
-    const projectsSubmenuHtml = state.projects.map(p => `
-        <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { project: '${p.name.replace(/'/g, "\\'")}', section: '' })">
+    const projectsSubmenuHtml = state.projects.map((p, i) => `
+        <li class="context-menu-item" data-action="move-${i}">
             <span class="menu-label">
                 <i class="fa-solid fa-folder-open" style="color:var(--accent);"></i>
-                ${p.name}
+                ${escapeHtml(p.name)}
             </span>
         </li>
     `).join('');
 
     menuEl.innerHTML = `
-        <li class="context-menu-item" onclick="openEditTaskModal('${taskId}')">
+        <li class="context-menu-item" data-action="edit">
             <span class="menu-label">
                 <i class="fa-regular fa-pen-to-square"></i> Edit Task
             </span>
         </li>
-        <li class="context-menu-item" onclick="toggleTaskComplete('${taskId}')">
+        <li class="context-menu-item" data-action="toggle">
             <span class="menu-label">
                 <i class="fa-solid fa-check-circle"></i> 
                 ${task.completed ? 'Mark Uncomplete' : 'Complete Task'}
@@ -2928,20 +2969,20 @@ function showTaskContextMenu(e, taskId) {
         
         <li class="context-menu-item">
             <span class="menu-label">
-                <i class="fa-solid fa-flag" style="color: var(--prio-${task.priority});"></i> Priority
+                <i class="fa-solid fa-flag" style="color: var(--prio-${escapeHtml(task.priority)});"></i> Priority
             </span>
             <i class="fa-solid fa-chevron-right submenu-arrow"></i>
             <ul class="context-menu-submenu">
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 1 })">
+                <li class="context-menu-item" data-action="priority-1">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-1);"></i> Priority 1</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 2 })">
+                <li class="context-menu-item" data-action="priority-2">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-2);"></i> Priority 2</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 3 })">
+                <li class="context-menu-item" data-action="priority-3">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-3);"></i> Priority 3</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { priority: 4 })">
+                <li class="context-menu-item" data-action="priority-4">
                     <span class="menu-label"><i class="fa-solid fa-flag" style="color: var(--prio-4);"></i> Priority 4</span>
                 </li>
             </ul>
@@ -2953,20 +2994,20 @@ function showTaskContextMenu(e, taskId) {
             </span>
             <i class="fa-solid fa-chevron-right submenu-arrow"></i>
             <ul class="context-menu-submenu">
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: getTodayISO() })">
+                <li class="context-menu-item" data-action="today">
                     <span class="menu-label"><i class="fa-solid fa-calendar-day" style="color: #2ECC71;"></i> Today</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: getTomorrowISO() })">
+                <li class="context-menu-item" data-action="tomorrow">
                     <span class="menu-label"><i class="fa-solid fa-sun" style="color: #FFA04A;"></i> Tomorrow</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: getNextWeekISO() })">
+                <li class="context-menu-item" data-action="next-week">
                     <span class="menu-label"><i class="fa-solid fa-calendar-days" style="color: #9A4BFF;"></i> Next Week</span>
                 </li>
-                <li class="context-menu-item" onclick="updateTaskSingleField('${taskId}', { due_date: null })">
+                <li class="context-menu-item" data-action="no-date">
                     <span class="menu-label"><i class="fa-solid fa-calendar-minus" style="color: var(--text-muted);"></i> No Date</span>
                 </li>
                 <div class="context-menu-divider"></div>
-                <li class="context-menu-item" onclick="promptCustomDueDate('${taskId}', '${task.due_date || ''}')">
+                <li class="context-menu-item" data-action="custom-date">
                     <span class="menu-label"><i class="fa-regular fa-calendar-plus"></i> Custom...</span>
                 </li>
             </ul>
@@ -2984,18 +3025,38 @@ function showTaskContextMenu(e, taskId) {
         
         <div class="context-menu-divider"></div>
         
-        <li class="context-menu-item" onclick="duplicateTask('${taskId}')">
+        <li class="context-menu-item" data-action="duplicate">
             <span class="menu-label">
                 <i class="fa-regular fa-copy"></i> Duplicate
             </span>
         </li>
         
-        <li class="context-menu-item" onclick="triggerDeleteTask('${task.project.replace(/'/g, "\\'")}', '${taskId}')">
+        <li class="context-menu-item" data-action="delete">
             <span class="menu-label" style="color: var(--prio-1);">
                 <i class="fa-regular fa-trash-can" style="color: var(--prio-1);"></i> Delete Task
             </span>
         </li>
     `;
+    
+    const update = (fields) => updateTaskSingleField(taskId, fields);
+    const actions = {
+        'edit': () => openEditTaskModal(taskId),
+        'toggle': () => toggleTaskComplete(taskId),
+        'today': () => update({ due_date: getTodayISO() }),
+        'tomorrow': () => update({ due_date: getTomorrowISO() }),
+        'next-week': () => update({ due_date: getNextWeekISO() }),
+        'no-date': () => update({ due_date: null }),
+        'custom-date': () => promptCustomDueDate(taskId, task.due_date || ''),
+        'duplicate': () => duplicateTask(taskId),
+        'delete': () => triggerDeleteTask(task.project, taskId),
+    };
+    [1, 2, 3, 4].forEach(priority => {
+        actions[`priority-${priority}`] = () => update({ priority });
+    });
+    state.projects.forEach((p, i) => {
+        actions[`move-${i}`] = () => update({ project: p.name, section: '' });
+    });
+    bindMenuActions(menuEl, actions);
     
     positionAndShowMenu(e, menuEl);
 }
@@ -3005,12 +3066,12 @@ function showProjectContextMenu(e, projectName) {
     
     if (projectName === 'Inbox') {
         menuEl.innerHTML = `
-            <li class="context-menu-item" onclick="switchView('inbox')">
+            <li class="context-menu-item" data-action="open">
                 <span class="menu-label">
                     <i class="fa-solid fa-inbox" style="color:var(--accent);"></i> Open Inbox
                 </span>
             </li>
-            <li class="context-menu-item" onclick="openAddTaskModalForSection('Inbox', 'Default')">
+            <li class="context-menu-item" data-action="add-task">
                 <span class="menu-label">
                     <i class="fa-solid fa-plus"></i> Add Task
                 </span>
@@ -3018,29 +3079,36 @@ function showProjectContextMenu(e, projectName) {
         `;
     } else {
         menuEl.innerHTML = `
-            <li class="context-menu-item" onclick="switchView('project', '${projectName.replace(/'/g, "\\'")}')">
+            <li class="context-menu-item" data-action="open">
                 <span class="menu-label">
                     <i class="fa-solid fa-folder-open" style="color:var(--accent);"></i> Open Project
                 </span>
             </li>
-            <li class="context-menu-item" onclick="openAddTaskModalForSection('${projectName.replace(/'/g, "\\'")}', 'Default')">
+            <li class="context-menu-item" data-action="add-task">
                 <span class="menu-label">
                     <i class="fa-solid fa-plus"></i> Add Task
                 </span>
             </li>
-            <li class="context-menu-item" onclick="triggerAddSection('${projectName.replace(/'/g, "\\'")}')">
+            <li class="context-menu-item" data-action="add-section">
                 <span class="menu-label">
                     <i class="fa-solid fa-circle-plus"></i> Add Section
                 </span>
             </li>
             <div class="context-menu-divider"></div>
-            <li class="context-menu-item" onclick="triggerDeleteProject('${projectName.replace(/'/g, "\\'")}')">
+            <li class="context-menu-item" data-action="delete">
                 <span class="menu-label" style="color: var(--prio-1);">
                     <i class="fa-regular fa-trash-can" style="color: var(--prio-1);"></i> Delete Project
                 </span>
             </li>
         `;
     }
+    
+    bindMenuActions(menuEl, {
+        'open': () => projectName === 'Inbox' ? switchView('inbox') : switchView('project', projectName),
+        'add-task': () => openAddTaskModalForSection(projectName, 'Default'),
+        'add-section': () => triggerAddSection(projectName),
+        'delete': () => triggerDeleteProject(projectName),
+    });
     
     positionAndShowMenu(e, menuEl);
 }
@@ -3101,7 +3169,7 @@ function renderWorkloadMap() {
                     <label for="workload-project-filter" style="font-size:13px; color:var(--text-secondary); margin:0; white-space:nowrap;">Filter by Project:</label>
                     <select id="workload-project-filter" class="form-control" style="width:180px; height:34px; padding: 4px 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); cursor:pointer;">
                         <option value="all">All Projects</option>
-                        ${state.projects.map(p => `<option value="${p.name}" ${selectedProj === p.name ? 'selected' : ''}>${p.name}</option>`).join('')}
+                        ${state.projects.map(p => `<option value="${escapeHtml(p.name)}" ${selectedProj === p.name ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -3338,7 +3406,7 @@ function renderWorkloadMap() {
         dateBlock.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <span class="badge" style="background:rgba(255, 74, 74, 0.08); color:var(--prio-1); border:1px solid rgba(255, 74, 74, 0.2); font-weight:800; font-size:12px; padding:4px 10px; border-radius: 6px;">
-                    <i class="fa-regular fa-calendar"></i> ${formatDateDMY(date)}
+                    <i class="fa-regular fa-calendar"></i> ${escapeHtml(formatDateDMY(date))}
                 </span>
                 <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:rgba(154, 75, 255, 0.08); border:1px solid rgba(154, 75, 255, 0.15); padding:3px 10px; border-radius:12px;">
                     ${tasks.length} Overlapping Tasks
@@ -3349,16 +3417,16 @@ function renderWorkloadMap() {
                     const prioColor = t.priority === 1 ? 'var(--prio-1)' : 
                                      t.priority === 2 ? 'var(--prio-2)' : 
                                      t.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-                    const deadlineHtml = t.deadline ? `<span style="font-size:10px; color:#FF6B6B; background:rgba(255, 74, 74, 0.05); padding:2px 6px; border-radius:4px; border:1px solid rgba(255, 74, 74, 0.15);"><i class="fa-solid fa-hourglass-half"></i> ${formatDeadlineDMY(t.deadline)}</span>` : '';
+                    const deadlineHtml = t.deadline ? `<span style="font-size:10px; color:#FF6B6B; background:rgba(255, 74, 74, 0.05); padding:2px 6px; border-radius:4px; border:1px solid rgba(255, 74, 74, 0.15);"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(formatDeadlineDMY(t.deadline))}</span>` : '';
                     return `
                         <div style="display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--text-primary); padding: 6px 0; border-bottom:1px solid rgba(255,255,255,0.03);">
                             <div style="display:flex; align-items:center; gap:8px;">
                                 <i class="fa-solid fa-flag" style="color:${prioColor}; font-size:12px;"></i>
-                                <span>${t.title}</span>
+                                <span>${escapeHtml(t.title)}</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:8px;">
                                 ${deadlineHtml}
-                                <span class="task-tag project-tag" style="margin:0;"><i class="fa-solid fa-folder-open"></i> ${t.project}</span>
+                                <span class="task-tag project-tag" style="margin:0;"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(t.project)}</span>
                             </div>
                         </div>
                     `;
@@ -3398,7 +3466,7 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
             const prioIcon = t.priority === 1 ? '🔺' : t.priority === 2 ? '🔸' : t.priority === 3 ? '🔹' : '▫️';
             return `<div style="margin-top: 4px; display:flex; align-items:flex-start; gap:6px;">
                 <span>${prioIcon}</span>
-                <span>${t.title}</span>
+                <span>${escapeHtml(t.title)}</span>
             </div>`;
         }).join('');
     }
@@ -3412,7 +3480,7 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
                     Upcoming prep tasks:
                 </div>
                 <div style="max-height: 80px; overflow-y: auto; color: var(--text-muted); font-size: 11px;">
-                    ${upcomingTasks.map(t => `<div>• ${t.title}</div>`).join('')}
+                    ${upcomingTasks.map(t => `<div>• ${escapeHtml(t.title)}</div>`).join('')}
                 </div>
             `;
         }
@@ -3420,7 +3488,7 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
     
     tooltip.innerHTML = `
         <div style="font-weight:800; border-bottom:1px solid var(--border-color); padding-bottom:6px; margin-bottom:6px; color:var(--accent); font-family:var(--font-heading);">
-            ${formatDateDMY(dateStr)}
+            ${escapeHtml(formatDateDMY(dateStr))}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-weight:600;">
             <span style="color:var(--text-secondary);">Workload Index:</span>
