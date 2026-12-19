@@ -11,11 +11,11 @@ sources:
 | Route | Does |
 | --- | --- |
 | `GET, POST /api/settings` | Read, save settings |
-| `GET /api/stats` | `completed_count`: the number of archived tasks |
+| `GET /api/stats?today=` | `completed_count`: the number of archived tasks; `completed_today`: those completed on `today` (the server's date if not sent), for the Today header ([[Views]]) |
 | `GET /api/activity` | Latest 50 actions |
 
 ## Settings
-`obsidian_vault_path`, `daily_goal`, `weekly_goal`, `theme`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
+`obsidian_vault_path`, `daily_goal`, `weekly_goal`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
 The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored values.
 

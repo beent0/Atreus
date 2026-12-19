@@ -3,23 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
-    <title>Atreus - Premium Tasks Vault</title>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- FontAwesome for Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>Atreus</title>
+    <!-- Icons and fonts are served by the app itself -->
+    <link rel="stylesheet" href="fonts/fontawesome/css/all.min.css">
     <!-- PWA Manifest & App Config -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#080b11">
+    <meta name="theme-color" content="#0a1118">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
 </head>
-<body class="atreus-snow">
+<body>
     <div class="app-container">
         
         <!-- ================= SIDEBAR ================= -->
@@ -51,21 +47,21 @@
             <nav class="sidebar-nav">
                 <ul class="nav-list">
                     <li class="nav-item active" data-view="inbox" id="nav-inbox">
-                        <i class="fa-solid fa-inbox icon-inbox"></i>
+                        <i class="fa-solid fa-inbox"></i>
                         <span>Inbox</span>
                         <span class="badge count-badge" id="badge-inbox-count">0</span>
                     </li>
                     <li class="nav-item" data-view="today" id="nav-today">
-                        <i class="fa-solid fa-calendar-day icon-today"></i>
+                        <i class="fa-solid fa-calendar-day"></i>
                         <span>Today</span>
                         <span class="badge count-badge" id="badge-today-count">0</span>
                     </li>
                     <li class="nav-item" data-view="upcoming" id="nav-upcoming">
-                        <i class="fa-solid fa-calendar-days icon-upcoming"></i>
+                        <i class="fa-solid fa-calendar-days"></i>
                         <span>Upcoming</span>
                     </li>
                     <li class="nav-item" data-view="calendar" id="nav-calendar">
-                        <i class="fa-solid fa-calendar-week icon-calendar"></i>
+                        <i class="fa-solid fa-calendar-week"></i>
                         <span>Calendar</span>
                     </li>
                     <li class="nav-item" data-view="matrix" id="nav-matrix">
@@ -73,7 +69,7 @@
                         <span>Priority Matrix</span>
                     </li>
                     <li class="nav-item" data-view="workload" id="nav-workload">
-                        <i class="fa-solid fa-calendar-check icon-workload" style="color:var(--accent);"></i>
+                        <i class="fa-solid fa-calendar-check"></i>
                         <span>Workload</span>
                     </li>
                 </ul>
@@ -105,13 +101,13 @@
                         <span>View more</span>
                         
                         <!-- Popover Menu -->
-                        <ul class="view-more-popover" id="view-more-popover" style="display: none; position: absolute; bottom: calc(100% + 8px); left: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); box-shadow: var(--shadow-premium); min-width: 190px; padding: 6px 0; margin: 0; list-style: none; z-index: 1000; backdrop-filter: var(--glass-blur);">
+                        <ul class="view-more-popover" id="view-more-popover" style="display: none; position: absolute; bottom: calc(100% + 8px); left: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); box-shadow: var(--shadow-premium); min-width: 190px; padding: 6px 0; margin: 0; list-style: none; z-index: 1000;">
                             <li class="nav-item" data-view="filters" id="nav-filters" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                <i class="fa-solid fa-tags icon-filters"></i>
+                                <i class="fa-solid fa-tags"></i>
                                 <span>Filters & Tags</span>
                             </li>
                             <li class="nav-item" data-view="analytics" id="nav-analytics" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                <i class="fa-solid fa-box-archive icon-analytics"></i>
+                                <i class="fa-solid fa-box-archive"></i>
                                 <span>Archive & Activity</span>
                             </li>
                             <li class="nav-item" data-view="backups" id="nav-backups" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
@@ -148,6 +144,15 @@
                     <button type="button" class="btn-icon header-ai-btn" id="header-ai-btn" title="Ask AI Assistant" aria-label="AI assistant">
                         <i class="fa-solid fa-wand-magic-sparkles"></i>
                     </button>
+                </div>
+                <!-- Today only: the ridge and the day's status in runes -->
+                <svg class="header-ridge" viewBox="0 0 390 80" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M0 70L52 38L88 60L150 12L204 56L246 34L300 68L340 46L390 74V80H0Z"/>
+                    <path d="M0 70L52 38L88 60L150 12L204 56L246 34L300 68L340 46L390 74"/>
+                </svg>
+                <div class="rune-band" id="rune-band" role="status">
+                    <span class="rune-text" id="rune-text" aria-hidden="true"></span>
+                    <span class="rune-gloss" id="rune-gloss"></span>
                 </div>
             </header>
 
@@ -434,32 +439,6 @@
                                 <span class="input-tip">Provide custom system instructions to mold the AI assistant's persona, language, and coaching style.</span>
                             </div>
 
-                            <div class="form-group-col">
-                                <label>Visual Skin Theme</label>
-                                <div class="theme-grid">
-                                    <div class="theme-option" data-theme="obsidian-glass">
-                                        <div class="theme-preview p-glass"></div>
-                                        <span>Obsidian Glass</span>
-                                    </div>
-                                    <div class="theme-option active" data-theme="atreus-snow">
-                                        <div class="theme-preview p-snow"></div>
-                                        <span>Atreus Snow</span>
-                                    </div>
-                                    <div class="theme-option" data-theme="indigo-night">
-                                        <div class="theme-preview p-indigo"></div>
-                                        <span>Indigo Night</span>
-                                    </div>
-                                    <div class="theme-option" data-theme="clover-glass">
-                                        <div class="theme-preview p-clover"></div>
-                                        <span>Clover Glass</span>
-                                    </div>
-                                    <div class="theme-option" data-theme="dark-velvet">
-                                        <div class="theme-preview p-velvet"></div>
-                                        <span>Dark Velvet</span>
-                                    </div>
-                                </div>
-                            </div>
-
                             <button type="submit" class="btn btn-primary" id="btn-save-settings">Save Configurations</button>
                         </form>
                     </div>
@@ -471,7 +450,7 @@
                         
                         <div class="install-guide-grid">
                             <div class="guide-box">
-                                <h4><i class="fa-brand fa-android text-android"></i> Android Native App</h4>
+                                <h4><i class="fa-brand fa-android"></i> Android Native App</h4>
                                 <ol>
                                     <li>Open your Chrome or Firefox browser on Android.</li>
                                     <li>Navigate to your homeserver's address (e.g. <code>http://your-server-ip:8000/</code>).</li>
@@ -480,7 +459,7 @@
                                 </ol>
                             </div>
                             <div class="guide-box">
-                                <h4><i class="fa-brand fa-linux text-linux"></i> Linux Desktop App</h4>
+                                <h4><i class="fa-brand fa-linux"></i> Linux Desktop App</h4>
                                 <ol>
                                     <li>Open Chrome, Edge, or Brave on your Linux machine.</li>
                                     <li>Navigate to the local address (e.g. <code>http://localhost:8000/</code>).</li>
@@ -562,10 +541,10 @@
                     <div class="form-row" style="margin-top: 2px; margin-bottom: 6px;">
                         <div class="form-group-col" style="flex: 1;">
                             <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight: 500; cursor:pointer; user-select:none; color: var(--text-primary);">
-                                <input type="checkbox" id="task-input-is-deadline" style="cursor:pointer; width:16px; height:16px; accent-color: #ff4d4f;">
-                                <span>🚨 <strong>Hard Deadline / Cutoff</strong></span>
+                                <input type="checkbox" id="task-input-is-deadline" style="cursor:pointer; width:16px; height:16px; accent-color: var(--war);">
+                                <span><strong>Hard Deadline / Cutoff</strong></span>
                             </label>
-                            <span class="input-tip" style="margin-top: 2px; font-size: 11.5px; color: var(--text-tertiary);">
+                            <span class="input-tip" style="margin-top: 2px; font-size: 12px;">
                                 Turn this ON if this is a strict cutoff date/time (e.g. Uni project due at 23:59). Leave OFF for normal scheduled appointments (e.g. Doctor's appointment at 14:30).
                             </span>
                         </div>
@@ -709,6 +688,6 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=14"></script>
+    <script src="app.js?v=15"></script>
 </body>
 </html>

@@ -1,14 +1,21 @@
-const CACHE_NAME = 'atreus-cache-v10';
+const CACHE_NAME = 'atreus-cache-v11';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=10',
-  './app.js?v=14',
+  './styles.css?v=11',
+  './app.js?v=15',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
+  './fonts/marcellus-400-latin.woff2',
+  './fonts/marcellus-400-latin-ext.woff2',
+  './fonts/figtree-latin.woff2',
+  './fonts/figtree-latin-ext.woff2',
+  './fonts/noto-sans-runic.woff2',
+  './fonts/fontawesome/css/all.min.css',
+  './fonts/fontawesome/webfonts/fa-solid-900.woff2',
+  './fonts/fontawesome/webfonts/fa-regular-400.woff2',
+  './fonts/fontawesome/webfonts/fa-brands-400.woff2'
 ];
 
 // Install Event - cache core static shell

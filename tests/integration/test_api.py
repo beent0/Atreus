@@ -40,7 +40,8 @@ def test_archive_counts_towards_stats_and_can_be_undone(client, make_task):
     ok(client.post("/api/tasks/Inbox/task01/archive"))
     assert tasks(client) == {}
     assert [t["id"] for t in ok(client.get("/api/archive"))] == ["task01"]
-    assert ok(client.get("/api/stats")) == {"completed_count": 1}
+    assert ok(client.get("/api/stats")) == {"completed_count": 1, "completed_today": 1}
+    assert ok(client.get("/api/stats?today=2000-01-01"))["completed_today"] == 0
 
     ok(client.post("/api/tasks/Inbox/task01/unarchive"))
     assert tasks(client)["task01"]["completed"] is False
@@ -68,6 +69,21 @@ def test_settings_are_saved(client, vault):
     ok(client.post("/api/settings", json=settings))
     saved = ok(client.get("/api/settings"))
     assert (saved["daily_goal"], saved["week_start"], saved["auto_archive_completed"]) == (9, "sunday", False)
+
+
+def test_a_theme_stored_by_an_older_version_is_ignored(client, vault):
+    main.set_setting("theme", "dark-velvet")
+    settings = ok(client.get("/api/settings"))
+    assert "theme" not in settings
+    # A cached older page still sends one.
+    ok(client.post("/api/settings", json={**settings, "theme": "obsidian-glass", "daily_goal": 7}))
+    assert ok(client.get("/api/settings"))["daily_goal"] == 7
+
+
+def test_fonts_are_served_with_their_type(client):
+    response = client.get("/fonts/noto-sans-runic.woff2")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "font/woff2"
 
 
 def test_backup_and_restore_round_trip(client, vault):

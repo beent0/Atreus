@@ -8,7 +8,6 @@ const state = {
         obsidian_vault_path: '',
         daily_goal: 5,
         weekly_goal: 30,
-        theme: 'atreus-snow',
         ollama_url: 'http://localhost:11434',
         ollama_model: 'llama3'
     },
@@ -124,8 +123,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function initApp() {
     setupEventListeners();
+    compactHeaderOnScroll();
     await fetchSettings();
-    applyTheme(state.settings.theme);
     await syncAllData();
     setupWebSocket();
     renderSidebar();
@@ -229,6 +228,7 @@ async function syncAllData() {
         
         renderSidebar();
         renderActiveView();
+        renderDayStatus();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
     } catch (err) {
         console.error("Error syncing data:", err);
@@ -246,7 +246,7 @@ async function fetchSettings() {
 
 async function fetchStats() {
     try {
-        const res = await fetch(`${API_BASE}/stats`);
+        const res = await fetch(`${API_BASE}/stats?today=${getTodayISO()}`);
         state.stats = await res.json();
     } catch (err) {
         console.error("Error fetching stats:", err);
@@ -263,22 +263,48 @@ async function fetchBackups() {
     }
 }
 
-// ================= THEME MANAGER =================
-function applyTheme(themeName) {
-    if (!themeName || themeName === 'todoist-crimson') {
-        themeName = 'atreus-snow';
-    }
-    document.body.className = '';
-    document.body.classList.add(themeName);
-    
-    // Update settings form active option
-    document.querySelectorAll('.theme-option').forEach(opt => {
-        if (opt.dataset.theme === themeName) {
-            opt.classList.add('active');
-        } else {
-            opt.classList.remove('active');
-        }
-    });
+// ================= TODAY HEADER =================
+// The signature header spells the day's status in words and in Elder Futhark runes.
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+function numberWords(n) {
+    if (n < 20) return ONES[n];
+    if (n > 99) return String(n);
+    const word = TENS[Math.floor(n / 10) - 2];
+    return n % 10 ? `${word}-${ONES[n % 10]}` : word;
+}
+
+function statusPhrase(open, done) {
+    if (open > 0) return `${numberWords(open)} ${open === 1 ? 'task' : 'tasks'} left`;
+    return done > 0 ? 'the day is won' : 'the day is clear';
+}
+
+// The futhark has no x or q: x is written k-s and q as k.
+const RUNES = {
+    a: 'ᚨ', b: 'ᛒ', c: 'ᚲ', d: 'ᛞ', e: 'ᛖ', f: 'ᚠ', g: 'ᚷ', h: 'ᚺ', i: 'ᛁ', j: 'ᛃ', k: 'ᚲ', l: 'ᛚ', m: 'ᛗ',
+    n: 'ᚾ', o: 'ᛟ', p: 'ᛈ', q: 'ᚲ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', v: 'ᚹ', w: 'ᚹ', x: 'ᚲᛊ', y: 'ᛃ', z: 'ᛉ',
+    th: 'ᚦ', ng: 'ᛜ', ' ': ' ᛫ ', '-': '᛫',
+};
+
+function toRunes(text) {
+    // th and ng are single runes, so they are matched before single letters.
+    return text.toLowerCase().replace(/th|ng|./gsu, c => RUNES[c] ?? c);
+}
+
+// Open: due today or overdue. Done: completed today, archived or still in its file.
+function todayProgress(tasks, archivedToday, today) {
+    const open = tasks.filter(t => !t.completed && t.due_date && t.due_date <= today).length;
+    const done = archivedToday + tasks.filter(t => t.completed && t.completion_date === today).length;
+    return { open, done };
+}
+
+function formatDateLong(dateStr) {
+    const date = new Date(`${dateStr}T00:00`);
+    const weekday = date.toLocaleDateString('en-US', { weekday: 'long' });
+    const month = date.toLocaleDateString('en-US', { month: 'long' });
+    return `${weekday} ${date.getDate()} ${month}`;
 }
 
 // ================= NATURAL LANGUAGE PARSER =================
@@ -556,7 +582,6 @@ function renderHeader() {
                 break;
             case 'today':
                 titleEl.textContent = "Today";
-                subtitleEl.textContent = formattedDate;
                 break;
             case 'upcoming':
                 titleEl.textContent = "Upcoming";
@@ -592,6 +617,44 @@ function renderHeader() {
                 break;
         }
     }
+    renderDayStatus();
+}
+
+// The signature header belongs to Today; elsewhere it is the compact one.
+function renderDayStatus() {
+    const header = document.querySelector('.main-header');
+    const isToday = !state.activeProject && state.activeView === 'today';
+    header.classList.toggle('signature', isToday);
+    if (!isToday) {
+        header.classList.remove('compact');
+        return;
+    }
+    const today = getTodayISO();
+    const { open, done } = todayProgress(state.tasks, state.stats?.completed_today || 0, today);
+    const phrase = statusPhrase(open, done);
+    const progress = open + done ? ` · ${done} of ${open + done} done` : '';
+    document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
+    // Written only on change, so a screen reader is not told again at every sync.
+    const gloss = document.getElementById('rune-gloss');
+    if (gloss.textContent !== phrase) {
+        gloss.textContent = phrase;
+        document.getElementById('rune-text').textContent = toRunes(phrase);
+    }
+}
+
+// The header folds away once a long list is scrolled, and returns at the top. The overflow
+// check keeps a short list from flipping between the two, as folding adds viewport height.
+function compactHeaderOnScroll() {
+    const viewport = document.getElementById('view-viewport');
+    const header = document.querySelector('.main-header');
+    viewport.addEventListener('scroll', () => {
+        if (!header.classList.contains('signature')) return;
+        if (viewport.scrollTop <= 4) header.classList.remove('compact');
+        else if (viewport.scrollTop > 40
+                && viewport.scrollHeight - viewport.clientHeight > header.offsetHeight - 40) {
+            header.classList.add('compact');
+        }
+    }, { passive: true });
 }
 
 // ================= VIEW RENDERING ENGINES =================
@@ -746,7 +809,13 @@ function addRowActions(item, task) {
     item.appendChild(actions);
 }
 
+const PRIORITY_NAMES = { 1: 'high', 2: 'medium', 3: 'low' };
+
 function bindTaskItem(item, task) {
+    item.dataset.priority = task.priority;
+    const name = PRIORITY_NAMES[task.priority];
+    item.querySelector('.task-checkbox').setAttribute('aria-label',
+        `Complete ${task.title}` + (name ? `, priority ${task.priority} (${name})` : ''));
     addRowActions(item, task);
     onClickOnly(item.querySelector('.task-checkbox'), () => toggleTaskComplete(task.id));
     item.querySelector('.task-details').onclick = () => openEditTaskModal(task.id);
@@ -1002,8 +1071,8 @@ function renderTasksList(taskList) {
                     }
                     
                     tagsHtml += `
-                        <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="${isLate ? '' : 'background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;'}">
-                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${escapeHtml(displayStr)}
+                        <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
+                            <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
                         </span>
                     `;
                 }
@@ -1038,7 +1107,7 @@ function renderTasksList(taskList) {
                     
                     if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
                         tagsHtml += `
-                            <span class="task-tag section-tag" style="background-color:rgba(154, 75, 255, 0.08); color:var(--accent); border:1px solid rgba(154, 75, 255, 0.2);">
+                            <span class="task-tag section-tag">
                                 <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
                             </span>
                         `;
@@ -1209,8 +1278,8 @@ function renderUpcomingTimeline() {
         overdueBlock.className = 'timeline-day-block';
         
         overdueBlock.innerHTML = `
-            <div class="timeline-day-header" style="border-color: var(--prio-1);">
-                <span style="color:var(--prio-1); font-weight:800;">Overdue Tasks</span>
+            <div class="timeline-day-header" style="border-color: var(--war);">
+                <span style="color:var(--war-text);">Overdue Tasks</span>
                 <span>Attention required</span>
             </div>
             <div class="tasks-flow" id="overdue-flow-content"></div>
@@ -1402,13 +1471,9 @@ function renderCalendar() {
         }
         
         dayTasks.forEach(task => {
-            const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
-                             task.priority === 2 ? 'var(--prio-2)' : 
-                             task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-            
             const dot = document.createElement('div');
             dot.className = `cal-task-dot ${task.completed ? 'completed' : ''}`;
-            dot.style.setProperty('--prio-color', prioColor);
+            dot.dataset.priority = task.priority;
             dot.textContent = task.title;
             
             // Enable calendar task dragging
@@ -1644,7 +1709,7 @@ async function renderAnalytics() {
             // Section tag if exists
             if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
                 tagsHtml += `
-                    <span class="task-tag" style="background-color:rgba(255,255,255,0.03); border:1px solid var(--border-color);">
+                    <span class="task-tag">
                         <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
                     </span>
                 `;
@@ -1653,7 +1718,7 @@ async function renderAnalytics() {
             // Completion Date Tag
             if (task.completion_date) {
                 tagsHtml += `
-                    <span class="task-tag date-tag" style="color:var(--accent);">
+                    <span class="task-tag date-tag">
                         <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
                     </span>
                 `;
@@ -1671,12 +1736,12 @@ async function renderAnalytics() {
             
             item.innerHTML = `
                 <div class="task-checkbox-container">
-                    <button class="task-checkbox" style="background-color:var(--accent); border-color:var(--accent); cursor:default;">
+                    <button class="task-checkbox" aria-label="Completed" style="cursor:default;">
                         <i class="fa-solid fa-check" style="opacity:1; transform:scale(1);"></i>
                     </button>
                 </div>
                 <div class="task-details" style="cursor:default; flex-grow:1;">
-                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted); font-weight:500;">${escapeHtml(task.title)}</div>
+                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted);">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
                         ${tagsHtml}
                     </div>
@@ -1758,7 +1823,7 @@ async function fetchActivityLogs() {
                 <div class="activity-log-details">
                     <div class="activity-log-title">
                         You <strong>${actionText}</strong> <code>${escapeHtml(log.task_title)}</code>
-                        <span>in 📁${escapeHtml(log.project)}</span>
+                        <span>in <i class="fa-solid fa-folder-open"></i> ${escapeHtml(log.project)}</span>
                     </div>
                     <div class="activity-log-time">${timeFormatted}</div>
                 </div>
@@ -1844,8 +1909,7 @@ function renderPriorityMatrix() {
             card.className = `task-item ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
             card.dataset.taskId = task.id;
             card.style.setProperty('--prio-color', prioColor);
-            card.style.padding = '10px 14px'; // compact padding
-            
+                        
             // Enable dragging
             card.draggable = true;
             card.addEventListener('dragstart', (e) => {
@@ -1866,7 +1930,7 @@ function renderPriorityMatrix() {
                 const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
                 const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
                 tagsHtml += `
-                    <span class="task-tag date-tag ${isLate ? 'overdue' : ''}" style="font-size:10px; padding:2px 6px;">
+                    <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
                         <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
                     </span>
                 `;
@@ -1874,22 +1938,22 @@ function renderPriorityMatrix() {
             if (task.is_deadline || task.deadline) {
                 const deadVal = task.deadline || task.due_time || 'Deadline';
                 tagsHtml += `
-                    <span class="task-tag date-tag" style="font-size:10px; padding:2px 6px; background-color:rgba(255, 74, 74, 0.12); color:#FF4D4F; border: 1px solid rgba(255, 74, 74, 0.3); font-weight:600;">
-                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 ${escapeHtml(deadVal)}
+                    <span class="task-tag date-tag deadline-tag">
+                        <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(deadVal)}
                     </span>
                 `;
             }
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
-                    <button class="task-checkbox" style="width:16px; height:16px; font-size:10px;">
+                    <button class="task-checkbox">
                         <i class="fa-solid fa-check"></i>
                     </button>
                 </div>
                 <div class="task-details" style="flex-grow:1;">
-                    <div class="task-title" style="font-size:13px; font-weight:500;">${escapeHtml(task.title)}</div>
+                    <div class="task-title">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
-                        <span class="task-tag project-tag" style="font-size:10px; padding:2px 6px;">
+                        <span class="task-tag project-tag">
                             <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
                         </span>
                         ${tagsHtml}
@@ -2554,10 +2618,6 @@ function setupEventListeners() {
         const auto_archive_completed = document.getElementById('setting-archive-behavior').value === 'true';
         const ai_custom_instructions = document.getElementById('setting-ai-instructions').value;
         
-        // Find active theme selection
-        const activeThemeOption = document.querySelector('.theme-option.active');
-        const theme = activeThemeOption ? activeThemeOption.dataset.theme : 'atreus-snow';
-        
         showSyncBanner();
         try {
             const res = await fetch(`${API_BASE}/settings`, {
@@ -2567,7 +2627,6 @@ function setupEventListeners() {
                     obsidian_vault_path,
                     daily_goal,
                     weekly_goal,
-                    theme,
                     ollama_url,
                     ollama_model,
                     week_start,
@@ -2584,7 +2643,6 @@ function setupEventListeners() {
                     obsidian_vault_path,
                     daily_goal,
                     weekly_goal,
-                    theme,
                     ollama_url,
                     ollama_model,
                     week_start,
@@ -2604,14 +2662,6 @@ function setupEventListeners() {
             hideSyncBanner();
         }
     };
-    
-    // Theme options selector
-    document.querySelectorAll('.theme-option').forEach(opt => {
-        opt.onclick = () => {
-            const theme = opt.dataset.theme;
-            applyTheme(theme);
-        };
-    });
     
     // Export Template Button click
     document.getElementById('btn-export-template').onclick = async () => {
@@ -3129,13 +3179,13 @@ function showTaskContextMenu(e, taskId) {
             <i class="fa-solid fa-chevron-right submenu-arrow"></i>
             <ul class="context-menu-submenu">
                 <li class="context-menu-item" data-action="today">
-                    <span class="menu-label"><i class="fa-solid fa-calendar-day" style="color: #2ECC71;"></i> Today</span>
+                    <span class="menu-label"><i class="fa-solid fa-calendar-day" style="color: var(--accent);"></i> Today</span>
                 </li>
                 <li class="context-menu-item" data-action="tomorrow">
-                    <span class="menu-label"><i class="fa-solid fa-sun" style="color: #FFA04A;"></i> Tomorrow</span>
+                    <span class="menu-label"><i class="fa-solid fa-sun" style="color: var(--accent);"></i> Tomorrow</span>
                 </li>
                 <li class="context-menu-item" data-action="next-week">
-                    <span class="menu-label"><i class="fa-solid fa-calendar-days" style="color: #9A4BFF;"></i> Next Week</span>
+                    <span class="menu-label"><i class="fa-solid fa-calendar-days" style="color: var(--accent);"></i> Next Week</span>
                 </li>
                 <li class="context-menu-item" data-action="no-date">
                     <span class="menu-label"><i class="fa-solid fa-calendar-minus" style="color: var(--text-muted);"></i> No Date</span>
@@ -3166,8 +3216,8 @@ function showTaskContextMenu(e, taskId) {
         </li>
         
         <li class="context-menu-item" data-action="delete">
-            <span class="menu-label" style="color: var(--prio-1);">
-                <i class="fa-regular fa-trash-can" style="color: var(--prio-1);"></i> Delete Task
+            <span class="menu-label" style="color: var(--war-text);">
+                <i class="fa-regular fa-trash-can"></i> Delete Task
             </span>
         </li>
     `;
@@ -3239,8 +3289,8 @@ function showProjectContextMenu(e, projectName) {
             </li>
             <div class="context-menu-divider"></div>
             <li class="context-menu-item" data-action="delete">
-                <span class="menu-label" style="color: var(--prio-1);">
-                    <i class="fa-regular fa-trash-can" style="color: var(--prio-1);"></i> Delete Project
+                <span class="menu-label" style="color: var(--war-text);">
+                    <i class="fa-regular fa-trash-can"></i> Delete Project
                 </span>
             </li>
         `;
@@ -3318,10 +3368,10 @@ function renderWorkloadMap() {
             </div>
             
             <!-- Heatmap Card -->
-            <div class="workload-heatmap-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px; box-shadow:var(--shadow-md); margin-bottom:24px; overflow-x:auto;">
+            <div class="workload-heatmap-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px; margin-bottom:24px; overflow-x:auto;">
                 <div class="heatmap-wrapper" style="display:flex; gap:10px; min-width: 1220px; position:relative; padding-top: 22px; height:185px;">
                     <!-- Weekday labels -->
-                    <div class="heatmap-weekdays" style="display:grid; grid-template-rows: repeat(7, 16px); gap:6px; font-size:10px; color:var(--text-muted); padding-top: 2px; text-align:right; width: 36px; line-height: 16px;">
+                    <div class="heatmap-weekdays" style="display:grid; grid-template-rows: repeat(7, 16px); gap:6px; font-size:12px; color:var(--text-muted); padding-top: 2px; text-align:right; width: 36px; line-height: 16px;">
                         ${(state.settings && state.settings.week_start) === 'monday' ?
                             '<div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>' :
                             '<div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>'}
@@ -3329,7 +3379,7 @@ function renderWorkloadMap() {
                     <!-- Heatmap grid column container -->
                     <div style="display:flex; flex-direction:column; gap:6px; flex-grow:1;">
                         <!-- Month labels row -->
-                        <div id="heatmap-months" style="display:flex; font-size:9.5px; color:var(--text-muted); height: 16px; position:absolute; top:0; left:0; width:100%;">
+                        <div id="heatmap-months" style="display:flex; font-size:12px; color:var(--text-muted); height: 16px; position:absolute; top:0; left:0; width:100%;">
                             <!-- Dynamically populated monthly headers -->
                         </div>
                         <!-- Days Grid columns -->
@@ -3340,7 +3390,7 @@ function renderWorkloadMap() {
                 </div>
                 
                 <!-- Legend -->
-                <div class="heatmap-legend" style="display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:10px; color:var(--text-secondary); margin-top:16px;">
+                <div class="heatmap-legend" style="display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:12px; color:var(--text-secondary); margin-top:16px;">
                     <span>Less</span>
                     <div style="width:10px; height:10px; background:rgba(255, 255, 255, 0.04); border:1px solid var(--border-color); border-radius:2px;"></div>
                     <div style="width:10px; height:10px; background:var(--accent); opacity:0.25; border-radius:2px;"></div>
@@ -3352,9 +3402,9 @@ function renderWorkloadMap() {
             </div>
             
             <!-- Overlapping bottlenecks list -->
-            <div class="workload-bottlenecks-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px; box-shadow:var(--shadow-md);">
+            <div class="workload-bottlenecks-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px;">
                 <h4 style="font-family:var(--font-heading); font-size:15px; margin:0 0 16px 0; color:var(--text-primary); display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-triangle-exclamation" style="color:#FFA04A;"></i> Detailed Bottlenecks (Overlapping Commitments)
+                    <i class="fa-solid fa-triangle-exclamation" style="color: var(--war-text);"></i> Detailed Bottlenecks (Overlapping Commitments)
                 </h4>
                 <div id="workload-bottlenecks-list" style="display:flex; flex-direction:column; gap:12px;">
                     <!-- Dynamically populated bottleneck item cards -->
@@ -3499,7 +3549,7 @@ function renderWorkloadMap() {
                 square.onmouseenter = (e) => {
                     square.style.transform = 'scale(1.3)';
                     square.style.opacity = '1';
-                    square.style.boxShadow = '0 0 8px var(--accent-glow, rgba(154, 75, 255, 0.4))';
+                    square.style.boxShadow = '0 0 8px var(--accent-glow, rgba(232, 180, 74, 0.4))';
                     square.style.zIndex = '10';
                     showFloatingTooltip(e, iso, dueTasks, dayWeight, contributingTasks);
                 };
@@ -3527,7 +3577,7 @@ function renderWorkloadMap() {
     if (sortedDates.length === 0) {
         bottlenecksListEl.innerHTML = `
             <div style="text-align:center; padding:24px; color:var(--text-muted); font-size:13px; font-style:italic;">
-                <i class="fa-solid fa-circle-check" style="color:#2ECC71; font-size:24px; margin-bottom:8px; display:block;"></i>
+                <i class="fa-solid fa-circle-check" style="color: var(--accent); font-size:24px; margin-bottom:8px; display:block;"></i>
                 No workload bottlenecks detected! Your tasks are beautifully distributed.
             </div>
         `;
@@ -3548,10 +3598,10 @@ function renderWorkloadMap() {
         
         dateBlock.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <span class="badge" style="background:rgba(255, 74, 74, 0.08); color:var(--prio-1); border:1px solid rgba(255, 74, 74, 0.2); font-weight:800; font-size:12px; padding:4px 10px; border-radius: 6px;">
+                <span class="badge" style="background:transparent; color:var(--war-text); border:1px solid var(--war); font-weight:800; font-size:12px; padding:4px 10px; border-radius: 6px;">
                     <i class="fa-regular fa-calendar"></i> ${escapeHtml(formatDateDMY(date))}
                 </span>
-                <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:rgba(154, 75, 255, 0.08); border:1px solid rgba(154, 75, 255, 0.15); padding:3px 10px; border-radius:12px;">
+                <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:var(--accent-soft); border:1px solid var(--border-color); padding:3px 10px; border-radius:12px;">
                     ${tasks.length} Overlapping Tasks
                 </span>
             </div>
@@ -3560,7 +3610,7 @@ function renderWorkloadMap() {
                     const prioColor = t.priority === 1 ? 'var(--prio-1)' : 
                                      t.priority === 2 ? 'var(--prio-2)' : 
                                      t.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-                    const deadlineHtml = t.deadline ? `<span style="font-size:10px; color:#FF6B6B; background:rgba(255, 74, 74, 0.05); padding:2px 6px; border-radius:4px; border:1px solid rgba(255, 74, 74, 0.15);"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(formatDeadlineDMY(t.deadline))}</span>` : '';
+                    const deadlineHtml = t.deadline ? `<span style="font-size:12px; color: var(--war-text); background:transparent; padding:2px 6px; border-radius:4px; border:1px solid var(--war);"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(formatDeadlineDMY(t.deadline))}</span>` : '';
                     return `
                         <div style="display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--text-primary); padding: 6px 0; border-bottom:1px solid rgba(255,255,255,0.03);">
                             <div style="display:flex; align-items:center; gap:8px;">
@@ -3597,7 +3647,6 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
         tooltip.style.maxWidth = '280px';
         tooltip.style.fontFamily = 'var(--font-body)';
         tooltip.style.color = 'var(--text-primary)';
-        tooltip.style.backdropFilter = 'var(--glass-blur)';
         document.body.appendChild(tooltip);
     }
     
@@ -3606,9 +3655,8 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
         dueTasksHtml = '<div style="color:var(--text-muted); font-style:italic;">No tasks due</div>';
     } else {
         dueTasksHtml = tasks.map(t => {
-            const prioIcon = t.priority === 1 ? '🔺' : t.priority === 2 ? '🔸' : t.priority === 3 ? '🔹' : '▫️';
             return `<div style="margin-top: 4px; display:flex; align-items:flex-start; gap:6px;">
-                <span>${prioIcon}</span>
+                <span class="prio-mark" data-priority="${escapeHtml(t.priority)}"></span>
                 <span>${escapeHtml(t.title)}</span>
             </div>`;
         }).join('');

@@ -7,6 +7,7 @@ sources:
   - frontend/manifest.json
   - frontend/app.js
   - frontend/sw.js
+  - frontend/fonts/
   - PRODUCT.md
 ---
 
@@ -18,12 +19,13 @@ Plain HTML, CSS and JavaScript with no build step.
 | --- | --- |
 | `index.html` | All views and modals |
 | `app.js` | All behaviour |
-| `styles.css` | Styles and themes |
+| `styles.css` | Styles: the one theme, Winter light |
+| `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
 
 One global `state` object holds tasks, projects, settings and the active view. Rendering rebuilds the active view from `state`.
 
-Fonts and icons load from Google Fonts and cdnjs, which conflicts with the fully local requirement in `PRODUCT.md`.
+Nothing loads from another host: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know.
 
 ## Task form
 The edit form shows one date (`due_date`) and one time (`due_time`, else the time in the deadline). Saving keeps the task's deadline as it is unless the date, the time or the deadline box changes, so a deadline can hold a date the form does not show (`resolveDeadline`). A checked box with no deadline to keep takes the date and time, or `23:59` when both are empty. How it is written: [[Task Line Format]].
@@ -32,7 +34,10 @@ Title, project, due date and priority come first; section, time, hard deadline, 
 
 ## Layout and colour
 - The sidebar, main header and sync banner never shrink; only `.viewport` takes the leftover space and scrolls.
-- Text and icons on `--accent-grad` use `--on-accent`: dark in `atreus-snow`, white in the other themes.
+- There is one theme. Its tokens are on `:root` in `styles.css` and described in `DESIGN.md`. A `theme` setting stored by an older version is not read.
+- Text and icons on `--accent` (runic gold) use `--on-accent`. `--war` fills; war-red text uses `--war-text`, which passes 4.5:1.
+- Priority shows by the checkbox diamond's shape as well as its colour, keyed on the row's `data-priority` (`bindTaskItem`, which also names it in the checkbox's label).
+- No text is under 12px.
 
 ## Phone and touch
 `isPhone` in `app.js` and the 576px media query in `styles.css` are the one phone breakpoint.

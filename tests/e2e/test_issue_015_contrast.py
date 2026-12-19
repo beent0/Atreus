@@ -1,4 +1,4 @@
-"""Labels on the accent gradient are readable (#15)."""
+"""Labels on the accent colour are readable (#15)."""
 import re
 
 import pytest
@@ -26,13 +26,10 @@ def rgb_colors(css):
     "#ai-chat-toggle",
     ".ai-msg-user",
 ])
-def test_label_contrasts_with_every_gradient_stop(page, selector):
+def test_label_contrasts_with_the_accent(page, selector):
     page.evaluate("switchView('calendar')")
     page.evaluate("""document.querySelector('#ai-chat-messages-container')
         .insertAdjacentHTML('beforeend', '<div class="ai-msg ai-msg-user">Hi</div>')""")
     color, background = page.locator(selector).evaluate(
-        "el => [getComputedStyle(el).color, getComputedStyle(el).backgroundImage]")
-    stops = rgb_colors(background)
-    assert stops
-    for stop in stops:
-        assert contrast(rgb_colors(color)[0], stop) >= 4.5, stop
+        "el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]")
+    assert contrast(rgb_colors(color)[0], rgb_colors(background)[0]) >= 4.5

@@ -52,8 +52,6 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 - Fully local and private: no cloud services and no accounts. This is a firm requirement.
 - The frontend is plain HTML, CSS and JavaScript with no build step.
 
-**Known gap:** the interface loads fonts from Google Fonts and icons from Cloudflare's CDN (`frontend/index.html`, `frontend/sw.js`). This conflicts with the fully local requirement; both need to be self-hosted.
-
 **Storage:** tasks are Markdown checklists in an Obsidian vault; settings and activity are in SQLite (see `docs/adr/0001-markdown-only-storage.md`).
 
 **Undecided:**
@@ -62,8 +60,7 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 ## Brand Commitments
 
 - The name **Atreus** is fixed.
-- Its Norse, God of War-inspired theme is a fixed part of the identity. The existing expression of it is the default `atreus-snow` theme.
-- Direction decided by the owner: one Norse theme, done well. The other four selectable themes are to be removed.
+- Its Norse, God of War-inspired theme is a fixed part of the identity. It is the app's only theme, "Winter light": a dark northern night, snow-white text, runic gold for what is live and war red for what is urgent (see `DESIGN.md`).
 - The current mark is a checkmark in a rounded square (`frontend/icons/`).
 
 ## Evidence on Hand

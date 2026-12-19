@@ -1,4 +1,5 @@
 import os
+import mimetypes
 import requests
 import re
 import zipfile
@@ -80,7 +81,6 @@ class SettingsModel(BaseModel):
     obsidian_vault_path: str
     daily_goal: int
     weekly_goal: int
-    theme: str
     ollama_url: Optional[str] = "http://localhost:11434"
     ollama_model: Optional[str] = "llama3"
     week_start: Optional[str] = "monday"
@@ -385,9 +385,9 @@ def delete_project_endpoint(project_name: str):
 # ----------------- Analytics & Logs -----------------
 
 @app.get("/api/stats")
-def fetch_stats():
+def fetch_stats(today: Optional[str] = None):
     try:
-        return get_productivity_stats()
+        return get_productivity_stats(today or date.today().isoformat())
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -408,7 +408,6 @@ def fetch_settings():
         "obsidian_vault_path": get_setting("obsidian_vault_path"),
         "daily_goal": int(get_setting("daily_goal", "5")),
         "weekly_goal": int(get_setting("weekly_goal", "30")),
-        "theme": get_setting("theme", "atreus-snow"),
         "ollama_url": ollama_url,
         "ollama_model": ollama_model,
         "week_start": get_setting("week_start", "monday"),
@@ -429,7 +428,6 @@ def save_settings(settings: SettingsModel):
             set_setting("obsidian_vault_path", path)
         set_setting("daily_goal", str(settings.daily_goal))
         set_setting("weekly_goal", str(settings.weekly_goal))
-        set_setting("theme", settings.theme)
         if settings.ollama_url:
             set_setting("ollama_url", settings.ollama_url.strip())
         if settings.ollama_model:
@@ -943,6 +941,9 @@ async def assistant_chat(request: ChatRequest):
         return {"response": error_msg}
 
 # ----------------- Serve Web Frontend -----------------
+
+# Slim images have no system MIME table, so name the font type here.
+mimetypes.add_type("font/woff2", ".woff2")
 
 # Mount the static frontend files
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
