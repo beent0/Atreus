@@ -55,3 +55,12 @@ def test_saving_a_task_under_tasks_as_default_keeps_its_place(vault, make_task, 
     vault_parser.save_task(make_task(title="B", section=section))
 
     assert lines(vault, "Inbox") == ["## Tasks", "- [ ] A ^aaaaaa", "- [ ] B ^task01"]
+
+
+def test_a_blank_heading_reads_as_default_and_is_not_a_section(client, vault):
+    text = "## \n- [ ] Run ^task01\n\n## Later\n"
+    (vault / "Inbox.md").write_text(text)
+
+    assert [t["section"] for t in client.get("/api/tasks").json()] == ["Default"]
+    assert client.get("/api/projects/Inbox/sections").json() == ["Later"]
+    assert (vault / "Inbox.md").read_text() == text

@@ -187,7 +187,7 @@ def parse_markdown_file(filepath: str, project_name: str) -> List[Dict[str, Any]
         
         # Parse H2/H3 as sections
         if line.startswith("## ") or line.startswith("### "):
-            current_section = stripped.lstrip("#").strip()
+            current_section = section_name(stripped.lstrip("#"))
             last_task = None
             task_stack = []
             continue
@@ -733,7 +733,7 @@ def get_project_sections(project_name: str) -> List[str]:
     for line in lines:
         if line.startswith("## ") or line.startswith("### "):
             sec = line.lstrip("#").strip()
-            if sec not in sections:
+            if sec and sec not in sections:
                 sections.append(sec)
                 
     if not sections:
