@@ -58,7 +58,7 @@ def server(tmp_path):
 
 @pytest.fixture
 def page(browser, server):
-    context = browser.new_context(service_workers="block")
+    context = browser.new_context(service_workers="block", timezone_id="UTC")  # see #4
     # Fonts and icons come from CDNs; the tests must not depend on the network.
     context.route(lambda url: not url.startswith(server.url), lambda route: route.abort())
     page = context.new_page()
