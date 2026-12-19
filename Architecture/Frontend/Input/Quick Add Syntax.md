@@ -9,7 +9,18 @@ sources:
 
 `parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. It fills the form fields and removes the matched words from the title.
 
-- `applyQuickAdd` overwrites only the fields the text names, so values picked by hand stay. Typed tags join the labels already in the form.
+## What counts as a word
+
+- A shortcut is read only when it stands alone: a space or the start of the title before it, and after it a space, the end, or punctuation (`.,;:!?)`) followed by one of those. `Monday.com`, `p1.5`, `today-view` and `Monday's` are left alone.
+- Text in quotes (`"…"`, `“…”`, `«…»`) is never read, and keeps its quotes. An opening quote follows a space, `(` or the start, so an inch mark does not open one.
+- A backslash before a word (`\today`) keeps it as text. `unescapeQuickAdd` drops the backslash when a new task is saved.
+- Names are not guessed: `USA Today` is read as today and `John 3:16` as 03:16. The preview shows it, and quotes undo it.
+
+## Preview
+
+While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat and tags, with a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
+
+- `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: the words for it stay in the title. Typed tags join the labels already in the form.
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
 - A title quick add has already read is not read again until it is changed, so words left in it (the `monday` of `monday meeting tomorrow`) do not overwrite the first reading.
 - The form opens More options when the text fills a field there.
@@ -19,16 +30,21 @@ sources:
 | --- | --- |
 | `#word` at the start or after a space | label |
 | `deadline`, `cutoff`, `⏰`, `🚨` | hard deadline |
+| `📅 2026-12-20`, optionally with a time | due date |
+| `⏰ 2026-12-25` or `🚨 …`, optionally with a time | hard deadline on that date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
 | `p1` to `p4` | priority |
 | `every day`, `week`, `month` or a weekday | recurrence (label only, see [[Task and Project Routes]]) |
-| `today`, `tomorrow`, `in 3 days`, weekday name | due date |
+| `today`, `tomorrow`, `in 3 days`, `in 2 weeks`, `next week` | due date |
+| weekday name, also `next friday`, `on friday` | due date |
 
 In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
 
 The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
-A weekday means its next occurrence, never today. All dates, including `today` and `tomorrow`, are calendar dates in the browser's timezone. `toLocalISO` and `addDaysISO` build them; the quick date actions, the upcoming timeline and the workload heatmap use the same helpers. `toISOString()` is not used, as it gives UTC dates.
+The form holds one date. When `📅` and `⏰` name different dates, the `⏰` part stays in the title as written, and the server reads it from the task line.
+
+A weekday means its next occurrence, never today; `next week` is seven days ahead. All dates, including `today` and `tomorrow`, are calendar dates in the browser's timezone. `toLocalISO` and `addDaysISO` build them; the quick date actions, the upcoming timeline and the workload heatmap use the same helpers. `toISOString()` is not used, as it gives UTC dates.
 
 Related: [[Task Line Format]]
 
