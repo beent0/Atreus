@@ -318,7 +318,7 @@ function normalizeLabels(raw) {
 
 function parseNaturalLanguageTask(text) {
     let title = text;
-    let priority = 4;
+    let priority = null;
     let due_date = null;
     let due_time = null;
     let is_deadline = false;
@@ -415,6 +415,23 @@ function parseNaturalLanguageTask(text) {
         recurring,
         labels
     };
+}
+
+// The add form's values with the title's shortcuts read into them, or null when
+// nothing would be left of the title. Only what the text names is overwritten.
+function applyQuickAdd(form) {
+    const parsed = parseNaturalLanguageTask(form.title);
+    if (!parsed.title) return null;
+    const result = { ...form, title: parsed.title };
+    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'recurring']) {
+        if (parsed[field]) result[field] = parsed[field];
+    }
+    if (parsed.labels.length) {
+        result.labels = normalizeLabels([form.labels, ...parsed.labels].join(', ')).join(', ');
+    }
+    // A time is only saved beside a date, so a typed time on its own means today.
+    if (parsed.due_time && !result.due_date && !result.is_deadline) result.due_date = getTodayISO();
+    return result;
 }
 
 // ================= CUSTOM FILTER QUERY ENGINE =================
@@ -2160,6 +2177,7 @@ async function openAddTaskModal(defaultDate = null) {
     document.getElementById('task-modal-title').textContent = "Add New Task";
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
+    quickAddTitle = null;
     document.getElementById('task-input-due').value = defaultDate || '';
     
     const dueTimeEl = document.getElementById('task-input-due-time');
@@ -2195,6 +2213,50 @@ async function openAddTaskModal(defaultDate = null) {
 }
 
 let activeEditingTask = null;
+
+const TASK_FORM_FIELDS = {
+    title: 'task-input-title',
+    priority: 'task-input-priority',
+    due_date: 'task-input-due',
+    due_time: 'task-input-due-time',
+    is_deadline: 'task-input-is-deadline',
+    recurring: 'task-input-recurring',
+    labels: 'task-input-labels',
+};
+
+function readTaskForm() {
+    return Object.fromEntries(Object.entries(TASK_FORM_FIELDS).map(([field, id]) => {
+        const input = document.getElementById(id);
+        return [field, input.type === 'checkbox' ? input.checked : input.value];
+    }));
+}
+
+function writeTaskForm(form) {
+    for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
+        const input = document.getElementById(id);
+        if (input.type === 'checkbox') input.checked = form[field];
+        else input.value = form[field] ?? '';
+    }
+}
+
+// The title quick add last produced. The words still in it have had their turn:
+// reading them again on Save would overwrite what the first reading set.
+let quickAddTitle = null;
+
+// Reads a new task's title into the form. An edited title is left as typed.
+function quickAddIntoForm() {
+    if (document.getElementById('task-input-id').value) return;
+    const form = readTaskForm();
+    if (form.title === quickAddTitle) return;
+    const result = applyQuickAdd(form);
+    if (!result) return;
+    writeTaskForm(result);
+    quickAddTitle = result.title;
+    // Do not fold away a value the typed words just filled in.
+    if (['due_time', 'is_deadline', 'recurring', 'labels'].some(field => result[field] !== form[field])) {
+        document.getElementById('task-more-options').open = true;
+    }
+}
 
 // A phone folds the less used fields away unless they already hold something.
 function setMoreOptions(task = null) {
@@ -2364,33 +2426,7 @@ function setupEventListeners() {
     
     // Quick add input text parser hooks
     const titleInput = document.getElementById('task-input-title');
-    titleInput.onblur = () => {
-        const text = titleInput.value.trim();
-        // Only run natural language parser for new tasks when we lose focus
-        if (text && !document.getElementById('task-input-id').value) {
-            const parsed = parseNaturalLanguageTask(text);
-            titleInput.value = parsed.title;
-            if (parsed.priority) document.getElementById('task-input-priority').value = parsed.priority;
-            if (parsed.due_date) document.getElementById('task-input-due').value = parsed.due_date;
-            if (parsed.due_time) {
-                const dueTimeEl = document.getElementById('task-input-due-time');
-                if (dueTimeEl) dueTimeEl.value = parsed.due_time;
-            }
-            if (parsed.is_deadline) {
-                const isDeadlineEl = document.getElementById('task-input-is-deadline');
-                if (isDeadlineEl) isDeadlineEl.checked = true;
-            }
-            if (parsed.recurring) document.getElementById('task-input-recurring').value = parsed.recurring;
-            if (parsed.labels.length > 0) {
-                const labelsInput = document.getElementById('task-input-labels');
-                labelsInput.value = parsed.labels.join(', ');
-            }
-            // Do not fold away a value the typed words just filled in.
-            if (parsed.due_time || parsed.is_deadline || parsed.recurring || parsed.labels.length > 0) {
-                document.getElementById('task-more-options').open = true;
-            }
-        }
-    };
+    titleInput.onblur = quickAddIntoForm;
     
     // Update sections dropdown when project changes
     document.getElementById('task-input-project').onchange = (e) => {
@@ -2442,6 +2478,7 @@ function setupEventListeners() {
     // Task modal submit
     document.getElementById('task-form').onsubmit = async (e) => {
         e.preventDefault();
+        quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
         const title = titleInput.value.trim();
