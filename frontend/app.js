@@ -3698,7 +3698,7 @@ function renderWorkloadMap() {
     }
 
     // Heatmap grid calculations
-    const year = 2026;
+    const year = new Date().getFullYear();
     const jan1 = new Date(year, 0, 1);
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
     const startDayOffset = isMondayStart ? (jan1.getDay() + 6) % 7 : jan1.getDay();
