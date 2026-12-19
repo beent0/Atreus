@@ -320,7 +320,36 @@ function normalizeLabels(raw) {
     return [...new Set(labels)];
 }
 
-function parseNaturalLanguageTask(text) {
+// Quick add reads whole words only: whitespace or the start before, and after
+// them only punctuation up to whitespace or the end.
+function quickAddWord(pattern, flags = 'iu') {
+    return new RegExp(`(?<!\\S)(?:${pattern})(?=[.,;:!?)]*(?!\\S))`, flags);
+}
+
+// Balanced quoted text. The opening quote follows a space, `(` or the start, so
+// an inch mark (2") does not open one.
+const QUOTED_TEXT = /(?<![^\s(])(?:"[^"]*"|“[^“”]*”|„[^„“”]*[“”]|«[^«»]*»)/gu;
+
+// Drops the backslash that kept a word as typed, when a new task is saved. Other
+// backslashes stay: only one before something quick add would read is an escape.
+function unescapeQuickAdd(title) {
+    const quoted = [];
+    return title
+        .replace(QUOTED_TEXT, (match) => `\u0000${quoted.push(match) - 1}\u0000`)
+        .replace(/(?<!\S)\\(?=(.*))/gsu, (backslash, rest) => {
+            const words = rest.split(/\s+/);
+            // A shortcut spans at most three words ("in 3 days").
+            const read = [1, 2, 3].some((count) => {
+                const parsed = parseNaturalLanguageTask(words.slice(0, count).join(' '));
+                return parsed.title.split(' ')[0] !== words[0];
+            });
+            return read ? '' : backslash;
+        })
+        .replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
+}
+
+// `keep` names the fields not to read: their words stay in the title.
+function parseNaturalLanguageTask(text, keep = new Set()) {
     let title = text;
     let priority = null;
     let due_date = null;
@@ -328,7 +357,24 @@ function parseNaturalLanguageTask(text) {
     let is_deadline = false;
     let labels = [];
     let recurring = null;
-    
+
+    // Hidden text is put back untouched at the end.
+    const hidden = [];
+    const hide = (match) => `\u0000${hidden.push(match) - 1}\u0000`;
+    title = title.replace(QUOTED_TEXT, hide);
+
+    const cut = (match) => {
+        let head = title.slice(0, match.index);
+        const tail = title.slice(match.index + match[0].length);
+        if (/^[.,;:!?)]/.test(tail)) head = head.trimEnd();
+        title = head + tail;
+    };
+    const take = (pattern) => {
+        const match = title.match(quickAddWord(pattern));
+        if (match) cut(match);
+        return match;
+    };
+
     // 1. Extract Tags (#word). A word that is not wholly a tag ("#R&D", "issue #123") stays in the title.
     title = title.replace(/(^|\s)#(\S+)/gu, (match, before, word) => {
         const tag = word.replace(/[.,;:!?)]+$/, '');
@@ -337,81 +383,81 @@ function parseNaturalLanguageTask(text) {
         return before + word.slice(tag.length);
     });
 
-    // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
-    if (/\b(deadline|cutoff)\b/i.test(title) || /[🚨⏰]/u.test(title)) {
-        is_deadline = true;
-        title = title.replace(/\b(deadline|cutoff)\b/gi, '').replace(/[🚨⏰]/gu, '');
+    // ISO dates after their marker, the date first. The form holds one date, so
+    // a different second one is hidden and stays as written.
+    const isoDate = (markers) => quickAddWord(
+        `(${markers})\\uFE0F?\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+([01]?\\d|2[0-3]):([0-5]\\d))?`, 'giu');
+    for (const markers of ['📅', '⏰|🚨']) {
+        for (const match of [...title.matchAll(isoDate(markers))]) {
+            const [found, marker, date, hh, mm] = match;
+            const time = hh && `${hh.padStart(2, '0')}:${mm}`;
+            const readable = !keep.has('due_date') && toLocalISO(new Date(`${date}T00:00`)) === date
+                && (!due_date || due_date === date)
+                && (!time || (!keep.has('due_time') && (!due_time || due_time === time)))
+                && (marker === '📅' || !keep.has('is_deadline'));
+            if (!readable) {
+                title = title.replace(found, hide);
+                continue;
+            }
+            cut({ 0: found, index: title.indexOf(found) });
+            due_date = date;
+            due_time = time || due_time;
+            if (marker !== '📅') is_deadline = true;
+        }
     }
 
-    // 3. Extract 24h & 12h Time formats (e.g. at 14:30, 14:30, 2:30pm, 9am, 14h30)
-    const time24Match = title.match(/\b(?:at\s+)?([01]?\d|2[0-3])[:h](\d{2})\b/i);
-    const time12Match = title.match(/\b(?:at\s+)?(1[0-2]|0?[1-9])(?::(\d{2}))?\s*(am|pm)\b/i);
-    if (time24Match) {
-        const hh = String(time24Match[1]).padStart(2, '0');
-        const mm = time24Match[2];
-        due_time = `${hh}:${mm}`;
-        title = title.replace(time24Match[0], '');
-    } else if (time12Match) {
-        let hh = parseInt(time12Match[1]);
-        const mm = time12Match[2] || '00';
-        const ampm = time12Match[3].toLowerCase();
-        if (ampm === 'pm' && hh < 12) hh += 12;
-        if (ampm === 'am' && hh === 12) hh = 0;
-        due_time = `${String(hh).padStart(2, '0')}:${mm}`;
-        title = title.replace(time12Match[0], '');
+    // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
+    if (!keep.has('is_deadline')) {
+        const keyword = 'deadline|cutoff|(?:🚨|⏰)\\uFE0F?';
+        while (take(keyword)) is_deadline = true;
     }
-    
+
+    // 3. Extract 12h & 24h Time formats (e.g. 2:30pm, 9am, at 14:30, 14h30)
+    if (!keep.has('due_time') && !due_time) {
+        const time12 = take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)');
+        if (time12) {
+            const hh = Number(time12[1]) % 12 + (time12[3].toLowerCase() === 'pm' ? 12 : 0);
+            due_time = `${String(hh).padStart(2, '0')}:${time12[2] || '00'}`;
+        } else {
+            const time24 = take('(?:at\\s+)?([01]?\\d|2[0-3])[:h]([0-5]\\d)');
+            if (time24) due_time = `${time24[1].padStart(2, '0')}:${time24[2]}`;
+        }
+    }
+
     // 4. Extract Priorities (p1, p2, p3, p4)
-    const prioMatch = title.match(/\b(p[1234])\b/i);
-    if (prioMatch) {
-        priority = parseInt(prioMatch[1][1]);
-        title = title.replace(prioMatch[0], '');
-    }
-    
+    const prioMatch = !keep.has('priority') && take('p([1-4])');
+    if (prioMatch) priority = Number(prioMatch[1]);
+
     // 5. Extract Recurring (every monday, every day, etc.)
-    const recurMatch = title.match(/\bevery\s+(day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i);
-    if (recurMatch) {
-        recurring = recurMatch[0].toLowerCase();
-        title = title.replace(recurMatch[0], '');
-    }
-    
+    const recurMatch = !keep.has('recurring')
+        && take('every\\s+(?:day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)');
+    if (recurMatch) recurring = recurMatch[0].toLowerCase();
+
     // 6. Extract Due Dates (today, tomorrow, in X days, monday, tuesday, etc.)
-    const today = new Date();
-    
-    const resolveWeekday = (targetDay) => {
-        const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const targetIdx = days.indexOf(targetDay.toLowerCase());
-        const currentIdx = today.getDay();
-        let diff = targetIdx - currentIdx;
-        if (diff <= 0) diff += 7; // Next week's occurrence
-        return addDaysISO(diff);
-    };
-    
-    if (/\btoday\b/i.test(title)) {
-        due_date = getTodayISO();
-        title = title.replace(/\btoday\b/i, '');
-    } else if (/\btomorrow\b/i.test(title)) {
-        due_date = getTomorrowISO();
-        title = title.replace(/\btomorrow\b/i, '');
-    } else if (/\bin\s+(\d+)\s+days\b/i.test(title)) {
-        const match = title.match(/\bin\s+(\d+)\s+days\b/i);
-        const days = parseInt(match[1]);
-        due_date = addDaysISO(days);
-        title = title.replace(match[0], '');
-    } else {
-        const weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-        for (const day of weekdays) {
-            const regex = new RegExp(`\\b${day}\\b`, 'i');
-            if (regex.test(title)) {
-                due_date = resolveWeekday(day);
-                title = title.replace(regex, '');
+    if (!keep.has('due_date') && !due_date) {
+        const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+        const date = (pattern) => take(`(?:📅\\uFE0F?\\s*)?(?:${pattern})`);
+        let match;
+        if (date('today')) {
+            due_date = getTodayISO();
+        } else if (date('tomorrow')) {
+            due_date = getTomorrowISO();
+        } else if ((match = date('in\\s+(\\d+)\\s+(day|week)s?'))) {
+            due_date = addDaysISO(match[1] * (match[2].toLowerCase() === 'week' ? 7 : 1));
+        } else if (date('next\\s+week')) {
+            due_date = getNextWeekISO();
+        } else {
+            for (const day of [...weekdays.slice(1), weekdays[0]]) {
+                if (!date(`(?:(?:next|on)\\s+)?${day}`)) continue;
+                // The next occurrence, never today.
+                due_date = addDaysISO((weekdays.indexOf(day) - new Date().getDay() + 7) % 7 || 7);
                 break;
             }
         }
     }
-    
+
     return {
-        title: title.replace(/\s+/g, ' ').trim(),
+        title: title.replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]).replace(/\s+/g, ' ').trim(),
         priority,
         due_date,
         due_time,
@@ -423,9 +469,9 @@ function parseNaturalLanguageTask(text) {
 
 // The add form's values with the title's shortcuts read into them, or null when
 // nothing would be left of the title. Only what the text names is overwritten.
-function applyQuickAdd(form) {
-    const parsed = parseNaturalLanguageTask(form.title);
-    if (!parsed.title) return null;
+function applyQuickAdd(form, keep = new Set()) {
+    const parsed = parseNaturalLanguageTask(form.title, keep);
+    if (!/[^\s.,;:!?)]/.test(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
     for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'recurring']) {
         if (parsed[field]) result[field] = parsed[field];
@@ -434,8 +480,26 @@ function applyQuickAdd(form) {
         result.labels = normalizeLabels([form.labels, ...parsed.labels].join(', ')).join(', ');
     }
     // A time is only saved beside a date, so a typed time on its own means today.
-    if (parsed.due_time && !result.due_date && !result.is_deadline) result.due_date = getTodayISO();
+    if (parsed.due_time && !result.due_date && !result.is_deadline && !keep.has('due_date')) {
+        result.due_date = getTodayISO();
+    }
     return result;
+}
+
+// What quick add would read from the title, as the lines shown under the field.
+function quickAddPreview(form, keep = new Set()) {
+    const result = applyQuickAdd(form, keep);
+    if (!result) return [];
+    const parsed = parseNaturalLanguageTask(form.title, keep);
+    const date = parsed.due_date || (result.due_date !== form.due_date && result.due_date);
+    return [
+        date && formatDateLong(date),
+        parsed.due_time,
+        parsed.is_deadline && 'Hard deadline',
+        parsed.priority && `Priority ${parsed.priority}`,
+        parsed.recurring,
+        ...parsed.labels.map(label => `#${label}`),
+    ].filter(Boolean);
 }
 
 // ================= CUSTOM FILTER QUERY ENGINE =================
@@ -2372,6 +2436,8 @@ async function openAddTaskModal(defaultDate = null) {
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     quickAddTitle = null;
+    quickAddKept.clear();
+    showQuickAddPreview([]);
     document.getElementById('task-input-due').value = defaultDate || '';
     
     const dueTimeEl = document.getElementById('task-input-due-time');
@@ -2438,12 +2504,28 @@ function writeTaskForm(form) {
 // reading them again on Save would overwrite what the first reading set.
 let quickAddTitle = null;
 
+// Fields set by hand in the add form: words in the title do not replace them.
+const quickAddKept = new Set();
+
+// Drawn while typing only. Redrawing on blur would move the button being tapped.
+function showQuickAddPreview(items) {
+    const preview = document.getElementById('task-quick-add-preview');
+    preview.hidden = !items.length;
+    document.getElementById('task-quick-add-read').textContent = items.join(' · ');
+}
+
+function updateQuickAddPreview() {
+    if (document.getElementById('task-input-id').value) return showQuickAddPreview([]);
+    const form = readTaskForm();
+    showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
+}
+
 // Reads a new task's title into the form. An edited title is left as typed.
 function quickAddIntoForm() {
     if (document.getElementById('task-input-id').value) return;
     const form = readTaskForm();
     if (form.title === quickAddTitle) return;
-    const result = applyQuickAdd(form);
+    const result = applyQuickAdd(form, quickAddKept);
     if (!result) return;
     writeTaskForm(result);
     quickAddTitle = result.title;
@@ -2634,6 +2716,14 @@ function setupEventListeners() {
     // Quick add input text parser hooks
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
+    titleInput.oninput = updateQuickAddPreview;
+    for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
+        if (field === 'title' || field === 'labels') continue;
+        document.getElementById(id).addEventListener('input', () => {
+            quickAddKept.add(field);
+            updateQuickAddPreview();
+        });
+    }
     
     // Update sections dropdown when project changes
     document.getElementById('task-input-project').onchange = (e) => {
@@ -2688,7 +2778,8 @@ function setupEventListeners() {
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
-        const title = titleInput.value.trim();
+        const isNew = !document.getElementById('task-input-id').value;
+        const title = isNew ? unescapeQuickAdd(titleInput.value.trim()) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;

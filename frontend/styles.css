@@ -2740,3 +2740,15 @@ body {
         transition: none !important;
     }
 }
+
+/* What quick add will read from a new title, under the field */
+.quick-add-preview {
+    font-size: 13px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+.quick-add-preview[hidden] { display: none; }
+.quick-add-preview strong {
+    color: var(--accent);
+    font-weight: 600;
+}
