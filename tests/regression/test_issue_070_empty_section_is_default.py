@@ -64,3 +64,11 @@ def test_a_blank_heading_reads_as_default_and_is_not_a_section(client, vault):
     assert [t["section"] for t in client.get("/api/tasks").json()] == ["Default"]
     assert client.get("/api/projects/Inbox/sections").json() == ["Later"]
     assert (vault / "Inbox.md").read_text() == text
+
+
+def test_a_task_above_any_heading_can_be_moved_into_tasks(vault, make_task):
+    (vault / "Inbox.md").write_text("- [ ] Run ^task01\n")
+
+    vault_parser.save_task(make_task(section="Tasks"))
+
+    assert heading_of(vault, "Inbox", "task01") == "## Tasks"

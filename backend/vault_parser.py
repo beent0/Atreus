@@ -451,10 +451,11 @@ def section_name(value: str) -> str:
     """The section a value names; a blank one means Default."""
     return (value or "").strip() or "Default"
 
-def same_section(first: str, second: str) -> bool:
-    """Whether two values name one section; `## Tasks` is where Default tasks are written."""
-    first, second = (section_name(value) for value in (first, second))
-    return first == second or {first, second} == {"Default", "Tasks"}
+def stays_in_place(current: str, target: str) -> bool:
+    """Whether saving with `target` leaves a task under its current heading.
+    Default is written under `## Tasks`, but asking for Tasks still moves a task with no heading there."""
+    current, target = section_name(current), section_name(target)
+    return current == target or (current == "Tasks" and target == "Default")
 
 def build_markdown_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
@@ -589,7 +590,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
             current_section = line.lstrip("#").strip()
             break
             
-    if not same_section(current_section, task.get("section")):
+    if not stays_in_place(current_section, task.get("section")):
         # Move section: remove lines first, then re-add
         removed_task, comments_and_subtasks = remove_task_from_file(project, task_id)
         add_task_to_file(task, comments_and_subtasks)

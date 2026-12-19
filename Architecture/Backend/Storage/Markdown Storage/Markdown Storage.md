@@ -23,7 +23,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `Archive/{project}.md` | Archived tasks |
 
 ## Behaviour
-- A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place (`same_section`).
+- A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place; a task with no heading saved as `Tasks` moves under it (`stays_in_place`).
 - **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one.
 - Every request re-reads the files; there is no cache or lock.
 - Changing a task's section or project moves its whole block, including children. Moving, archiving and unarchiving write the task's comments twice.
