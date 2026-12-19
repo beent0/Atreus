@@ -511,16 +511,7 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     # We remove the old comments (which are non-checkbox lines indented below start_idx) and insert new ones
     # For simplicity, let's keep the existing comments and subtasks in place.
     # If the user changed the comments, we can rebuild the comments block
-    existing_comment_lines = []
-    existing_subtask_lines = []
-    
-    # Scan child lines
-    for idx in range(start_idx + 1, end_idx + 1):
-        child_line = lines[idx]
-        if "- [" in child_line:
-            existing_subtask_lines.append(child_line)
-        else:
-            existing_comment_lines.append(child_line)
+    existing_subtask_lines = subtask_lines(lines[start_idx + 1:end_idx + 1])
             
     # Rebuild comments block
     new_comment_lines = []
@@ -594,8 +585,13 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     with open(filepath, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
+def subtask_lines(children: List[str]) -> List[str]:
+    """A task's child lines without its own comments, which are written from the task itself."""
+    first = next((i for i, line in enumerate(children) if line.lstrip().startswith("- [")), len(children))
+    return children[first:]
+
 def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
-    """Removes a task (and its children) from a markdown file. Returns (success, list_of_child_lines)."""
+    """Removes a task (and its children) from a markdown file. Returns (success, its subtask lines)."""
     vault_path = get_vault_path()
     filepath = os.path.join(vault_path, f"{project}.md")
     
@@ -612,7 +608,7 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
         return False, []
         
     # Extract child lines (comments and subtasks)
-    child_lines = lines[start_idx+1:end_idx+1]
+    child_lines = subtask_lines(lines[start_idx+1:end_idx+1])
     
     # Remove task block
     del lines[start_idx:end_idx+1]
@@ -705,6 +701,10 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
                 lines[i] = f"{header_level} {new_name}"
                 modified = True
                 break
+                
+    # Task lines repeat their section, which would otherwise keep the old name
+    if modified:
+        lines = [line.replace(f"[section:: {old_name}]", f"[section:: {new_name}]") for line in lines]
                 
     if modified:
         with open(filepath, "w", encoding="utf-8") as f:
