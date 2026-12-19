@@ -2244,6 +2244,12 @@ async function commitCompletion({ keepalive = false } = {}) {
     await syncAllData();
 }
 
+// Where a new task went, which the view it was added from may not show.
+function addedMessage({ project, section, due_date }) {
+    const place = ['', 'Default', 'Tasks'].includes(section || '') ? project : `${project} / ${section}`;
+    return `Added to ${place}` + (due_date ? `, due ${formatDateFriendly(due_date)}` : '');
+}
+
 function showToast(message, { undo = false } = {}) {
     clearTimeout(toastTimer);
     document.getElementById('undo-toast-text').textContent = message;
@@ -2372,7 +2378,8 @@ async function openAddTaskModal(defaultDate = null) {
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     quickAddTitle = null;
-    document.getElementById('task-input-due').value = defaultDate || '';
+    const onToday = !state.activeProject && state.activeView === 'today';
+    document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
     
     const dueTimeEl = document.getElementById('task-input-due-time');
     const isDeadlineEl = document.getElementById('task-input-is-deadline');
@@ -2746,7 +2753,12 @@ function setupEventListeners() {
             });
             const result = await res.json();
             if (result.status === 'success') {
+                const added = !activeEditingTask; // closing the form forgets it
                 closeTaskModal();
+                if (added) {
+                    commitCompletion(); // its Undo would be written over
+                    showToast(addedMessage(taskPayload));
+                }
                 await syncAllData();
             }
         } catch (err) {
