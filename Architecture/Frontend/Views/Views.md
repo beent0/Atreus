@@ -28,6 +28,12 @@ Reschedule (`openRescheduleSheet`) offers Today, Tomorrow, Next week, No date an
 
 On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. Wider screens show task titles in the cells, and a click on a day adds a task.
 
+## Today header
+On Today the main header takes the `signature` class (`renderDayStatus`): aurora, gold ridge, the date with "N of M done", and a band that spells the status in Elder Futhark (`toRunes`, hidden from screen readers) over the same words in English (`statusPhrase`): "six tasks left", "one task left", "the day is won" or "the day is clear". Other views keep the compact header with a gold rule.
+
+- Open tasks are those due today or overdue. Done tasks are those completed today: archived ones counted by `GET /api/stats`, the rest from `state.tasks` (`todayProgress`).
+- It folds to the compact height once a long list is scrolled, and unfolds at the top. Screens 700px high or less get a shorter one without the ridge.
+
 Selection and ordering rules: [[View Rules]]
 
 Related: [[Task and Project Routes]], [[Settings and Activity]]
