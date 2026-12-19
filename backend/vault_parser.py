@@ -38,6 +38,26 @@ def get_vault_path() -> str:
         set_setting("obsidian_vault_path", path)
     return path
 
+class InvalidProjectName(ValueError):
+    """A project name that does not stay inside the folder it is joined to."""
+
+def check_project_name(name: str) -> None:
+    """Names may nest with slashes, but every part must be a real file or folder name."""
+    if (not isinstance(name, str) or not name.strip() or "\0" in name or os.path.isabs(name)
+            or any(part in ("", ".", "..") for part in name.split("/"))):
+        raise InvalidProjectName("Invalid project name")
+
+def project_file(name: str, base: str = None) -> str:
+    """Path of a project's Markdown file in the vault, or in `base`."""
+    check_project_name(name)
+    base = base or get_vault_path()
+    path = os.path.join(base, f"{name}.md")
+    # Lexical on purpose: a symlinked vault subfolder has to keep working.
+    root = os.path.abspath(base)
+    if os.path.commonpath([root, os.path.abspath(path)]) != root:
+        raise InvalidProjectName("Invalid project name")
+    return path
+
 def ensure_block_ids_in_file(filepath: str) -> bool:
     """Reads a markdown file, adds a unique block ID to tasks without one, writes back."""
     if not os.path.exists(filepath):
@@ -449,9 +469,10 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
 
 def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     """Saves a task back to its markdown file, supporting project and section changes."""
-    vault_path = get_vault_path()
     project = task["project"]
     task_id = task["id"]
+    # Checked before a move takes the task out of its old project.
+    filepath = project_file(project)
     
     # Handle project move
     if old_project and old_project != project:
@@ -466,7 +487,6 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
         return True
         
     # Standard edit / toggle within the same file
-    filepath = os.path.join(vault_path, f"{project}.md")
     if not os.path.exists(filepath):
         create_project(project)
         
@@ -532,11 +552,10 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
 
 def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     """Appends a task to a project file under its target section."""
-    vault_path = get_vault_path()
     project = task["project"]
     section = task.get("section", "Default")
     
-    filepath = os.path.join(vault_path, f"{project}.md")
+    filepath = project_file(project)
     if not os.path.exists(filepath):
         create_project(project)
         
@@ -592,8 +611,7 @@ def subtask_lines(children: List[str]) -> List[str]:
 
 def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
     """Removes a task (and its children) from a markdown file. Returns (success, its subtask lines)."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project}.md")
+    filepath = project_file(project)
     
     if not os.path.exists(filepath):
         return False, []

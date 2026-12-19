@@ -15,7 +15,8 @@ from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
     get_project_sections, create_section, rename_section, delete_section,
-    archive_task, get_archived_tasks, unarchive_task
+    archive_task, get_archived_tasks, unarchive_task,
+    InvalidProjectName, check_project_name
 )
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, 
@@ -164,12 +165,17 @@ async def startup_event():
     except Exception as e:
         print(f"Auto backup failed: {e}")
 
+def require_project_name(name: str):
+    """400 for a name that would leave the vault. Call it outside a route's `try`."""
+    try:
+        check_project_name(name)
+    except InvalidProjectName as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 def project_in_vault(request: Request):
     """Project names may contain slashes, so reject those that would leave the vault."""
-    name = (request.path_params.get("project") or request.path_params.get("project_name")
-            or request.query_params.get("name", ""))
-    if os.path.isabs(name) or ".." in name.split("/"):
-        raise HTTPException(status_code=400, detail="Invalid project name")
+    require_project_name(request.path_params.get("project") or request.path_params.get("project_name")
+                         or request.query_params.get("name", ""))
 
 IN_VAULT = [Depends(project_in_vault)]
 
@@ -184,6 +190,7 @@ def list_tasks():
 
 @app.post("/api/tasks")
 def upsert_task(task: TaskModel):
+    require_project_name(task.project)
     try:
         # Determine if it's a new task or edit
         existing_tasks = get_all_tasks()

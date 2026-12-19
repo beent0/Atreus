@@ -1,0 +1,68 @@
+"""Issue #78: project names in request bodies and assistant actions could write outside the vault."""
+import pytest
+
+from backend import main, vault_parser
+
+
+def outside(app_dirs):
+    """Everything written beside the vault, where "../outside" would land."""
+    return sorted(p.name for p in app_dirs.root.glob("outside*"))
+
+
+def bad_names(app_dirs):
+    return ["../outside", str(app_dirs.root / "outside")]
+
+
+def inbox_task(vault):
+    (vault / "Inbox.md").write_text("# Inbox\n\n## Tasks\n- [ ] Stay ^stay01\n", encoding="utf-8")
+
+
+def reply(client, monkeypatch, text):
+    monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
+    return client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "go"}]})
+
+
+def test_new_task_cannot_name_a_project_outside_the_vault(app_dirs, client, make_task):
+    for name in bad_names(app_dirs):
+        assert client.post("/api/tasks", json=make_task(project=name)).status_code == 400
+    assert outside(app_dirs) == []
+
+
+def test_a_rejected_move_leaves_the_task_where_it_was(app_dirs, client, make_task):
+    inbox_task(app_dirs.vault)
+    moved = make_task(id="stay01", title="Stay", project="../outside")
+    assert client.post("/api/tasks", json=moved).status_code == 400
+    assert "^stay01" in (app_dirs.vault / "Inbox.md").read_text(encoding="utf-8")
+    assert outside(app_dirs) == []
+
+
+@pytest.mark.parametrize("action", [
+    "[ACTION: CREATE_TASK | title: Sneak | project: ../outside]",
+    "[ACTION: EDIT_TASK | id: stay01 | project: ../outside]",
+])
+def test_assistant_task_actions_cannot_leave_the_vault(app_dirs, client, monkeypatch, action):
+    inbox_task(app_dirs.vault)
+    assert reply(client, monkeypatch, action).status_code == 200
+    assert "^stay01" in (app_dirs.vault / "Inbox.md").read_text(encoding="utf-8")
+    assert outside(app_dirs) == []
+
+
+@pytest.mark.parametrize("name", ["", "  ", ".", "..", "a/../../outside", "a//b", "a/", "a\0b", 3, "/outside"])
+def test_storage_refuses_a_bad_project_name(app_dirs, make_task, name):
+    with pytest.raises(vault_parser.InvalidProjectName):
+        vault_parser.save_task(make_task(project=name))
+    assert outside(app_dirs) == []
+
+
+@pytest.mark.parametrize("name", ["Uni/Maths", "Areas/Health #1", "Ana's"])
+def test_ordinary_project_names_still_work(app_dirs, make_task, name):
+    vault_parser.save_task(make_task(project=name))
+    assert "^task01" in (app_dirs.vault / f"{name}.md").read_text(encoding="utf-8")
+
+
+def test_a_symlinked_vault_folder_still_works(app_dirs, make_task):
+    elsewhere = app_dirs.root / "elsewhere"
+    elsewhere.mkdir()
+    (app_dirs.vault / "Shared").symlink_to(elsewhere)
+    vault_parser.save_task(make_task(project="Shared/List"))
+    assert "^task01" in (elsewhere / "List.md").read_text(encoding="utf-8")
