@@ -405,11 +405,13 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
             due_date = getTodayISO();
         } else if (date('tomorrow')) {
             due_date = getTomorrowISO();
-        } else if ((match = date('in\\s+(\\d+)\\s+days'))) {
-            due_date = addDaysISO(Number(match[1]));
+        } else if ((match = date('in\\s+(\\d+)\\s+(day|week)s?'))) {
+            due_date = addDaysISO(match[1] * (match[2].toLowerCase() === 'week' ? 7 : 1));
+        } else if (date('next\\s+week')) {
+            due_date = getNextWeekISO();
         } else {
             for (const day of [...weekdays.slice(1), weekdays[0]]) {
-                if (!date(day)) continue;
+                if (!date(`(?:(?:next|on)\\s+)?${day}`)) continue;
                 // The next occurrence, never today.
                 due_date = addDaysISO((weekdays.indexOf(day) - new Date().getDay() + 7) % 7 || 7);
                 break;
