@@ -370,8 +370,7 @@ def create_project(project_name: str) -> bool:
 
 def delete_project(project_name: str) -> bool:
     """Deletes a project file."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project_name}.md")
+    filepath = project_file(project_name)
     
     if os.path.exists(filepath):
         os.remove(filepath)
@@ -642,8 +641,7 @@ def delete_task(project: str, task_id: str) -> bool:
 
 def get_project_sections(project_name: str) -> List[str]:
     """Reads a markdown file and returns all the sections (H2/H3 headers)."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project_name}.md")
+    filepath = project_file(project_name)
     
     if not os.path.exists(filepath):
         return ["Default"]
@@ -667,8 +665,7 @@ def get_project_sections(project_name: str) -> List[str]:
 
 def create_section(project_name: str, section_name: str) -> bool:
     """Creates a new section H2 heading in the project file."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project_name}.md")
+    filepath = project_file(project_name)
     
     if not os.path.exists(filepath):
         create_project(project_name)
@@ -698,8 +695,7 @@ def create_section(project_name: str, section_name: str) -> bool:
 
 def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
     """Renames an existing section header in a project markdown file."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project_name}.md")
+    filepath = project_file(project_name)
     
     if not os.path.exists(filepath):
         return False
@@ -731,8 +727,7 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
 
 def delete_section(project_name: str, section_name: str) -> bool:
     """Deletes a section header and all its content up to the next section from the project file."""
-    vault_path = get_vault_path()
-    filepath = os.path.join(vault_path, f"{project_name}.md")
+    filepath = project_file(project_name)
     
     if not os.path.exists(filepath):
         return False
@@ -774,10 +769,11 @@ def archive_task(project: str, task_id: str) -> bool:
     """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md."""
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
+    filepath = project_file(project)
+    archive_filepath = project_file(project, archive_dir)
     os.makedirs(archive_dir, exist_ok=True)
     
     # 1. Get task details
-    filepath = os.path.join(vault_path, f"{project}.md")
     if not os.path.exists(filepath):
         return False
         
@@ -798,7 +794,6 @@ def archive_task(project: str, task_id: str) -> bool:
         return False
         
     # 3. Add task to the Archive/{ProjectName}.md file!
-    archive_filepath = os.path.join(archive_dir, f"{project}.md")
     os.makedirs(os.path.dirname(archive_filepath), exist_ok=True)
     
     # Create the archive project file with a header if it doesn't exist
@@ -878,7 +873,7 @@ def unarchive_task(project: str, task_id: str) -> bool:
     """Moves a task (and its children/comments) from Archive/{ProjectName}.md back to {ProjectName}.md."""
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
-    archive_filepath = os.path.join(archive_dir, f"{project}.md")
+    archive_filepath = project_file(project, archive_dir)
     
     if not os.path.exists(archive_filepath):
         return False

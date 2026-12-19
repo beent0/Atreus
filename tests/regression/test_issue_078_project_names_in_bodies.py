@@ -100,3 +100,19 @@ def test_template_export_and_import_stay_in_their_folders(app_dirs, client):
     assert outside(app_dirs) == []
     assert list(templates.iterdir()) == [templates / "ok_template.md"]
     assert not (app_dirs.vault / "Copy.md").exists()
+
+
+@pytest.mark.parametrize("call", [
+    lambda: vault_parser.delete_project("../outside"),
+    lambda: vault_parser.get_project_sections("../outside"),
+    lambda: vault_parser.create_section("../outside", "S"),
+    lambda: vault_parser.rename_section("../outside", "S", "T"),
+    lambda: vault_parser.delete_section("../outside", "S"),
+    lambda: vault_parser.archive_task("../outside", "stay01"),
+    lambda: vault_parser.unarchive_task("../outside", "stay01"),
+])
+def test_every_storage_function_refuses_to_leave_the_vault(app_dirs, call):
+    (app_dirs.root / "outside.md").write_text("## S\n- [ ] Stay ^stay01\n", encoding="utf-8")
+    with pytest.raises(vault_parser.InvalidProjectName):
+        call()
+    assert (app_dirs.root / "outside.md").read_text(encoding="utf-8") == "## S\n- [ ] Stay ^stay01\n"
