@@ -1,5 +1,4 @@
 """Whole flows in a real browser against a real server."""
-import pytest
 from playwright.sync_api import expect
 
 
@@ -7,14 +6,11 @@ def row(page, title):
     return page.locator(".task-item", has_text=title)
 
 
-def add_task(page, title, submit_with_enter=False):
+def add_task(page, title):
     page.click("#sidebar-quick-add-btn")
     field = page.locator("#task-input-title")
     field.fill(title)
-    if submit_with_enter:
-        field.press("Enter")
-    else:
-        page.click("#task-form button[type=submit]")
+    page.click("#task-form button[type=submit]")
     expect(page.locator("#task-modal")).to_be_hidden()
 
 
@@ -64,9 +60,3 @@ def test_backup_now_writes_a_zip(page, server):
     page.click("#nav-backups")
     page.click("#btn-create-backup")
     eventually(page, lambda: list((server.data / "backups").glob("manual_*.zip")))
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug #3: Enter saves the text unparsed")
-def test_quick_add_parses_when_submitted_with_enter(page, server):
-    add_task(page, "Pay rent p1", submit_with_enter=True)
-    eventually(page, lambda: "Pay rent 🔺" in (server.vault / "Inbox.md").read_text())

@@ -7,7 +7,13 @@ sources:
 
 # Quick add syntax
 
-`parseNaturalLanguageTask`, run when the title field of a **new** task loses focus. It fills the form fields and removes the matched words from the title.
+`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. It fills the form fields and removes the matched words from the title.
+
+- `applyQuickAdd` overwrites only the fields the text names, so values picked by hand stay. Typed tags join the labels already in the form.
+- A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
+- A title quick add has already read is not read again until it is changed, so words left in it (the `monday` of `monday meeting tomorrow`) do not overwrite the first reading.
+- The form opens More options when the text fills a field there.
+- A time is written to the task line only with a due date or a hard deadline, so quick add gives a time typed on its own today's date (not when it is a deadline).
 
 | Type | Sets |
 | --- | --- |
