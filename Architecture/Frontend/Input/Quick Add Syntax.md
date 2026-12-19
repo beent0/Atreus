@@ -21,7 +21,7 @@ sources:
 | `deadline`, `cutoff`, `⏰`, `🚨` | hard deadline |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
 | `p1` to `p4` | priority |
-| `every day`, `week`, `month` or a weekday | recurrence (label only, see [[Task and Project Routes]]) |
+| `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
 | `today`, `tomorrow`, `in 3 days`, weekday name | due date |
 
 In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
