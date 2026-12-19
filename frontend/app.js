@@ -2247,6 +2247,10 @@ function setupEventListeners() {
                 const labelsInput = document.getElementById('task-input-labels');
                 labelsInput.value = parsed.labels.join(', ');
             }
+            // Do not fold away a value the typed words just filled in.
+            if (parsed.due_time || parsed.is_deadline || parsed.recurring || parsed.labels.length > 0) {
+                document.getElementById('task-more-options').open = true;
+            }
         }
     };
     
