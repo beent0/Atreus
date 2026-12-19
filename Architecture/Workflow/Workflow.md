@@ -1,6 +1,9 @@
 ---
 level: 2
 tags: [architecture, workflow]
+sources:
+  - .github/workflows/docker-publish.yml
+  - AGENTS.md
 ---
 
 # Workflow

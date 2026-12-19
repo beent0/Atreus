@@ -3,6 +3,9 @@ level: 3
 tags: [architecture]
 sources:
   - backend/vault_parser.py
+  - backend/main.py
+  - docker-compose.yml
+  - docker-compose.prod.yml
 ---
 
 # Storage

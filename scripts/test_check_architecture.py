@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check_architecture import affected, problems
+from check_architecture import affected, problems, sources
 
 
 def repo(notes, sources=("app.py",)):
@@ -30,6 +30,10 @@ class CheckArchitecture(unittest.TestCase):
     def test_lists_notes_whose_sources_changed(self):
         root = repo({"A.md": "---\nsources:\n  - app.py\n---\n", "B.md": "---\nsources:\n  - web/\n---\n"})
         self.assertEqual(affected(root, ["web/x.js"]), ["Architecture/B.md"])
+
+    def test_reads_sources_from_frontmatter_only(self):
+        note = "---\nsources:\n  - app.py\n---\n# T\n- x\n  - nested bullet\n"
+        self.assertEqual(sources(note), ["app.py"])
 
 
 if __name__ == "__main__":

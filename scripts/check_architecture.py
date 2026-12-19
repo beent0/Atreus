@@ -17,8 +17,9 @@ def notes(root):
 
 def sources(text):
     """Paths listed under `sources:` in the frontmatter. A trailing / means a folder."""
-    block = re.search(r"\A---\n.*?^sources:\n((?:  - .+\n)+)", text, re.S | re.M)
-    return re.findall(r"  - (.+)", block.group(1)) if block else []
+    frontmatter = re.match(r"---\n(.*?\n)---\n", text, re.S)
+    block = frontmatter and re.search(r"^sources:\n((?:  - .+\n)+)", frontmatter[1], re.M)
+    return re.findall(r"  - (.+)", block[1]) if block else []
 
 
 def problems(root):

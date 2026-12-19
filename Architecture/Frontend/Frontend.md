@@ -6,6 +6,8 @@ sources:
   - frontend/styles.css
   - frontend/manifest.json
   - frontend/app.js
+  - frontend/sw.js
+  - PRODUCT.md
 ---
 
 # Frontend

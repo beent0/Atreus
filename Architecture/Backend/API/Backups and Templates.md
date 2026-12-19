@@ -3,6 +3,7 @@ level: 4
 tags: [architecture]
 sources:
   - backend/main.py
+  - backend/vault_parser.py
 ---
 
 # Backups and templates
