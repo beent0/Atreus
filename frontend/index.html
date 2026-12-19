@@ -496,6 +496,10 @@
                 <div class="form-group-col">
                     <label for="task-input-title">Task Content</label>
                     <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries 📅 tomorrow 🔺 #shopping" required>
+                    <div class="quick-add-preview" id="task-quick-add-preview" aria-live="polite" hidden>
+                        <p>From the title: <strong id="task-quick-add-read"></strong></p>
+                        <p class="input-tip">To keep a word as text, put it in "quotes".</p>
+                    </div>
                     <span class="input-tip task-protip">Protip: You can type emojis or text shortcuts directly (e.g. "tomorrow", "#work", "p1") and the system will parse it instantly!</span>
                 </div>
 
