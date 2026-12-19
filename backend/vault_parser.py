@@ -22,7 +22,8 @@ def get_vault_path() -> str:
                 f.write("# Inbox\n\n## Tasks\n")
         return env_path
         
-    path = get_setting("obsidian_vault_path")
+    stored = get_setting("obsidian_vault_path")
+    path = stored
     if not path or not os.path.exists(path):
         # Default to a mock vault in workspace
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ObsidianVault")
@@ -35,8 +36,23 @@ def get_vault_path() -> str:
                 f.write("# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing 📅 2026-06-01 ⭐ ^slide123\n- [ ] Code review for team pull request 🔵 ^code456\n")
             with open(os.path.join(path, "Personal.md"), "w") as f:
                 f.write("# Personal\n\n## Health\n- [ ] Go for a 5km run 📅 2026-05-30 🔺 ^run789\n")
-        set_setting("obsidian_vault_path", path)
+        # A stored folder that is only missing for now, such as an unmounted drive, is kept.
+        if not stored:
+            set_setting("obsidian_vault_path", path)
     return path
+
+def is_hidden(name: str) -> bool:
+    return name.startswith(".")
+
+def is_note(path: str) -> bool:
+    """Whether a path relative to the vault is a note: a .md file with no hidden part."""
+    return path.endswith(".md") and not any(is_hidden(part) for part in path.split("/"))
+
+def _walk_visible(path: str, onerror=None):
+    """os.walk without hidden files and folders."""
+    for root, dirs, names in os.walk(path, onerror=onerror):
+        dirs[:] = [d for d in dirs if not is_hidden(d)]
+        yield root, dirs, [n for n in names if not is_hidden(n)]
 
 def check_vault_dir(path: str, app_root: str) -> None:
     """Raises ValueError unless `path` is safe to use, and restore over, as the vault."""
@@ -44,26 +60,53 @@ def check_vault_dir(path: str, app_root: str) -> None:
         raise ValueError("The vault path must be an existing folder, given as an absolute path")
     real = os.path.realpath(path)
     root = os.path.realpath(app_root)
+    default = os.path.realpath(os.path.join(root, "ObsidianVault"))
     for protected in (os.path.realpath(os.path.expanduser("~")), root):
         if os.path.commonpath([real, protected]) == real:  # it, or a folder that holds it
             raise ValueError("The vault cannot be the filesystem root, your home folder, "
                              "the Atreus folder or a folder that holds them")
-    if real == os.path.join(root, "ObsidianVault") or os.path.isdir(os.path.join(real, ".obsidian")):
+    if real == default:
+        return
+    if os.path.commonpath([real, root]) == root and os.path.commonpath([real, default]) != default:
+        raise ValueError("Inside the Atreus folder, only ObsidianVault/ can hold a vault")
+    if os.path.isdir(os.path.join(real, ".obsidian")):
         return
     if not _holds_only_notes(real):
         raise ValueError("This folder does not look like a vault: it holds files other than "
                          "Markdown notes. Open it in Obsidian first, or create a .obsidian folder in it")
 
 def _holds_only_notes(path: str) -> bool:
-    """Whether every file outside hidden files and folders is a .md file."""
+    """Whether every file outside hidden files and folders is a note."""
     def unreadable(error):
         raise ValueError(f"Cannot read the folder: {error}")
 
-    for _, dirs, names in os.walk(path, onerror=unreadable):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-        if any(not n.startswith(".") and not n.endswith(".md") for n in names):
-            return False
-    return True
+    return all(is_note(name) for _, _, names in _walk_visible(path, onerror=unreadable)
+               for name in names)
+
+def delete_notes(vault_path: str):
+    """Deletes the notes, then every empty folder outside hidden folders."""
+    folders = []
+    for root, _, names in _walk_visible(vault_path):
+        folders.append(root)
+        for name in names:
+            if is_note(name):
+                os.remove(os.path.join(root, name))
+    for folder in reversed(folders[1:]):  # deepest first, never the vault itself
+        if not os.path.islink(folder) and not os.listdir(folder):
+            os.rmdir(folder)
+
+def outlasts_the_notes(path: str) -> bool:
+    """Whether `path` is a folder that would still be there once the notes are deleted."""
+    if not os.path.isdir(path):
+        return False
+    for root, dirs, names in os.walk(path):
+        relative = os.path.relpath(root, path)
+        for name in names:
+            if not is_note(os.path.normpath(os.path.join(relative, name))):
+                return True
+        if any(is_hidden(d) or os.path.islink(os.path.join(root, d)) for d in dirs):
+            return True
+    return False
 
 class InvalidProjectName(ValueError):
     """A project name that does not stay inside the folder it is joined to."""
