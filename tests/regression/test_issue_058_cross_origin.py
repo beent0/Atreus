@@ -1,5 +1,6 @@
 """Issue 58: any website could call the API through the visitor's browser."""
 import pytest
+from fastapi import WebSocketDisconnect
 
 ELSEWHERE = "http://evil.example"
 
@@ -88,3 +89,21 @@ def test_only_the_android_app_and_listed_origins_get_cors_headers(client, make_t
     refused = preflight(client, ELSEWHERE)
     assert refused.status_code == 400
     assert "access-control-allow-origin" not in refused.headers
+
+
+def connect(client, **headers):
+    with client.websocket_connect("/ws", headers=headers):
+        pass
+
+
+@pytest.mark.parametrize("origin", [ELSEWHERE, "null", "http://localhost:3000"])
+def test_another_origin_cannot_open_the_socket(client, origin):
+    with pytest.raises(WebSocketDisconnect) as refused:
+        connect(client, Origin=origin)
+    assert refused.value.code == 1008
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": "http://testserver"}, {"Origin": "http://localhost"},
+                                     {"Origin": "capacitor://localhost"}])
+def test_the_app_and_clients_without_an_origin_can_open_the_socket(client, headers):
+    connect(client, **headers)

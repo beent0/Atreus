@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import PlainTextResponse
+from starlette.websockets import WebSocketClose
 
 # The pages of the Android app (Capacitor), which calls a server at another address.
 ANDROID_ORIGINS = ("http://localhost", "https://localhost", "capacitor://localhost")
@@ -49,14 +50,17 @@ class ListedCORS(CORSMiddleware):
 
 
 class OriginGuard:
-    """Refuses changes from other origins, including requests sent without a preflight."""
+    """Refuses changes and WebSockets from other origins, including requests sent without a preflight."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["method"] not in SAFE_METHODS:
-            if not is_allowed(Headers(scope=scope)):
-                response = PlainTextResponse("Origin not allowed. See ATREUS_ALLOWED_ORIGINS.", status_code=403)
-                return await response(scope, receive, send)
+        changes = scope["type"] == "http" and scope["method"] not in SAFE_METHODS
+        if (changes or scope["type"] == "websocket") and not is_allowed(Headers(scope=scope)):
+            if changes:
+                refuse = PlainTextResponse("Origin not allowed. See ATREUS_ALLOWED_ORIGINS.", status_code=403)
+            else:
+                refuse = WebSocketClose(code=1008)  # before accepting, so the handshake fails
+            return await refuse(scope, receive, send)
         await self.app(scope, receive, send)
