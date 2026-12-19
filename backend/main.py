@@ -438,9 +438,9 @@ def create_zip_backup(auto=False) -> str:
         for filepath in files:
             zipf.write(filepath, os.path.relpath(filepath, vault_path))
                 
-    # Maintain maximum of 10 backups, delete oldest
+    # Keep the newest 10 of each kind, so automatic ones never push out manual ones
     backups = sorted(
-        [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.endswith(".zip")],
+        [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")],
         key=os.path.getmtime
     )
     while len(backups) > 10:

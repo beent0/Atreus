@@ -63,8 +63,35 @@ class Backups(unittest.TestCase):
 
     def test_unreachable_couchdb_fails(self):
         couch = self.use_couch(DOCS)
+        couch.RequestException = requests.RequestException
         couch.get.side_effect = requests.ConnectionError("down")
         self.assert_backup_fails()
+
+    def test_couchdb_with_only_default_projects_fails(self):
+        self.use_couch([{"_id": "project_inbox", "type": "project", "name": "Inbox"}])
+        self.assert_backup_fails()
+
+    def test_a_failed_export_does_not_reveal_the_password(self):
+        couch = self.use_couch(DOCS)
+        couch.RequestException = requests.RequestException
+        couch.get.return_value.raise_for_status.side_effect = requests.HTTPError(
+            "401 for url: http://admin:SECRET@couch/atreus/_all_docs")
+        response = self.client.post("/api/backups")
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("SECRET", response.text)
+
+    def test_the_export_request_times_out(self):
+        couch = self.use_couch(DOCS)
+        self.client.post("/api/backups")
+        self.assertTrue(couch.get.call_args.kwargs.get("timeout"))
+
+    def test_automatic_backups_do_not_push_out_manual_ones(self):
+        self.backups.mkdir()
+        for i in range(10):
+            (self.backups / f"manual_backup_{i}.zip").write_bytes(b"")
+        (self.vault / "Inbox.md").write_text("x")
+        main.create_zip_backup(auto=True)
+        self.assertEqual(len(self.zips()), 11)
 
     def test_empty_vault_fails(self):
         self.assert_backup_fails()
