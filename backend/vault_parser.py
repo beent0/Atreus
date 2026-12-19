@@ -901,6 +901,21 @@ def couchdb_doc_url(doc_id: str) -> str:
 def couchdb_get_vault_path() -> str:
     return "/couchdb_vault"
 
+def couchdb_export_documents() -> List[Dict[str, Any]]:
+    """Every document except design documents. Raises rather than export nothing."""
+    try:
+        res = requests.get(f"{get_couchdb_db_url()}/_all_docs", params={"include_docs": "true"}, timeout=30)
+        res.raise_for_status()
+    except requests.RequestException as e:
+        # The original message holds the URL, which may carry the password.
+        status = getattr(e.response, "status_code", None)
+        raise RuntimeError(f"CouchDB export failed ({status or type(e).__name__})") from None
+    docs = [row["doc"] for row in res.json()["rows"] if not row["doc"]["_id"].startswith("_design/")]
+    # Projects don't count: the default ones are recreated on an empty database.
+    if not any(d.get("type") == "task" for d in docs):
+        raise RuntimeError("Nothing to back up: CouchDB holds no tasks")
+    return docs
+
 def couchdb_get_all_tasks() -> List[Dict[str, Any]]:
     try:
         url = f"{get_couchdb_db_url()}/_find"
