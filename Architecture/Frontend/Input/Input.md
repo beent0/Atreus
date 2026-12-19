@@ -1,6 +1,8 @@
 ---
 level: 3
 tags: [architecture]
+sources:
+  - frontend/app.js
 ---
 
 # Input

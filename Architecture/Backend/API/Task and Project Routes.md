@@ -1,6 +1,9 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - backend/main.py
+  - backend/vault_parser.py
 ---
 
 # Task and project routes
@@ -27,5 +30,7 @@ tags: [architecture]
 ## Behaviour
 - Changes call `trigger_broadcast_sync()`; most also call `log_action()`.
 - Route handlers wrap errors broadly, so an intended 400 or 404 reaches the client as 500.
+
+Related: [[Storage]], [[Views]]
 
 Up: [[API]]

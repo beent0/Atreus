@@ -1,6 +1,10 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - frontend/app.js
+  - frontend/sw.js
+  - frontend/index.html
 ---
 
 # Server address and offline

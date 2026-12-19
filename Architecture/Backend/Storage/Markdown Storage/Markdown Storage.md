@@ -1,6 +1,8 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - backend/vault_parser.py
 ---
 
 # Markdown storage

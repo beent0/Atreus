@@ -1,6 +1,8 @@
 ---
 level: 4
 tags: [architecture]
+sources:
+  - frontend/app.js
 ---
 
 # Quick add syntax
@@ -17,5 +19,7 @@ tags: [architecture]
 | `today`, `tomorrow`, `in 3 days`, weekday name | due date |
 
 A weekday means its next occurrence, never today. All dates, including `today` and `tomorrow`, come from `toISOString()`, so they are UTC dates and can differ from the local date near midnight.
+
+Related: [[Task Line Format]]
 
 Up: [[Input]]

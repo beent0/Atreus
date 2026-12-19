@@ -1,6 +1,9 @@
 ---
 level: 3
 tags: [architecture]
+sources:
+  - frontend/app.js
+  - frontend/index.html
 ---
 
 # Views
@@ -20,5 +23,7 @@ tags: [architecture]
 | Settings | `populateSettingsForm` |
 
 Selection and ordering rules: [[View Rules]]
+
+Related: [[Task and Project Routes]], [[Settings and Activity]]
 
 Up: [[Frontend]]

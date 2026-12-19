@@ -1,6 +1,12 @@
 ---
 level: 3
 tags: [architecture]
+sources:
+  - Dockerfile
+  - docker-compose.yml
+  - docker-compose.prod.yml
+  - update-zimaos.sh
+  - .github/workflows/docker-publish.yml
 ---
 
 # Docker
@@ -18,5 +24,7 @@ A push to `main` builds and publishes `latest` (`.github/workflows/docker-publis
 ## Watch out
 - Both Compose files contain the CouchDB credentials `admin:adminpassword`.
 - Neither mounts a volume for the app. This matters only if `COUCHDB_URL` is removed: the vault, `backups/` and `templates/` would then be lost when the container is recreated.
+
+Related: [[CouchDB Storage]], [[Backups and Templates]]
 
 Up: [[Deployment]]

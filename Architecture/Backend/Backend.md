@@ -1,6 +1,9 @@
 ---
 level: 2
 tags: [architecture]
+sources:
+  - backend/main.py
+  - backend/requirements.txt
 ---
 
 # Backend

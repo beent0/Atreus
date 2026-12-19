@@ -16,4 +16,4 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Architecture
 
-`Architecture/Architecture.md` maps the system, with more detail in each subfolder. Read the notes for the area you are changing, and update them when behaviour they describe changes.
+`Architecture/Architecture.md` maps the system, with more detail in each subfolder. Read the notes for the area you are changing before you change it.

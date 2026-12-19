@@ -1,6 +1,9 @@
 ---
 level: 3
 tags: [architecture]
+sources:
+  - frontend/app.js
+  - backend/main.py
 ---
 
 # Sync
@@ -17,5 +20,7 @@ In Markdown mode the server also watches the vault and broadcasts when a `.md` f
 The socket reconnects 3 s after closing.
 
 Detail: [[Server Address and Offline]]
+
+Related: [[Task and Project Routes]], [[Markdown Storage]]
 
 Up: [[Frontend]]
