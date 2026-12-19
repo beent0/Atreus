@@ -638,6 +638,29 @@
         </div>
     </div>
 
+    <!-- 4. RESCHEDULE SHEET -->
+    <div class="modal-overlay" id="reschedule-sheet" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-labelledby="reschedule-title">
+            <header class="modal-header">
+                <h3 id="reschedule-title">Reschedule</h3>
+                <button type="button" class="btn-icon btn-modal-close" id="btn-reschedule-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <div class="reschedule-body">
+                <p class="reschedule-task" id="reschedule-task-title"></p>
+                <div class="reschedule-choices">
+                    <button type="button" class="btn btn-secondary" data-date-choice="today">Today</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="tomorrow">Tomorrow</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="next-week">Next week</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="no-date">No date</button>
+                </div>
+                <div class="reschedule-pick">
+                    <input type="date" id="reschedule-date" class="form-control" aria-label="Due date">
+                    <button type="button" class="btn btn-primary" id="reschedule-date-save">Set date</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ================= AI ASSISTANT CHAT WIDGET ================= -->
     <button type="button" class="ai-spark-btn" id="ai-chat-toggle" title="Ask AI Assistant" aria-label="AI assistant">
         <i class="fa-solid fa-wand-magic-sparkles"></i>

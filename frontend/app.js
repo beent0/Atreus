@@ -730,10 +730,14 @@ function addRowActions(item, task) {
     const actions = document.createElement('div');
     actions.className = 'task-actions';
     actions.innerHTML = `
+        <button type="button" class="btn-icon" data-action="reschedule" title="Reschedule" aria-label="Reschedule">
+            <i class="fa-regular fa-calendar"></i>
+        </button>
         <button type="button" class="btn-icon" data-action="more" title="More actions" aria-label="More actions">
             <i class="fa-solid fa-ellipsis"></i>
         </button>
     `;
+    onClickOnly(actions.querySelector('[data-action="reschedule"]'), () => openRescheduleSheet(task.id));
     actions.querySelector('[data-action="more"]').onclick = (e) => {
         e.stopPropagation();
         showTaskContextMenu(e, task.id);
@@ -2233,6 +2237,8 @@ function setupEventListeners() {
         }
     });
     
+    setupRescheduleSheet();
+    
     // Quick Add Button bindings
     document.getElementById('sidebar-quick-add-btn').onclick = () => openAddTaskModal();
     document.getElementById('header-quick-add-btn').onclick = () => openAddTaskModal();
@@ -2879,19 +2885,51 @@ async function updateTaskSingleField(taskId, updates) {
     }
 }
 
-function promptCustomDueDate(taskId, currentVal) {
-    const val = prompt("Enter due date (YYYY-MM-DD):", currentVal);
-    if (val === null) return;
-    const trimmed = val.trim();
-    if (trimmed === '') {
-        updateTaskSingleField(taskId, { due_date: null });
-    } else {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-            updateTaskSingleField(taskId, { due_date: trimmed });
-        } else {
-            alert("Invalid date format. Please use YYYY-MM-DD.");
-        }
-    }
+// The dates offered by the reschedule sheet and the task menu.
+const DATE_CHOICES = {
+    'today': getTodayISO,
+    'tomorrow': getTomorrowISO,
+    'next-week': getNextWeekISO,
+    'no-date': () => null,
+};
+
+let reschedulingTaskId = null;
+
+function openRescheduleSheet(taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    reschedulingTaskId = taskId;
+    document.getElementById('reschedule-task-title').textContent = task.title;
+    document.getElementById('reschedule-date').value = task.due_date || '';
+    document.getElementById('reschedule-sheet').style.display = 'flex';
+}
+
+function closeRescheduleSheet() {
+    document.getElementById('reschedule-sheet').style.display = 'none';
+}
+
+function reschedule(dueDate) {
+    closeRescheduleSheet();
+    updateTaskSingleField(reschedulingTaskId, { due_date: dueDate });
+}
+
+function setupRescheduleSheet() {
+    const sheet = document.getElementById('reschedule-sheet');
+    sheet.onclick = (e) => {
+        if (e.target === sheet) closeRescheduleSheet();
+    };
+    document.getElementById('btn-reschedule-close').onclick = closeRescheduleSheet;
+    sheet.querySelectorAll('[data-date-choice]').forEach(button => {
+        button.onclick = () => reschedule(DATE_CHOICES[button.dataset.dateChoice]());
+    });
+    document.getElementById('reschedule-date-save').onclick = () => {
+        // A half-typed date reads as empty, which must not clear the due date.
+        const picked = document.getElementById('reschedule-date').value;
+        if (picked) reschedule(picked);
+    };
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeRescheduleSheet();
+    });
 }
 
 async function duplicateTask(taskId) {
@@ -3085,11 +3123,7 @@ function showTaskContextMenu(e, taskId) {
     const actions = {
         'edit': () => openEditTaskModal(taskId),
         'toggle': () => toggleTaskComplete(taskId),
-        'today': () => update({ due_date: getTodayISO() }),
-        'tomorrow': () => update({ due_date: getTomorrowISO() }),
-        'next-week': () => update({ due_date: getNextWeekISO() }),
-        'no-date': () => update({ due_date: null }),
-        'custom-date': () => promptCustomDueDate(taskId, task.due_date || ''),
+        'custom-date': () => openRescheduleSheet(taskId),
         'duplicate': () => duplicateTask(taskId),
         'delete': () => triggerDeleteTask(task.project, taskId),
     };
@@ -3098,6 +3132,9 @@ function showTaskContextMenu(e, taskId) {
     });
     state.projects.forEach((p, i) => {
         actions[`move-${i}`] = () => update({ project: p.name, section: '' });
+    });
+    Object.entries(DATE_CHOICES).forEach(([choice, date]) => {
+        actions[choice] = () => update({ due_date: date() });
     });
     bindMenuActions(menuEl, actions);
     menuEl.querySelectorAll('.context-menu-submenu').forEach(submenu => {

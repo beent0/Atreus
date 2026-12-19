@@ -1760,6 +1760,38 @@ body {
     color: var(--text-secondary);
 }
 
+/* ================= RESCHEDULE SHEET ================= */
+
+.reschedule-body {
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.reschedule-task {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.reschedule-choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.reschedule-choices .btn,
+.reschedule-pick > * {
+    min-height: 44px;
+    justify-content: center;
+}
+
+.reschedule-pick {
+    display: flex;
+    gap: 8px;
+}
+
 /* ================= MOBILE RESPONSIVE ================= */
 
 .sidebar-scrim {
@@ -2566,5 +2598,18 @@ body {
     }
     .context-menu-item.open > .submenu-arrow {
         transform: rotate(90deg);
+    }
+
+    #reschedule-sheet {
+        align-items: flex-end;
+    }
+    #reschedule-sheet .modal-card {
+        width: 100%;
+        max-width: 100%;
+        border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+    }
+    #btn-reschedule-close {
+        width: 44px;
+        height: 44px;
     }
 }
