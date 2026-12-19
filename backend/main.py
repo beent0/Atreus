@@ -156,7 +156,8 @@ async def startup_event():
 
 def project_in_vault(request: Request):
     """Project names may contain slashes, so reject those that would leave the vault."""
-    name = request.path_params.get("project") or request.path_params.get("project_name", "")
+    name = (request.path_params.get("project") or request.path_params.get("project_name")
+            or request.query_params.get("name", ""))
     if os.path.isabs(name) or ".." in name.split("/"):
         raise HTTPException(status_code=400, detail="Invalid project name")
 
@@ -322,7 +323,7 @@ def edit_section(project_name: str, payload: RenameSectionModel):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.delete("/api/projects/{project_name:path}/sections/{section_name}", dependencies=IN_VAULT)
+@app.delete("/api/projects/{project_name:path}/sections/{section_name:path}", dependencies=IN_VAULT)
 def remove_section(project_name: str, section_name: str):
     try:
         success = delete_section(project_name, section_name)
@@ -334,9 +335,7 @@ def remove_section(project_name: str, section_name: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# Matches any path under /api/projects/, so it stays below the section routes.
-@app.delete("/api/projects/{project_name:path}", dependencies=IN_VAULT)
-def delete_project_endpoint(project_name: str):
+def remove_project(project_name: str):
     try:
         success = delete_project(project_name)
         if not success:
@@ -346,6 +345,15 @@ def delete_project_endpoint(project_name: str):
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# A nested name goes in the query: in the path, "a/sections/b" would read as a section.
+@app.delete("/api/projects", dependencies=IN_VAULT)
+def delete_project_by_name(name: str):
+    return remove_project(name)
+
+@app.delete("/api/projects/{project_name}", dependencies=IN_VAULT)
+def delete_project_endpoint(project_name: str):
+    return remove_project(project_name)
 
 # ----------------- Analytics & Logs -----------------
 

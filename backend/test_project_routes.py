@@ -55,15 +55,31 @@ class NestedProjectRoutes(unittest.TestCase):
         self.assertEqual(self.ok("GET", url), ["Tasks"])
 
     def test_delete_project(self):
-        self.ok("DELETE", f"/api/projects/{URL_NAME}")
+        self.ok("DELETE", f"/api/projects?name={URL_NAME}")
         self.assertFalse(self.file.exists())
+
+    def test_delete_section_with_a_slash_in_its_name(self):
+        url = f"/api/projects/{URL_NAME}/sections"
+        self.ok("POST", url, json={"name": "A/B"})
+        self.ok("DELETE", f"{url}/A%2FB")
+        self.assertEqual(self.ok("GET", url), ["Tasks"])
+
+    def test_deleting_a_project_never_deletes_a_section(self):
+        other = self.vault / "Work.md"
+        other.write_text("## Q1\n- [ ] Keep ^keep01\n")
+        nested = self.vault / "Work" / "sections" / "Q1.md"
+        nested.parent.mkdir(parents=True)
+        nested.write_text("")
+        self.ok("DELETE", f"/api/projects?name={quote('Work/sections/Q1', safe='')}")
+        self.assertFalse(nested.exists())
+        self.assertIn("keep01", other.read_text())
 
     def test_names_outside_the_vault_are_rejected(self):
         outside = self.vault.parent / "outside.md"
         outside.write_text("- [ ] Keep ^keep01\n")
         for name in ("../outside", str(outside.with_suffix(""))):
             encoded = quote(name, safe="").replace(".", "%2E")
-            response = self.client.delete(f"/api/projects/{encoded}")
+            response = self.client.delete(f"/api/projects?name={encoded}")
             self.assertEqual(response.status_code, 400, name)
             response = self.client.delete(f"/api/tasks/{encoded}/keep01")
             self.assertEqual(response.status_code, 400, name)

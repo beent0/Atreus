@@ -1904,7 +1904,7 @@ async function triggerDeleteTask(project, taskId) {
 async function triggerDeleteProject(projectName) {
     if (!confirm(`Warning: This will permanently delete the Markdown file "${projectName}.md" inside your vault. Proceed?`)) return;
     try {
-        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/projects?name=${encodeURIComponent(projectName)}`, { method: 'DELETE' });
         const result = await res.json();
         if (result.status === 'success') {
             if (state.activeProject === projectName) {
