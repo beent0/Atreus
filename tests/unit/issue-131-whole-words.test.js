@@ -29,7 +29,11 @@ test('an inch mark does not open a quote', () =>
 
 test('a backslash keeps a word as text, and is dropped on save', () => {
     for (const text of ['Buy USA \\Today', 'Say \\p1 \\#tag \\every day at \\9:30']) untouched(text);
-    assert.strictEqual(app.unescapeQuickAdd('Buy USA \\Today \\#1'), 'Buy USA Today #1');
+    for (const [typed, saved] of [
+        ['Buy USA \\Today', 'Buy USA Today'], ['\\tomorrow!', 'tomorrow!'], ['\\#home, \\p1.', '#home, p1.'],
+        ['\\next week \\in 3 days', 'next week in 3 days'], ['\\at 9:30 \\every day', 'at 9:30 every day'],
+        ['\\📅 2026-12-20', '📅 2026-12-20'], ['\\monday today', 'monday today'],
+    ]) assert.strictEqual(app.unescapeQuickAdd(typed), saved, typed);
     assert.strictEqual(app.unescapeQuickAdd('Path C:\\today \\\\server'), 'Path C:\\today \\\\server');
 });
 
@@ -63,4 +67,24 @@ test('the preview lists what will be read', () => {
     assert.deepStrictEqual(preview('Read USA Today'), ['Wednesday 4 March']);
     assert.deepStrictEqual(preview('Read "USA Today"'), []);
     assert.deepStrictEqual(preview('tomorrow p1'), []);
+});
+
+test('a backslash that escapes nothing stays', () => {
+    for (const text of [
+        'Explain \\int and \\infty', 'Fix \\online', 'Use \\1 in sed', 'Say \\next time', 'Grep \\at\\b',
+        'Match \\d \\p12 \\#123 \\today-view', 'Type \\in the box friday',
+    ]) assert.strictEqual(app.unescapeQuickAdd(text), text);
+});
+
+test('a backslash inside quotes is never touched', () => {
+    for (const text of ['Print "a \\today b"', 'Print “\\p1”-style', 'Print „\\tomorrow“']) {
+        assert.strictEqual(app.unescapeQuickAdd(text), text);
+    }
+});
+
+test('a quoted span is protected whatever follows it', () => {
+    for (const text of [
+        'Watch "USA Today now"… ok', 'Use "read today"-style', 'Fix "due tomorrow"\'s bug', 'Open "p1 today"/x',
+        'Read „heute today p1“', 'Read „USA Today” now',
+    ]) untouched(text);
 });

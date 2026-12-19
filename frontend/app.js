@@ -326,12 +326,26 @@ function quickAddWord(pattern, flags = 'iu') {
     return new RegExp(`(?<!\\S)(?:${pattern})(?=[.,;:!?)]*(?!\\S))`, flags);
 }
 
-// Text between quotes that hug it, so an inch mark (2") does not open one.
-const QUOTED_TEXT = /(?<![^\s(])(?:"[^"]*"|“[^“”]*”|«[^«»]*»)(?![^\s.,;:!?)])/gu;
+// Balanced quoted text. The opening quote follows a space, `(` or the start, so
+// an inch mark (2") does not open one.
+const QUOTED_TEXT = /(?<![^\s(])(?:"[^"]*"|“[^“”]*”|„[^„“”]*[“”]|«[^«»]*»)/gu;
 
-// The backslash that keeps a word as typed, dropped when the task is saved.
+// Drops the backslash that kept a word as typed, when a new task is saved. Other
+// backslashes stay: only one before something quick add would read is an escape.
 function unescapeQuickAdd(title) {
-    return title.replace(/(?<!\S)\\(?=(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|on|in|every|at|deadline|cutoff|p[1-4]|\d|#|⏰|🚨|📅))/giu, '');
+    const quoted = [];
+    return title
+        .replace(QUOTED_TEXT, (match) => `\u0000${quoted.push(match) - 1}\u0000`)
+        .replace(/(?<!\S)\\(?=(.*))/gsu, (backslash, rest) => {
+            const words = rest.split(/\s+/);
+            // A shortcut spans at most three words ("in 3 days").
+            const read = [1, 2, 3].some((count) => {
+                const parsed = parseNaturalLanguageTask(words.slice(0, count).join(' '));
+                return parsed.title.split(' ')[0] !== words[0];
+            });
+            return read ? '' : backslash;
+        })
+        .replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
 }
 
 // `keep` names the fields not to read: their words stay in the title.
