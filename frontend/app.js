@@ -21,6 +21,21 @@ let SERVER_URL = localStorage.getItem('atreus_server_url') || '';
 let API_BASE = SERVER_URL ? `${SERVER_URL.replace(/\/+$/, '')}/api` : '/api';
 
 // ================= DATE HELPERS =================
+// Data put into an HTML string goes through this, in element text and in quoted attributes.
+function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// Escapes first, so the only tags in the result are the ones added here.
+function renderAssistantMarkdown(text) {
+    return escapeHtml(text)
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/`(.*?)`/g, '<code>$1</code>')
+        .replace(/\n/g, '<br>');
+}
+
 function getTodayISO() {
     return new Date().toISOString().split('T')[0];
 }
@@ -2686,6 +2701,7 @@ async function handleSendAIChat() {
             body: JSON.stringify({ messages: aiMessagesHistory })
         });
         const result = await res.json();
+        if (typeof result.response !== 'string') throw new Error('The assistant sent no reply');
         
         // Remove Loader
         loader.remove();
@@ -2715,14 +2731,7 @@ function appendAIChatBubble(text, sender) {
     const div = document.createElement('div');
     div.className = `ai-msg ai-msg-${sender}`;
     
-    // Basic Markdown to HTML parsing for nice bullets and bold text!
-    let html = text
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        .replace(/`(.*?)`/g, '<code>$1</code>')
-        .replace(/\n/g, '<br>');
-        
-    div.innerHTML = html;
+    div.innerHTML = renderAssistantMarkdown(text);
     container.appendChild(div);
 }
 

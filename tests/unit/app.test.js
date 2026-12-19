@@ -69,3 +69,15 @@ test('known bug #4: today is computed in UTC, not local time', () => {
         process.env.TZ = 'UTC';
     }
 });
+
+test('escapeHtml makes data safe for text and quoted attributes', () => {
+    assert.strictEqual(app.escapeHtml(`<a href="x" title='y'>&amp;</a>`),
+        '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;amp;&lt;/a&gt;');
+    assert.strictEqual(app.escapeHtml(3), '3');
+    assert.strictEqual(app.escapeHtml(undefined), '');
+});
+
+test('assistant replies keep their markdown but no HTML of their own', () => {
+    assert.strictEqual(app.renderAssistantMarkdown('**Due** *today*: `<b>`\n<img src=x onerror=alert(1)>'),
+        '<strong>Due</strong> <em>today</em>: <code>&lt;b&gt;</code><br>&lt;img src=x onerror=alert(1)&gt;');
+});
