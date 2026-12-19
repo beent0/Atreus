@@ -56,27 +56,36 @@ def server(tmp_path):
         process.wait(timeout=10)
 
 
-def open_app(browser, server, **options):
-    context = browser.new_context(service_workers="block", timezone_id="UTC", **options)  # see #4
-    # Fonts and icons come from CDNs; the tests must not depend on the network.
-    context.route(lambda url: not url.startswith(server.url), lambda route: route.abort())
-    page = context.new_page()
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    page.on("dialog", lambda dialog: dialog.accept())
-    page.goto(server.url)
-    expect(page.get_by_text("Water the plants")).to_be_visible()
-    yield page
-    context.close()
+@pytest.fixture
+def open_page(browser, server):
+    """Opens the app in a new context. `now` freezes the browser's clock."""
+    contexts, errors = [], []
+
+    def open_in(timezone_id="UTC", now=None, **options):
+        context = browser.new_context(service_workers="block", timezone_id=timezone_id, **options)
+        contexts.append(context)
+        # Fonts and icons come from CDNs; the tests must not depend on the network.
+        context.route(lambda url: not url.startswith(server.url), lambda route: route.abort())
+        page = context.new_page()
+        if now:
+            page.clock.set_fixed_time(now)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.goto(server.url)
+        expect(page.get_by_text("Water the plants")).to_be_visible()
+        return page
+
+    yield open_in
+    for context in contexts:
+        context.close()
     assert errors == []
 
 
 @pytest.fixture
-def page(browser, server):
-    yield from open_app(browser, server)
+def page(open_page):
+    return open_page()
 
 
 @pytest.fixture
-def phone(browser, server):
-    yield from open_app(browser, server, viewport={"width": 412, "height": 915},
-                        is_mobile=True, has_touch=True)
+def phone(open_page):
+    return open_page(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)

@@ -22,7 +22,7 @@ In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; 
 
 The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
-A weekday means its next occurrence, never today. All dates, including `today` and `tomorrow`, come from `toISOString()`, so they are UTC dates and can differ from the local date near midnight.
+A weekday means its next occurrence, never today. All dates, including `today` and `tomorrow`, are calendar dates in the browser's timezone. `toLocalISO` and `addDaysISO` build them; the quick date actions, the upcoming timeline and the workload heatmap use the same helpers. `toISOString()` is not used, as it gives UTC dates.
 
 Related: [[Task Line Format]]
 
