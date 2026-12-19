@@ -26,6 +26,8 @@ A backup holds the vault's files, and fails if there are none. A zip holding `co
 | `POST /api/templates/export` | Copy a project file to `templates/`, removing block IDs, checks and completion dates |
 | `POST /api/templates/import` | Copy a template over `{project}.md`, then assign new block IDs |
 
+Export and import reject a bad project or template name with 400 ([[Markdown Storage#Project names]]), so both stay inside `templates/` and the vault.
+
 Related: [[Docker]]
 
 Up: [[API]]

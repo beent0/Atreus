@@ -15,7 +15,8 @@ from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
     get_project_sections, create_section, rename_section, delete_section,
-    archive_task, get_archived_tasks, unarchive_task
+    archive_task, get_archived_tasks, unarchive_task,
+    InvalidProjectName, check_project_name, project_file
 )
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, 
@@ -164,12 +165,17 @@ async def startup_event():
     except Exception as e:
         print(f"Auto backup failed: {e}")
 
+def require_project_name(name: str):
+    """400 for a name that would leave the vault. Call it outside a route's `try`."""
+    try:
+        check_project_name(name)
+    except InvalidProjectName as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 def project_in_vault(request: Request):
     """Project names may contain slashes, so reject those that would leave the vault."""
-    name = (request.path_params.get("project") or request.path_params.get("project_name")
-            or request.query_params.get("name", ""))
-    if os.path.isabs(name) or ".." in name.split("/"):
-        raise HTTPException(status_code=400, detail="Invalid project name")
+    require_project_name(request.path_params.get("project") or request.path_params.get("project_name")
+                         or request.query_params.get("name", ""))
 
 IN_VAULT = [Depends(project_in_vault)]
 
@@ -184,6 +190,7 @@ def list_tasks():
 
 @app.post("/api/tasks")
 def upsert_task(task: TaskModel):
+    require_project_name(task.project)
     try:
         # Determine if it's a new task or edit
         existing_tasks = get_all_tasks()
@@ -292,6 +299,7 @@ def list_projects():
 
 @app.post("/api/projects")
 def add_project(project: ProjectModel):
+    require_project_name(project.name)
     try:
         success = create_project(project.name)
         if not success:
@@ -534,9 +542,9 @@ def export_template(data: Dict[str, str]):
     project_name = data.get("project_name")
     if not project_name:
         raise HTTPException(status_code=400, detail="Project name required")
+    require_project_name(project_name)
         
-    vault_path = get_vault_path()
-    src_file = os.path.join(vault_path, f"{project_name}.md")
+    src_file = project_file(project_name)
     
     if not os.path.exists(src_file):
         raise HTTPException(status_code=404, detail="Project file not found")
@@ -544,7 +552,7 @@ def export_template(data: Dict[str, str]):
     templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
     os.makedirs(templates_dir, exist_ok=True)
     
-    dest_file = os.path.join(templates_dir, f"{project_name}_template.md")
+    dest_file = project_file(f"{project_name}_template", templates_dir)
     
     # Strip completion markers and IDs to make it a fresh template
     try:
@@ -587,15 +595,16 @@ def import_template(data: Dict[str, str]):
     
     if not project_name or not template_name:
         raise HTTPException(status_code=400, detail="Project and Template names required")
+    require_project_name(project_name)
+    require_project_name(template_name)
         
     templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
-    tmpl_file = os.path.join(templates_dir, f"{template_name}_template.md")
+    tmpl_file = project_file(f"{template_name}_template", templates_dir)
     
     if not os.path.exists(tmpl_file):
         raise HTTPException(status_code=404, detail="Template not found")
         
-    vault_path = get_vault_path()
-    dest_file = os.path.join(vault_path, f"{project_name}.md")
+    dest_file = project_file(project_name)
     
     try:
         shutil.copy(tmpl_file, dest_file)

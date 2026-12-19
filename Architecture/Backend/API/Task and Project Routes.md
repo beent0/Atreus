@@ -23,7 +23,7 @@ sources:
 | `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename |
 | `DELETE /api/projects/{name}/sections/{section}` | Delete, along with its tasks |
 
-Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. These routes reject absolute names and names with a `..` segment with 400. Names in request bodies are not checked.
+Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. A project name from a path, query or request body is rejected with 400 if it could leave the vault ([[Markdown Storage#Project names]]).
 
 ## Task fields (`TaskModel`)
 `id`, `title`, `completed`, `priority` (1 high to 4 none), `due_date`, `due_time`, `deadline`, `is_deadline`, `recurring`, `completion_date`, `labels`, `project`, `section`, `parent_id`, `comments`, `indent_level`.
@@ -32,7 +32,7 @@ Project names (a project in a subfolder has `/` in its name) and section names m
 
 ## Behaviour
 - Changes call `trigger_broadcast_sync()`; most also call `log_action()`.
-- Route handlers wrap errors broadly, so an intended 400 or 404 reaches the client as 500.
+- Route handlers wrap errors broadly, so an intended 400 or 404 raised inside them reaches the client as 500. Project names are checked before that.
 
 Related: [[Storage]], [[Views]]
 
