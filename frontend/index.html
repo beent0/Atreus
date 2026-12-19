@@ -17,7 +17,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=9">
+    <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body class="atreus-snow">
     <div class="app-container">
@@ -123,6 +123,7 @@
                 </ul>
             </div>
         </aside>
+        <div class="sidebar-scrim" id="sidebar-scrim"></div>
 
         <!-- ================= MAIN PANEL ================= -->
         <main class="main-panel">
@@ -143,6 +144,9 @@
                     </div>
                     <button class="btn btn-primary-sm" id="header-quick-add-btn">
                         <i class="fa-solid fa-plus"></i> Quick Add
+                    </button>
+                    <button type="button" class="btn-icon header-ai-btn" id="header-ai-btn" title="Ask AI Assistant" aria-label="AI assistant">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
                     </button>
                 </div>
             </header>
@@ -182,6 +186,14 @@
                         </div>
                         <div class="calendar-grid" id="calendar-grid-days">
                             <!-- Populated by JS -->
+                        </div>
+                        <!-- Phone only: the tasks of the tapped day -->
+                        <div class="cal-day-panel" id="cal-day-panel">
+                            <h4 id="cal-day-title"></h4>
+                            <div class="tasks-flow" id="cal-day-tasks"></div>
+                            <button type="button" class="btn btn-secondary" id="cal-day-add">
+                                <i class="fa-solid fa-plus"></i> Add task on this day
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -637,15 +649,43 @@
         </div>
     </div>
 
-    <!-- ================= AI ASSISTANT CHAT WIDGET ================= -->
-    <div class="ai-spark-btn" id="ai-chat-toggle" title="Ask AI Assistant">
-        <i class="fa-solid fa-sparkles"></i>
+    <!-- 4. RESCHEDULE SHEET -->
+    <div class="modal-overlay" id="reschedule-sheet" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-labelledby="reschedule-title">
+            <header class="modal-header">
+                <h3 id="reschedule-title">Reschedule</h3>
+                <button type="button" class="btn-icon btn-modal-close" id="btn-reschedule-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <div class="reschedule-body">
+                <p class="reschedule-task" id="reschedule-task-title"></p>
+                <div class="reschedule-choices">
+                    <button type="button" class="btn btn-secondary" data-date-choice="today">Today</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="tomorrow">Tomorrow</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="next-week">Next week</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="no-date">No date</button>
+                </div>
+                <div class="reschedule-pick">
+                    <input type="date" id="reschedule-date" class="form-control" aria-label="Due date">
+                    <button type="button" class="btn btn-primary" id="reschedule-date-save">Set date</button>
+                </div>
+            </div>
+        </div>
     </div>
+
+    <!-- Phone only: the floating button adds a task -->
+    <button type="button" class="fab-add" id="fab-add" aria-label="Add task">
+        <i class="fa-solid fa-plus"></i>
+    </button>
+
+    <!-- ================= AI ASSISTANT CHAT WIDGET ================= -->
+    <button type="button" class="ai-spark-btn" id="ai-chat-toggle" title="Ask AI Assistant" aria-label="AI assistant">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+    </button>
 
     <div class="ai-chat-panel" id="ai-chat-panel" style="display: none;">
         <header class="ai-chat-header">
             <div class="ai-chat-title">
-                <i class="fa-solid fa-sparkles"></i>
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
                 <span>Private AI Assistant</span>
             </div>
             <button class="btn-icon" id="ai-chat-close" title="Close Chat"><i class="fa-solid fa-xmark"></i></button>
@@ -669,6 +709,6 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=13"></script>
+    <script src="app.js?v=14"></script>
 </body>
 </html>

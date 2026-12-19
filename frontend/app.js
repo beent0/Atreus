@@ -38,6 +38,11 @@ function renderAssistantMarkdown(text) {
 
 // ================= DATE HELPERS =================
 // Task dates are calendar dates in the user's timezone; toISOString() would give the UTC ones.
+// The one phone breakpoint; styles.css uses the same width.
+function isPhone() {
+    return window.matchMedia('(max-width: 576px)').matches;
+}
+
 function toLocalISO(d) {
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
@@ -224,6 +229,7 @@ async function syncAllData() {
         
         renderSidebar();
         renderActiveView();
+        if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
     } catch (err) {
         console.error("Error syncing data:", err);
     }
@@ -720,7 +726,28 @@ function onClickOnly(el, handler) {
     };
 }
 
+// The buttons at the end of a task row, the same in every view that lists tasks.
+function addRowActions(item, task) {
+    const actions = document.createElement('div');
+    actions.className = 'task-actions';
+    actions.innerHTML = `
+        <button type="button" class="btn-icon" data-action="reschedule" title="Reschedule" aria-label="Reschedule">
+            <i class="fa-regular fa-calendar"></i>
+        </button>
+        <button type="button" class="btn-icon" data-action="more" title="More actions" aria-label="More actions">
+            <i class="fa-solid fa-ellipsis"></i>
+        </button>
+    `;
+    onClickOnly(actions.querySelector('[data-action="reschedule"]'), () => openRescheduleSheet(task.id));
+    actions.querySelector('[data-action="more"]').onclick = (e) => {
+        e.stopPropagation();
+        showTaskContextMenu(e, task.id);
+    };
+    item.appendChild(actions);
+}
+
 function bindTaskItem(item, task) {
+    addRowActions(item, task);
     onClickOnly(item.querySelector('.task-checkbox'), () => toggleTaskComplete(task.id));
     item.querySelector('.task-details').onclick = () => openEditTaskModal(task.id);
 }
@@ -1041,19 +1068,9 @@ function renderTasksList(taskList) {
                         </div>
                         ${commentsHtml}
                     </div>
-                    <div class="task-actions">
-                        <button class="btn-icon" data-action="edit" title="Edit Task">
-                            <i class="fa-regular fa-pen-to-square"></i>
-                        </button>
-                        <button class="btn-icon" data-action="delete" title="Delete Task">
-                            <i class="fa-regular fa-trash-can"></i>
-                        </button>
-                    </div>
                 `;
                 
                 bindTaskItem(item, task);
-                onClickOnly(item.querySelector('[data-action="edit"]'), () => openEditTaskModal(task.id));
-                onClickOnly(item.querySelector('[data-action="delete"]'), () => triggerDeleteTask(task.project, task.id));
                 flow.appendChild(item);
             });
         }
@@ -1313,6 +1330,7 @@ function renderTasksListIntoFlow(taskList, flowEl) {
 
 // ----------------- CALENDAR RENDERING -----------------
 let calendarCurrentDate = new Date();
+let calendarSelectedDate = null; // the day listed under the grid on a phone
 
 function renderCalendar() {
     const gridEl = document.getElementById('calendar-grid-days');
@@ -1332,6 +1350,12 @@ function renderCalendar() {
         } else {
             headerEl.innerHTML = '<div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>';
         }
+    }
+    
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+    if (!calendarSelectedDate || !calendarSelectedDate.startsWith(monthPrefix)) {
+        const today = getTodayISO();
+        calendarSelectedDate = today.startsWith(monthPrefix) ? today : `${monthPrefix}-01`;
     }
     
     // First day of month
@@ -1358,6 +1382,9 @@ function renderCalendar() {
             cell.classList.add('today');
         }
         
+        cell.dataset.date = dateStr;
+        cell.setAttribute('aria-selected', String(dateStr === calendarSelectedDate));
+        
         cell.innerHTML = `
             <div class="day-number">${day}</div>
             <div class="day-tasks"></div>
@@ -1366,6 +1393,13 @@ function renderCalendar() {
         // Find tasks due on this date
         const dayTasks = state.tasks.filter(t => t.due_date === dateStr);
         const tasksBox = cell.querySelector('.day-tasks');
+        
+        if (dayTasks.length > 0) {
+            const count = document.createElement('span');
+            count.className = 'cal-day-count';
+            count.textContent = dayTasks.length;
+            cell.appendChild(count);
+        }
         
         dayTasks.forEach(task => {
             const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
@@ -1433,12 +1467,38 @@ function renderCalendar() {
             }
         });
         
-        // Click day to quick-add task for that day
+        // A click adds a task on that day; on a phone it lists the day's tasks.
         cell.onclick = () => {
-            openAddTaskModal(dateStr);
+            if (!isPhone()) {
+                openAddTaskModal(dateStr);
+                return;
+            }
+            calendarSelectedDate = dateStr;
+            renderCalendar();
         };
         
         gridEl.appendChild(cell);
+    }
+    
+    renderCalendarDayPanel();
+}
+
+function renderCalendarDayPanel() {
+    const flowEl = document.getElementById('cal-day-tasks');
+    flowEl.innerHTML = '';
+    // CSS hides the panel on wider screens, so leave it empty there.
+    if (!isPhone()) return;
+    
+    const date = calendarSelectedDate;
+    document.getElementById('cal-day-title').textContent = new Date(`${date}T00:00`)
+        .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    document.getElementById('cal-day-add').onclick = () => openAddTaskModal(date);
+    
+    const tasks = state.tasks.filter(t => t.due_date === date);
+    if (tasks.length === 0) {
+        flowEl.innerHTML = '<div class="input-tip">No tasks on this day</div>';
+    } else {
+        renderTasksListIntoFlow(tasks, flowEl);
     }
 }
 
@@ -1883,7 +1943,8 @@ async function toggleTaskComplete(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
-    const itemEl = document.querySelector(`.task-item[data-task-id="${taskId}"]`);
+    // Hidden views keep their old rows, so look only in the one on screen.
+    const itemEl = document.querySelector(`.view-content.active .task-item[data-task-id="${taskId}"]`);
     if (!itemEl) return;
     
     if (completingTimeouts[taskId]) {
@@ -2073,8 +2134,7 @@ let activeEditingTask = null;
 
 // A phone folds the less used fields away unless they already hold something.
 function setMoreOptions(task = null) {
-    const phone = window.matchMedia('(max-width: 576px)').matches;
-    document.getElementById('task-more-options').open = !phone || Boolean(task && (
+    document.getElementById('task-more-options').open = !isPhone() || Boolean(task && (
         deadlineFormTime(task) || task.deadline || task.recurring
         || (task.labels && task.labels.length)
         || (task.project !== 'Inbox' && !['', 'Default', 'Tasks'].includes(task.section || ''))));
@@ -2216,9 +2276,23 @@ function setupEventListeners() {
         }
     });
     
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.getElementById('app-sidebar').classList.remove('active');
+        }
+    });
+    
+    setupRescheduleSheet();
+    
+    // Turning the phone can cross the breakpoint the calendar is drawn for.
+    window.matchMedia('(max-width: 576px)').addEventListener('change', () => {
+        if (state.activeView === 'calendar') renderCalendar();
+    });
+    
     // Quick Add Button bindings
     document.getElementById('sidebar-quick-add-btn').onclick = () => openAddTaskModal();
     document.getElementById('header-quick-add-btn').onclick = () => openAddTaskModal();
+    document.getElementById('fab-add').onclick = () => openAddTaskModal();
     
     // Modal cancel buttons
     document.getElementById('btn-task-modal-close').onclick = closeTaskModal;
@@ -2700,7 +2774,7 @@ function setupAIChatEventListeners() {
     const inputField = document.getElementById('ai-chat-input');
     const panel = document.getElementById('ai-chat-panel');
     
-    toggleBtn.onclick = () => {
+    const toggle = () => {
         if (panel.style.display === 'none') {
             panel.style.display = 'flex';
             inputField.focus();
@@ -2708,6 +2782,8 @@ function setupAIChatEventListeners() {
             panel.style.display = 'none';
         }
     };
+    toggleBtn.onclick = toggle;
+    document.getElementById('header-ai-btn').onclick = toggle;
     
     closeBtn.onclick = () => {
         panel.style.display = 'none';
@@ -2862,19 +2938,51 @@ async function updateTaskSingleField(taskId, updates) {
     }
 }
 
-function promptCustomDueDate(taskId, currentVal) {
-    const val = prompt("Enter due date (YYYY-MM-DD):", currentVal);
-    if (val === null) return;
-    const trimmed = val.trim();
-    if (trimmed === '') {
-        updateTaskSingleField(taskId, { due_date: null });
-    } else {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-            updateTaskSingleField(taskId, { due_date: trimmed });
-        } else {
-            alert("Invalid date format. Please use YYYY-MM-DD.");
-        }
-    }
+// The dates offered by the reschedule sheet and the task menu.
+const DATE_CHOICES = {
+    'today': getTodayISO,
+    'tomorrow': getTomorrowISO,
+    'next-week': getNextWeekISO,
+    'no-date': () => null,
+};
+
+let reschedulingTaskId = null;
+
+function openRescheduleSheet(taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    reschedulingTaskId = taskId;
+    document.getElementById('reschedule-task-title').textContent = task.title;
+    document.getElementById('reschedule-date').value = task.due_date || '';
+    document.getElementById('reschedule-sheet').style.display = 'flex';
+}
+
+function closeRescheduleSheet() {
+    document.getElementById('reschedule-sheet').style.display = 'none';
+}
+
+function reschedule(dueDate) {
+    closeRescheduleSheet();
+    updateTaskSingleField(reschedulingTaskId, { due_date: dueDate });
+}
+
+function setupRescheduleSheet() {
+    const sheet = document.getElementById('reschedule-sheet');
+    sheet.onclick = (e) => {
+        if (e.target === sheet) closeRescheduleSheet();
+    };
+    document.getElementById('btn-reschedule-close').onclick = closeRescheduleSheet;
+    sheet.querySelectorAll('[data-date-choice]').forEach(button => {
+        button.onclick = () => reschedule(DATE_CHOICES[button.dataset.dateChoice]());
+    });
+    document.getElementById('reschedule-date-save').onclick = () => {
+        // A half-typed date reads as empty, which must not clear the due date.
+        const picked = document.getElementById('reschedule-date').value;
+        if (picked) reschedule(picked);
+    };
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeRescheduleSheet();
+    });
 }
 
 async function duplicateTask(taskId) {
@@ -3068,11 +3176,7 @@ function showTaskContextMenu(e, taskId) {
     const actions = {
         'edit': () => openEditTaskModal(taskId),
         'toggle': () => toggleTaskComplete(taskId),
-        'today': () => update({ due_date: getTodayISO() }),
-        'tomorrow': () => update({ due_date: getTomorrowISO() }),
-        'next-week': () => update({ due_date: getNextWeekISO() }),
-        'no-date': () => update({ due_date: null }),
-        'custom-date': () => promptCustomDueDate(taskId, task.due_date || ''),
+        'custom-date': () => openRescheduleSheet(taskId),
         'duplicate': () => duplicateTask(taskId),
         'delete': () => triggerDeleteTask(task.project, taskId),
     };
@@ -3082,7 +3186,20 @@ function showTaskContextMenu(e, taskId) {
     state.projects.forEach((p, i) => {
         actions[`move-${i}`] = () => update({ project: p.name, section: '' });
     });
+    Object.entries(DATE_CHOICES).forEach(([choice, date]) => {
+        actions[choice] = () => update({ due_date: date() });
+    });
     bindMenuActions(menuEl, actions);
+    menuEl.querySelectorAll('.context-menu-submenu').forEach(submenu => {
+        const entry = submenu.parentElement;
+        entry.addEventListener('click', (click) => {
+            if (submenu.contains(click.target)) return;
+            entry.classList.toggle('open');
+            // The opened entries may have pushed the menu off the screen.
+            const overflow = menuEl.getBoundingClientRect().bottom - window.innerHeight + 10;
+            if (overflow > 0) menuEl.style.top = `${Math.max(10, menuEl.offsetTop - overflow)}px`;
+        });
+    });
     
     positionAndShowMenu(e, menuEl);
 }

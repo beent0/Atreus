@@ -80,7 +80,8 @@ def test_sidebar_delete_button_works_with_an_apostrophe(page, anas):
 def test_task_buttons_work_with_an_apostrophe(page, anas):
     page.locator('.project-item[data-project="Ana\'s"]').click()
     task = row(page, "Call her")
-    task.get_by_title("Delete Task").dispatch_event("click")
+    task.get_by_title("More actions").dispatch_event("click")
+    page.locator('#custom-context-menu [data-action="delete"]').click()
     expect(task).to_have_count(0)
     eventually(page, lambda: "ana001" not in anas.read_text())
 

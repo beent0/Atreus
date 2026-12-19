@@ -28,11 +28,19 @@ Fonts and icons load from Google Fonts and cdnjs, which conflicts with the fully
 ## Task form
 The edit form shows one date (`due_date`) and one time (`due_time`, else the time in the deadline). Saving keeps the task's deadline as it is unless the date, the time or the deadline box changes, so a deadline can hold a date the form does not show (`resolveDeadline`). A checked box with no deadline to keep takes the date and time, or `23:59` when both are empty. How it is written: [[Task Line Format]].
 
-Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
+Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
 
 ## Layout and colour
 - The sidebar, main header and sync banner never shrink; only `.viewport` takes the leftover space and scrolls.
 - Text and icons on `--accent-grad` use `--on-accent`: dark in `atreus-snow`, white in the other themes.
+
+## Phone and touch
+`isPhone` in `app.js` and the 576px media query in `styles.css` are the one phone breakpoint.
+- The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button and the header's Quick Add.
+- The hamburger, the row buttons, the checkbox's hit area and the task menu entries are 44px.
+- The task menu's submenus open under their entry on a tap, not beside it on hover.
+- At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it.
+- The floating buttons and the chat panel stack below the scrim, and the drawer below the modals.
 
 ## Rendering rules
 Task text, project and section names, activity entries, file names and assistant replies are data, never markup.

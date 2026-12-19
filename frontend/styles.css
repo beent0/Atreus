@@ -1004,7 +1004,8 @@ body {
     transition: var(--transition-fast);
 }
 
-.task-item:hover .task-actions {
+.task-item:hover .task-actions,
+.task-actions:focus-within {
     opacity: 1;
 }
 
@@ -1210,6 +1211,14 @@ body {
 .cal-task-dot.completed {
     opacity: 0.5;
     text-decoration: line-through;
+}
+
+/* Phone only, see the 576px rules. */
+.header-ai-btn,
+.fab-add,
+.cal-day-count,
+.cal-day-panel {
+    display: none;
 }
 
 /* ================= FILTERS & TAGS VIEW ================= */
@@ -1759,7 +1768,43 @@ body {
     color: var(--text-secondary);
 }
 
+/* ================= RESCHEDULE SHEET ================= */
+
+.reschedule-body {
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.reschedule-task {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.reschedule-choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.reschedule-choices .btn,
+.reschedule-pick > * {
+    min-height: 44px;
+    justify-content: center;
+}
+
+.reschedule-pick {
+    display: flex;
+    gap: 8px;
+}
+
 /* ================= MOBILE RESPONSIVE ================= */
+
+.sidebar-scrim {
+    display: none;
+}
 
 @media (max-width: 992px) {
     /* Collapse sidebar on mobile */
@@ -1768,6 +1813,17 @@ body {
         left: calc(-1 * var(--sidebar-width));
         top: 0;
         bottom: 0;
+        background: var(--bg-app);
+        backdrop-filter: none;
+    }
+    
+    /* Above the floating buttons, below the drawer and the modals. */
+    .sidebar.active ~ .sidebar-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 95;
+        background: rgba(0, 0, 0, 0.6);
     }
     
     .sidebar.active {
@@ -1815,9 +1871,11 @@ body {
     align-items: center;
     justify-content: center;
     color: var(--on-accent);
+    border: none;
+    padding: 0;
     font-size: 22px;
     cursor: pointer;
-    z-index: 999;
+    z-index: 90;
     transition: var(--transition-normal);
 }
 
@@ -1840,7 +1898,7 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    z-index: 999;
+    z-index: 90;
     animation: modalSlideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -2504,3 +2562,136 @@ body {
     }
 }
 
+
+/* Phone touch targets. Last in the file, so it wins over the narrower-screen rules. */
+@media (max-width: 576px) {
+    .btn-sidebar-toggle,
+    .task-actions .btn-icon {
+        width: 44px;
+        height: 44px;
+    }
+    .task-details {
+        min-width: 0;
+    }
+    /* The circle keeps its size; an invisible 44px square around it takes the tap. */
+    .task-checkbox {
+        position: relative;
+    }
+    .task-checkbox::after {
+        content: '';
+        position: absolute;
+        inset: calc(50% - 22px);
+    }
+
+    .context-menu {
+        width: 240px; /* fixed, so an opened submenu cannot widen it off the screen */
+        max-height: calc(100dvh - 20px);
+        overflow-y: auto;
+    }
+    .context-menu-item {
+        min-height: 44px;
+        flex-wrap: wrap;
+    }
+    /* Submenus stack under their entry instead of flying out. */
+    .context-menu-item:hover > .context-menu-submenu {
+        display: none;
+    }
+    .context-menu-item.open > .context-menu-submenu {
+        display: block;
+        position: static;
+        flex: 0 0 100%;
+        border: none;
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+    .context-menu-item.open > .submenu-arrow {
+        transform: rotate(90deg);
+    }
+
+    #reschedule-sheet {
+        align-items: flex-end;
+    }
+    #reschedule-sheet .modal-card {
+        width: 100%;
+        max-width: 100%;
+        border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+    }
+    #btn-reschedule-close {
+        width: 44px;
+        height: 44px;
+    }
+
+    .calendar-grid {
+        grid-auto-rows: 52px !important;
+    }
+    .calendar-day {
+        padding: 4px 0;
+        align-items: center;
+    }
+    .calendar-day[aria-selected="true"] {
+        border: 2px solid var(--accent);
+    }
+    .day-tasks {
+        display: none;
+    }
+    .cal-day-count {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--accent);
+    }
+    .cal-day-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 16px;
+    }
+    #cal-day-add {
+        min-height: 44px;
+        justify-content: center;
+    }
+    #cal-prev-month,
+    #cal-next-month {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    /* The floating button adds a task; the AI moves to the header. */
+    #ai-chat-toggle,
+    #header-quick-add-btn {
+        display: none;
+    }
+    .header-ai-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+    }
+    .fab-add {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        width: 56px;
+        height: 56px;
+        border: none;
+        border-radius: 50%;
+        background: var(--accent-grad);
+        box-shadow: 0 6px 20px var(--accent-glow);
+        color: var(--on-accent);
+        font-size: 22px;
+        cursor: pointer;
+        z-index: 90;
+    }
+    /* Room to scroll the last row clear of the floating button. A view as tall
+       as the viewport would overflow it and lose that room. */
+    .view-content.active:not(:has(.board-layout)) {
+        height: auto;
+    }
+    .viewport {
+        padding-bottom: 96px !important;
+    }
+}
