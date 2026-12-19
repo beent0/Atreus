@@ -16,7 +16,8 @@ sources:
 | --- | --- | --- |
 | Selected when | `COUCHDB_URL` unset | `COUCHDB_URL` set (both Compose files) |
 | Source of truth | `.md` files | Documents |
-| Backups, templates | Work | Do not work |
+| Backups | Zip and restore the vault | JSON export, no restore |
+| Templates | Work | Do not work |
 | Assistant creating tasks | Works | Fails silently |
 | External edits push a refresh | Yes | No |
 

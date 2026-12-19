@@ -15,12 +15,12 @@ sources:
 | `POST /api/backups` | Back up now; 500 if there is nothing to save |
 | `POST /api/backups/restore` | **Delete the vault's contents**, then extract the chosen zip |
 
-Zips go to `backups/`, named `auto_…` (made at startup) or `manual_…`. Only the newest 10 are kept, counted across both kinds. A failed startup backup is printed and does not stop the server.
+Zips go to `backups/`, named `auto_…` (made at startup) or `manual_…`. The newest 10 of each kind are kept. A failed startup backup is printed and does not stop the server.
 
 | Mode | A backup holds | Restore |
 | --- | --- | --- |
 | Markdown | The vault's files. Fails if there are none | Yes |
-| [[CouchDB Storage\|CouchDB]] | `couchdb-export.json`: `{"docs": [...]}`, every document except design documents. Fails if CouchDB is unreachable or holds no tasks, projects or sections | No: rejected with 400 |
+| [[CouchDB Storage\|CouchDB]] | `couchdb-export.json`: `{"docs": [...]}`, every document except design documents. Fails if CouchDB does not answer within 30 s or holds no tasks | No: rejected with 400 |
 
 The compose files mount no volume for `backups/`, so zips are lost when the container is recreated (see [[Docker]]).
 

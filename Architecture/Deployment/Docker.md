@@ -23,7 +23,7 @@ A push to `main` builds and publishes `latest` (`.github/workflows/docker-publis
 
 ## Watch out
 - Both Compose files contain the CouchDB credentials `admin:adminpassword`.
-- Neither mounts a volume for the app. This matters only if `COUCHDB_URL` is removed: the vault, `backups/` and `templates/` would then be lost when the container is recreated.
+- Neither mounts a volume for the app. So `backups/` is lost when the container is recreated, and so are the vault and `templates/` if `COUCHDB_URL` is removed.
 
 Related: [[CouchDB Storage]], [[Backups and Templates]]
 
