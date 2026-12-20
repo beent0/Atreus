@@ -646,6 +646,7 @@ def export_template(data: Dict[str, str]):
             cleaned = re.sub(r"\s*\^[a-zA-Z0-9]+$", "", line)
             # Reset checks from - [x] to - [ ]
             cleaned = re.sub(r"-\s*\[[xX]\]", "- [ ]", cleaned)
+            cleaned = re.sub(r"\s*\[repeated::[^\]]*\]", "", cleaned)
             # Remove completion date strings
             cleaned = re.sub(r"✅\s*\d{4}-\d{2}-\d{2}", "", cleaned)
             

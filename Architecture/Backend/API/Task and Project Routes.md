@@ -32,10 +32,10 @@ Project names (a project in a subfolder has `/` in its name) and section names m
 Completing an open task through `toggle`, `archive` or the assistant's `COMPLETE_TASK` creates its next occurrence (`plan_repeat`, `next_occurrence_lines`). Both routes answer with `next_due` (a date, or `null`).
 
 - Rules it knows, in any case: `every day`, `week`, `month`, or a weekday name. Any other rule, or an unreadable date, creates nothing and the rule stays.
-- The new task takes the old one's place: same project, section, parent and position, with a new ID, the same priority, labels, time and comments. Its subtasks are copied unchecked with new IDs, their dates moved too.
+- The new task takes the old one's place: same project, section, parent and position, with a new ID, the same priority, labels, time and comments. Its subtasks are copied unchecked with new IDs, their dates moved too. A past occurrence of a recurring subtask, with its block, is left out: one marked `[repeated:: yes]`, or a finished one with a rule whose open twin (same parent, title and rule) is there.
 - The date steps from the scheduled one (due, else the deadline's) until it is after today, on the server's clock. A month end is clamped (31 January to 28 February); the next one is counted from that date, so it stays on the 28th. With no date, it counts from today and becomes the due date.
 - A deadline moves with the due date. With a weekday rule, other dates keep their distance from the due date.
-- The completed task loses its `🔁` rule, so unticking and ticking it again, or archiving it, creates nothing more. Unticking it does not remove the new one.
+- The completed task is marked `[repeated:: yes]`, and it and the subtasks left with it lose their `🔁` rules, so unticking and ticking it again, or archiving it, creates nothing more. Unticking it does not remove the new one.
 - Ticking a task through `POST /api/tasks` creates nothing.
 
 ## Behaviour

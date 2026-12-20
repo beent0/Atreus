@@ -1,5 +1,6 @@
 """A crash mid-write must not truncate a note, and writers take turns (#65)."""
 import builtins
+import errno
 import os
 import stat
 import threading
@@ -122,3 +123,31 @@ def test_a_restore_that_dies_writing_keeps_each_file_whole(client, app_dirs, mon
     assert client.post("/api/backups/restore", json={"filename": "b.zip"}).status_code == 500
     assert photo.read_bytes() == b"old picture"
     assert os.listdir(app_dirs.vault) == ["photo.png"]
+
+
+@pytest.mark.parametrize("error", [errno.EBUSY, errno.EXDEV])
+def test_a_file_that_cannot_be_renamed_over_is_written_in_place(vault, monkeypatch, error):
+    """A single file bind-mounted into a container."""
+    def refuse(source, target):
+        raise OSError(error, os.strerror(error))
+
+    (vault / "Inbox.md").write_text(NOTE)
+    monkeypatch.setattr(os, "replace", refuse)
+    vault_parser.create_section("Inbox", "Later")
+    assert "## Later" in (vault / "Inbox.md").read_text()
+    assert os.listdir(vault) == ["Inbox.md"]
+
+
+def test_the_group_is_kept_when_the_owner_cannot_be(vault, monkeypatch):
+    calls = []
+
+    def chown(path, uid, gid):
+        calls.append((uid, gid))
+        if uid != -1:
+            raise PermissionError
+
+    (vault / "Inbox.md").write_text(NOTE)
+    monkeypatch.setattr(os, "chown", chown)
+    vault_parser.create_section("Inbox", "Later")
+    info = (vault / "Inbox.md").stat()
+    assert calls == [(info.st_uid, info.st_gid), (-1, info.st_gid)]

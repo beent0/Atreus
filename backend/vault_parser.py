@@ -1,4 +1,5 @@
 import calendar
+import errno
 import functools
 import secrets
 import stat
@@ -24,6 +25,15 @@ def one_writer(write):
     return locked
 
 
+def _keep_owner(fd: int, old: os.stat_result):
+    """Only root may give a file away, but a member of its group may keep the group."""
+    for owner in (old.st_uid, -1):
+        try:
+            os.chown(fd, owner, old.st_gid)
+            return
+        except (OSError, AttributeError):
+            pass
+
 def write_atomic(path: str, content, follow_link: bool = True):
     """Replaces a file in one step, so a crash leaves the old content or the new, never a part.
     Keeps its mode and, where allowed, its owner. A linked file is written through unless
@@ -44,14 +54,20 @@ def write_atomic(path: str, content, follow_link: bool = True):
         with open(temporary, "xb" if binary else "x", encoding=None if binary else "utf-8") as f:
             if old:
                 os.chmod(f.fileno(), stat.S_IMODE(old.st_mode))
-                try:
-                    os.chown(f.fileno(), old.st_uid, old.st_gid)
-                except (OSError, AttributeError):
-                    pass  # only root may give a file away
+                _keep_owner(f.fileno(), old)
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temporary, target)
+        try:
+            os.replace(temporary, target)
+        except OSError as e:
+            if e.errno not in (errno.EBUSY, errno.EXDEV):
+                raise
+            # A mount point, such as one file bound into a container, cannot be renamed over.
+            with open(target, "wb" if binary else "w", encoding=None if binary else "utf-8") as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
     finally:
         if os.path.lexists(temporary):
             os.remove(temporary)
@@ -317,6 +333,11 @@ def parse_markdown_file(filepath: str, project_name: str,
                     section_override = task_text[start+10:end].strip()
                     task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
                     
+            # A recurring task's past occurrence: its successor carries the rule.
+            repeated = "[repeated::" in task_text
+            if repeated:
+                task_text = re.sub(r"\s*\[repeated::[^\]]*\]", "", task_text).strip()
+
             # 3b. Parse Deadline (⏰ YYYY-MM-DD HH:MM or ⏰ HH:MM or 🚨 ...)
             deadline = None
             is_deadline = False
@@ -391,6 +412,7 @@ def parse_markdown_file(filepath: str, project_name: str,
                 "deadline": deadline,
                 "is_deadline": is_deadline or bool(deadline),
                 "recurring": recurring,
+                "repeated": repeated,
                 "completion_date": completion_date,
                 "labels": labels,
                 "project": project_name,
@@ -556,13 +578,16 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         comp_date = task.get("completion_date") or date.today().isoformat()
         comp = f" ✅ {comp_date}"
         
+    # History of a recurring task; a new rule starts a new series
+    past = " [repeated:: yes]" if task.get("repeated") and not task.get("recurring") else ""
+
     # Section override
     sec = ""
     section = section_name(task.get("section"))
     if section not in ("Default", "Tasks"):
         sec = f" [section:: {section}]"
         
-    return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{sec} ^{task['id']}"
+    return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}"
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 REPEAT_RULE = re.compile(rf"every\s+(day|week|month|{'|'.join(WEEKDAYS)})", re.IGNORECASE)
@@ -578,6 +603,19 @@ def _moved(value: str, move) -> str:
         return move(date.fromisoformat(value[:10])).isoformat() + value[10:]
     except (TypeError, ValueError):
         return value
+
+def _indent(line: str) -> int:
+    """How deep a line sits, a tab reaching the next fourth column as in Markdown."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip())
+
+def _is_checkbox(line: str) -> bool:
+    return re.match(r"\s*- \[.\]", line) is not None
+
+def drop_rules(lines: List[str]) -> List[str]:
+    """Subtasks left in a completed block, whose series now runs in the next occurrence."""
+    rule = r"\s*(?:🔁[^📅⏰🚨🔺⭐🔵✅#\[^]*|\[repeat::[^\]]*\])\s*"
+    return [re.sub(rule, " ", line).rstrip() if _is_checkbox(line) else line for line in lines]
 
 def plan_repeat(task: Dict[str, Any]):
     """When a recurring task comes round again: (the date, a function that moves its dates there).
@@ -616,15 +654,32 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
     `tasks` are the parsed tasks of its file."""
     following, move = plan
     by_id = {t["id"]: t for t in tasks}
+
+    def series(task):
+        return task["parent_id"], task["title"], task["recurring"]
+
+    running = {series(t) for t in tasks if t["recurring"] and not t["completed"]}
     copied = []
+    skipped = None  # the indent of a past occurrence, whose block is left out
     for i, line in enumerate(block):
-        words = line.split()
-        task = by_id.get(words[-1][1:]) if line.lstrip().startswith("- [") else None
-        if not task:
+        if skipped is not None and (not line.strip() or _indent(line) > skipped):
+            continue
+        skipped = None
+        if not _is_checkbox(line):
             copied.append(line)
             continue
+        words = line.split()
+        task = by_id.get(words[-1][1:])
+        if i and task and (task["repeated"] or (task["completed"] and series(task) in running)):
+            skipped = _indent(line)
+            continue
+        if not task:  # a checkbox the parser does not read, such as a tab-indented one
+            line = re.sub(r"- \[.\]", "- [ ]", line, count=1)
+            line = re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", line)
+            copied.append(re.sub(r"\^[\w-]+\s*$", lambda _: f"^{generate_block_id()}", line))
+            continue
         again = {**task, "id": generate_block_id(), "completed": False, "completion_date": None,
-                 "indent_level": len(line) - len(line.lstrip(" ")),
+                 "repeated": False, "indent_level": len(line) - len(line.lstrip(" ")),
                  "section": None if i or task["parent_id"] else task["section"],
                  "due_date": _moved(task["due_date"], move),
                  "deadline": _moved(task["deadline"], move)}
@@ -646,7 +701,7 @@ def set_completed(task_id: str, completed: bool = None):
     task["completed"] = completed
     task["completion_date"] = date.today().isoformat() if completed else None
     if plan:
-        task["recurring"] = None
+        task["recurring"], task["repeated"] = None, True
     save_task(task, repeat=plan)
     return task, plan[0].isoformat() if plan else None
 
@@ -665,8 +720,7 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
         return -1, -1
         
     # Determine the indentation level of the task line
-    task_line = lines[task_idx]
-    task_indent = len(task_line) - len(task_line.lstrip(" "))
+    task_indent = _indent(lines[task_idx])
     
     # Find any trailing lines that are comments or subtasks
     end_idx = task_idx
@@ -675,7 +729,7 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
         if not next_line.strip():
             # Skip empty lines, but continue if there is indented content below them
             continue
-        next_indent = len(next_line) - len(next_line.lstrip(" "))
+        next_indent = _indent(next_line)
         if next_indent > task_indent:
             end_idx = j
         else:
@@ -692,6 +746,12 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     # Checked before a move takes the task out of its old project.
     filepath = project_file(project)
     
+    # The file knows a past occurrence; a client's copy of the task does not.
+    source = old_project or project
+    if not repeat and os.path.exists(project_file(source)):
+        task["repeated"] = any(t["id"] == task_id and t["repeated"]
+                               for t in parse_markdown_file(project_file(source), source))
+
     # Handle project move
     if old_project and old_project != project:
         # 1. Remove from old project
@@ -756,7 +816,8 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     # Format: [new_task_line] + [new_comments] + [existing_subtasks]
     replacement_lines = [new_task_line] + new_comment_lines + existing_subtask_lines
     if repeat:
-        replacement_lines[:0] = next_occurrence_lines(lines[start_idx:end_idx + 1], parsed, repeat)
+        replacement_lines = (next_occurrence_lines(lines[start_idx:end_idx + 1], parsed, repeat)
+                             + [new_task_line] + new_comment_lines + drop_rules(existing_subtask_lines))
     lines[start_idx:end_idx + 1] = replacement_lines
     
     write_atomic(filepath, "\n".join(lines) + "\n")
@@ -768,7 +829,7 @@ def insert_under_heading(lines: List[str], heading_idx: int, new_lines: List[str
     placed above them, the task would adopt them, and deleting it would delete them."""
     at = heading_idx + 1
     for i in range(at, len(lines)):
-        if lines[i].startswith(" ") and lines[i].strip():
+        if lines[i][:1].isspace() and lines[i].strip():
             at = i + 1
         elif lines[i].strip():
             break
@@ -828,7 +889,8 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
 def subtask_lines(children: List[str]) -> List[str]:
     """A task's child lines without its own comments, which are written from the task itself."""
     first = next((i for i, line in enumerate(children) if line.lstrip().startswith("- [")), len(children))
-    return children[first:]
+    # The parser does not read tab-indented notes as comments, so they are kept here.
+    return [line for line in children[:first] if line.startswith("\t")] + children[first:]
 
 def remove_task_from_file(project: str, task_id: str,
                           replacement: List[str] = ()) -> Tuple[bool, List[str]]:
@@ -1021,7 +1083,7 @@ def archive_task(project: str, task_id: str):
         start_idx, end_idx = find_task_in_lines(lines, task_id)
         successor = next_occurrence_lines(lines[start_idx:end_idx + 1], tasks, plan)
         next_due = plan[0].isoformat()
-        task["recurring"] = None
+        task["recurring"], task["repeated"] = None, True
 
     # Force it to be completed
     task["completed"] = True
@@ -1034,6 +1096,9 @@ def archive_task(project: str, task_id: str):
     if not removed:
         return False
         
+    if plan:
+        comments_and_subtasks = drop_rules(comments_and_subtasks)
+
     # 3. Add task to the Archive/{ProjectName}.md file!
     os.makedirs(os.path.dirname(archive_filepath), exist_ok=True)
     

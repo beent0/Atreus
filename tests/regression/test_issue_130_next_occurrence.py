@@ -174,3 +174,81 @@ def test_the_completion_is_logged_once(client, vault):
     write(vault, "## Tasks\n- [ ] Water 🔁 every day ^water1\n")
     client.post("/api/tasks/water1/toggle")
     assert [a["action"] for a in client.get("/api/activity").json()] == ["completed"]
+
+
+def open_titles(client):
+    return sorted(t["title"] for t in open_tasks(client))
+
+
+def series(vault):
+    """Every live recurrence rule in the vault."""
+    return sum(path.read_text().count("🔁") for path in vault.rglob("*.md"))
+
+
+@pytest.mark.parametrize("how", ["toggle", "archive"])
+def test_a_finished_recurring_subtask_is_not_copied_again(client, vault, monkeypatch, how):
+    write(vault, "## Tasks\n- [ ] Clean 📅 2026-03-04 🔁 every week ^parent\n"
+                 "  - [ ] Floor 🔁 every day ^water1\n"
+                 "    - mop\n")
+    complete("toggle", client, monkeypatch)          # the subtask gets its successor
+    complete(how, client, monkeypatch, "parent")     # then the parent does
+    new = [t for t in open_tasks(client) if t["recurring"] == "every week"]
+    children = [t for t in client.get("/api/tasks").json() if t["parent_id"] == new[0]["id"]]
+    assert [(t["title"], t["completed"]) for t in children] == [("Floor", False)]
+    assert series(vault) == 2  # the new parent's and its one subtask's
+
+
+def test_history_is_still_known_after_edits_and_moves(client, vault, monkeypatch):
+    write(vault, "## Tasks\n- [ ] Clean 🔁 every week ^parent\n  - [ ] Floor 🔁 every day ^water1\n")
+    complete("toggle", client, monkeypatch)
+    [old] = [t for t in client.get("/api/tasks").json() if t["id"] == "water1"]
+    assert client.post("/api/tasks", json={**old, "title": "Floors"}).status_code == 200
+    complete("toggle", client, monkeypatch, "water1")  # unticked, it is still the past one
+    complete("toggle", client, monkeypatch, "parent")
+    new = [t for t in open_tasks(client) if t["recurring"] == "every week"][0]
+    assert [t["title"] for t in client.get("/api/tasks").json() if t["parent_id"] == new["id"]] == ["Floor"]
+
+
+def test_history_written_elsewhere_is_not_copied(client, vault, monkeypatch):
+    """Obsidian's Tasks plugin leaves the rule on the finished one."""
+    write(vault, "## Tasks\n- [ ] Clean 🔁 every week ^parent\n"
+                 "  - [ ] Floor 🔁 every day ^floor2\n"
+                 "  - [x] Floor 🔁 every day ✅ 2026-03-03 ^floor1\n")
+    complete("toggle", client, monkeypatch, "parent")
+    assert (vault / "Inbox.md").read_text().count("Floor") == 3
+
+
+@pytest.mark.parametrize("how", ["toggle", "archive"])
+def test_subtasks_of_the_completed_block_stop_repeating(client, vault, monkeypatch, how):
+    write(vault, "## Tasks\n- [ ] Clean 🔁 every week ^water1\n"
+                 "  - [ ] Floor #home 🔁 every day ^floor1\n"
+                 "    - [ ] Corners [repeat:: every month] ^corner\n")
+    complete(how, client, monkeypatch)
+    assert series(vault) == 3  # only the next occurrence's three
+    assert "[repeat::" not in (vault / "Inbox.md").read_text()
+    old = [t for t in client.get("/api/tasks").json() + client.get("/api/archive").json()
+           if t["id"] in ("floor1", "corner")]
+    assert [t["recurring"] for t in old] == [None, None]
+
+
+@pytest.mark.parametrize("how", ["toggle", "archive"])
+def test_tab_indented_children_are_copied(client, vault, monkeypatch, how):
+    write(vault, "## Tasks\n- [ ] Clean 🔁 every week ^water1\n"
+                 "\t- both floors\n"
+                 "\t- [x] Mop ✅ 2026-03-03 ^mop001\n"
+                 "\t\t- hot water\n"
+                 "- [ ] After ^after1\n")
+    complete(how, client, monkeypatch)
+    text = (vault / "Inbox.md").read_text()
+    new = text.split("- [x] Clean")[0].split("- [ ] After")[0]
+    assert "\t- both floors\n\t- [ ] Mop ^" in new and "\t\t- hot water\n" in new
+    assert "mop001" not in new and "✅" not in new
+    everything = "".join(p.read_text() for p in vault.rglob("*.md"))
+    assert everything.count("both floors") == 2 and everything.count("hot water") == 2
+
+
+def test_a_template_forgets_the_history(client, app_dirs):
+    write(app_dirs.vault, "## Tasks\n- [ ] Water 🔁 every day ^water1\n")
+    client.post("/api/tasks/water1/toggle")
+    client.post("/api/templates/export", json={"project_name": "Inbox"})
+    assert "repeated" not in (app_dirs.root / "templates" / "Inbox_template.md").read_text()
