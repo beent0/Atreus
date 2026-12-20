@@ -2911,6 +2911,25 @@ function setupDialogDismissal() {
     });
 }
 
+// Whether the edited task may be written: asks first when it was changed or removed after the
+// form opened, by Obsidian or another device. With no answer from the server, the save itself fails.
+async function mayOverwrite(opened) {
+    let current;
+    try {
+        const res = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) return true;
+        current = (await res.json()).find(t => t.id === opened.id);
+    } catch (err) {
+        console.error("Error checking the task:", err);
+        return true;
+    }
+    if (!current) {
+        return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?');
+    }
+    return JSON.stringify(current) === JSON.stringify(opened)
+        || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
+}
+
 function closeTaskModal() {
     document.getElementById('task-modal').style.display = 'none';
     activeEditingTask = null;
@@ -3124,6 +3143,10 @@ function setupEventListeners() {
         };
         
         const added = !activeEditingTask; // closing the form forgets it
+        if (!added && !await mayOverwrite(activeEditingTask)) {
+            saveButton.disabled = false;
+            return;
+        }
         const result = await sendChange('/tasks', taskPayload);
         saveButton.disabled = false;
         if (result.error) {

@@ -38,6 +38,9 @@ Over the view there is at most one history entry, for whatever is open: the task
 ## Comments
 The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save.
 
+## Changes made elsewhere
+Saving an edit fetches the task again and compares it with how it was when the form opened (`mayOverwrite`). If Obsidian or another device changed it, completed it or deleted it, the app asks before writing over that; a refusal keeps the form open. Nothing is merged, and a change landing between the check and the write is not seen. Other changes (drag and drop, Reschedule, the task menu) do not check.
+
 ## Closing forms
 The task and project forms close with Cancel, the close button, `Escape`, a press on the backdrop, or Back. If closing would drop something typed or changed, it asks first ("Discard your unsaved changes?", `dismiss`). For the task form that is any field, project, section or a comment not yet added, compared with how the form opened. The Reschedule sheet closes without asking.
 
