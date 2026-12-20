@@ -985,23 +985,25 @@ async def assistant_chat(request: ChatRequest):
         return {"response": clean_reply}
     except Exception as e:
         err_str = str(e)
+        # `response` is one line for the chat bubble; `error` is what the user can unfold.
         if "not found" in err_str.lower() or "does not exist" in err_str.lower():
-            error_msg = (
-                f"Connected to Ollama server at `{ollama_url}`, but the model `{ollama_model}` was not found.\n\n"
+            summary = f"Ollama does not have the model `{ollama_model}`."
+            details = (
+                f"Connected to the Ollama server at `{ollama_url}`.\n\n"
                 f"**How to fix this:**\n"
                 f"1. Run `ollama pull {ollama_model}` in your terminal to download the model.\n"
                 f"2. Or go to **Settings** in this app and specify a different, already-pulled model."
             )
         else:
-            error_msg = (
-                f"Could not communicate with your local Ollama server at `{ollama_url}` using model `{ollama_model}`.\n\n"
+            summary = "Could not communicate with your Ollama server."
+            details = (
+                f"Server `{ollama_url}`, model `{ollama_model}`.\n\n"
                 f"**Quick Troubleshooting Guide:**\n"
                 f"1. **Is Ollama running?** Start it with `ollama serve` (or run the Ollama app).\n"
                 f"2. **Docker Network:** If this app is running in Docker, set the Ollama URL to `http://host.docker.internal:11434` in Settings.\n"
-                f"3. **Bind Address:** Make sure Ollama accepts outside requests by setting the environment variable `OLLAMA_HOST=0.0.0.0` before running it on the host.\n\n"
-                f"*(Error details: {err_str})*"
+                f"3. **Bind Address:** Make sure Ollama accepts outside requests by setting the environment variable `OLLAMA_HOST=0.0.0.0` before running it on the host."
             )
-        return {"response": error_msg}
+        return {"response": summary, "error": f"{details}\n\n{err_str}"}
 
 # ----------------- Serve Web Frontend -----------------
 

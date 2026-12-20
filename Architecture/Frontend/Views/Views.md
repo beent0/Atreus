@@ -41,6 +41,15 @@ The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`
 
 Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the Reschedule sheet, the task menu, the assistant, the drawer or the View more popover. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
+## Comments
+The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save.
+
+## Changes made elsewhere
+Saving an edit fetches the task again and compares it with how it was when the form opened (`mayOverwrite`). If Obsidian or another device changed it, completed it or deleted it, the app asks before writing over that; a refusal keeps the form open. Nothing is merged, and a change landing between the check and the write is not seen. Other changes (drag and drop, Reschedule, the task menu) do not check.
+
+## Closing forms
+The task and project forms close with Cancel, the close button, `Escape`, a press on the backdrop, or Back. If closing would drop something typed or changed, it asks first ("Discard your unsaved changes?", `dismiss`). For the task form that is any field, project, section or a comment not yet added, compared with how the form opened. The Reschedule sheet closes without asking.
+
 ## Today header
 On Today the main header takes the `signature` class (`renderDayStatus`): aurora, gold ridge, the date with "N of M done", and a band that spells the status in Elder Futhark (`toRunes`, hidden from screen readers) over the same words in English (`statusPhrase`): "six tasks left", "one task left", "the day is won" or "the day is clear". Other views keep the compact header, with the same aurora and a thin gold ridge along its bottom edge. `th` and `ng` are one rune each.
 

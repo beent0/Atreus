@@ -13,7 +13,7 @@ def test_editing_keeps_the_section(page, server):
     page.select_option("#task-input-project", "Inbox")
     page.locator("#task-form button[type=submit]").click()
 
-    expect(page.get_by_text("Learn the oud")).to_be_visible()
+    expect(page.get_by_text("Learn the oud", exact=True)).to_be_visible()
     lines = note.read_text().splitlines()
     saved = next(i for i, line in enumerate(lines) if "Learn the oud" in line)
     assert saved > lines.index("## Someday"), lines

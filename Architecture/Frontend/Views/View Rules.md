@@ -16,13 +16,16 @@ sources:
 - **Completing** a task: see below.
 - Tasks can be dragged between projects, sections, days and matrix quadrants. Touch screens reschedule with the Reschedule button instead ([[Views]]).
 
+## Deleting and Undo
+Deleting a task, section or project asks first, naming it and how many subtasks or tasks go with it. Then it waits like a completion: what it covers is hidden, the toast offers Undo for 6 s, and only then is the server told (`deleteWithUndo`). Syncs leave the hidden things out. Completions and deletes share the one Undo, so starting either commits the one waiting. Adding a project, section or task, unarchiving, restoring a backup and exporting a template send a waiting delete first (`finishDeletions`), so it cannot remove what they write. A refused delete brings everything back with a message.
+
 ## Changes with Undo
-`applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. Saves go one at a time, and completions and saves wait for each other (`committing`, `saving`), so a task archived meanwhile is skipped rather than written back. There is one toast and one Undo: a change first commits a waiting completion, and a later completion takes the toast over, even from a change still being saved.
+`applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. Saves go one at a time, and completions and saves wait for each other (`committing`, `saving`), so a task archived meanwhile is skipped rather than written back. There is one toast and one Undo: a change first commits a waiting completion or delete, and a later completion takes the toast over, even from a change still being saved.
 
 ## Completing and Undo
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
 The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
-- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitCompletion` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
+- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
 - One completion can be undone at a time: a new one commits the one before.
 - Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done. An answer to a sync asked for before the completion was confirmed is dropped.
 - Hiding or leaving the page commits at once, with a `keepalive` request.
