@@ -2591,11 +2591,10 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 
     select.innerHTML = '';
     if (isInbox) {
+        // The field is hidden, but what it holds is what gets saved.
         const opt = document.createElement('option');
-        opt.value = 'Default';
-        opt.textContent = 'Default';
+        opt.value = opt.textContent = selectedSection || 'Default';
         select.appendChild(opt);
-        select.value = 'Default';
         return;
     }
     
@@ -2610,6 +2609,8 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
         } catch (err) {
             console.error("Error fetching sections for project dropdown:", err);
         }
+        // Another project was picked meanwhile, and the field is that one's now.
+        if (document.getElementById('task-input-project').value !== projectName) return;
     }
     
     if (!sections.includes('Default')) {
@@ -2935,7 +2936,9 @@ function setupEventListeners() {
     document.getElementById('task-input-project').onchange = (e) => {
         const selectedProject = e.target.value;
         if (selectedProject) {
-            updateSectionsDropdownForProject(selectedProject, 'Default');
+            const task = activeEditingTask;
+            updateSectionsDropdownForProject(selectedProject,
+                (task?.project === selectedProject && task.section) || 'Default');
         }
     };
     
