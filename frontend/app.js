@@ -13,6 +13,7 @@ const state = {
     },
     stats: null,
     backups: [],
+    offline: false, // the last fetch of the tasks got no usable answer
     ws: null
 };
 
@@ -241,8 +242,11 @@ async function sayChange(result, done, failed) {
 
 async function syncAllData() {
     try {
-        const tasksRes = await fetch(`${API_BASE}/tasks`);
+        // The time limit is for an address that never answers.
+        const tasksRes = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
+        if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
         state.tasks = hideCompleting(await tasksRes.json());
+        state.offline = false;
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = await projRes.json();
@@ -267,6 +271,9 @@ async function syncAllData() {
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
     } catch (err) {
         console.error("Error syncing data:", err);
+        state.offline = true;
+        renderActiveView();
+        renderDayStatus();
     }
 }
 
@@ -854,8 +861,9 @@ function renderDayStatus() {
     const today = getTodayISO();
     // A completion still waiting for Undo already counts as done.
     const { open, done } = todayProgress(state.tasks, (state.stats?.completed_today || 0) + completing.size, today);
-    const phrase = statusPhrase(open, done);
-    const progress = open + done ? ` · ${done} of ${open + done} done` : '';
+    // Runes spell something true: without the server the day's state is unknown.
+    const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
+    const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
     // Written only on change, so a screen reader is not told again at every sync.
     const gloss = document.getElementById('rune-gloss');
@@ -1068,6 +1076,19 @@ function renderTasksList(taskList) {
     // If no sections or only empty Default section and not in a project, show placeholder
     const totalSectionsCount = Object.keys(sections).length;
     const totalTasksCount = taskList.length;
+    
+    if (totalTasksCount === 0 && state.offline) {
+        flowEl.innerHTML = `
+            <div class="empty-placeholder">
+                <i class="fa-solid fa-plug-circle-xmark empty-icon"></i>
+                <h3>Not connected</h3>
+                <p>Atreus cannot reach your server. Check the server address in Settings.</p>
+                <button type="button" class="btn btn-primary">Open Settings</button>
+            </div>
+        `;
+        flowEl.querySelector('button').onclick = () => switchView('settings');
+        return;
+    }
     
     if (totalTasksCount === 0 && !state.activeProject) {
         flowEl.innerHTML = `
