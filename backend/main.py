@@ -3,6 +3,7 @@ import mimetypes
 import requests
 import re
 import zipfile
+import tempfile
 import asyncio
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
@@ -22,7 +23,7 @@ from backend.vault_parser import (
     set_completed
 )
 from backend.activity_db import (
-    log_action, get_activity_log, get_productivity_stats, 
+    log_action, get_activity_log, get_productivity_stats, copy_db,
     get_setting, set_setting
 )
 
@@ -38,6 +39,8 @@ app.add_middleware(ListedCORS, allow_methods=["*"], allow_headers=["*"])
 
 BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
 COUCH_EXPORT = "couchdb-export.json"  # backups made while CouchDB was supported
+DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
+BACKUP_INTERVAL = 24 * 60 * 60  # seconds between automatic backups
 
 # Active WebSockets clients
 active_connections = set()
@@ -155,11 +158,20 @@ async def startup_event():
     # Initialize Backups Directory
     os.makedirs(BACKUP_DIR, exist_ok=True)
     
-    # Trigger an auto-backup on launch
+    # Trigger an auto-backup on launch, then keep making them
     try:
         create_zip_backup(auto=True)
     except Exception as e:
         print(f"Auto backup failed: {e}")
+    app.state.backups = asyncio.create_task(back_up_periodically())  # held, so it is not collected
+
+async def back_up_periodically():
+    while True:
+        await asyncio.sleep(BACKUP_INTERVAL)
+        try:
+            await asyncio.to_thread(create_zip_backup, auto=True)
+        except Exception as e:
+            print(f"Auto backup failed: {e}")
 
 def require_project_name(name: str):
     """400 for a name that would leave the vault. Call it outside a route's `try`."""
@@ -484,7 +496,13 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     try:
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
             for filepath in files:
-                zipf.write(filepath, os.path.relpath(filepath, vault_path))
+                name = os.path.relpath(filepath, vault_path)
+                if name != DB_ENTRY:
+                    zipf.write(filepath, name)
+            with tempfile.TemporaryDirectory() as folder:
+                copy = os.path.join(folder, "activity.db")
+                copy_db(copy)
+                zipf.write(copy, DB_ENTRY)
     except Exception:
         os.remove(zip_path)  # half a backup is not one
         raise
@@ -534,7 +552,7 @@ def check_restorable(zip_path: str, vault_path: str):
     """400 unless the zip can be read and extracts inside the vault. Changes nothing."""
     try:
         with zipfile.ZipFile(zip_path) as zipf:
-            names = zipf.namelist()
+            names = [n for n in zipf.namelist() if n != DB_ENTRY]
             damaged = zipf.testzip()
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Cannot read the backup: {e}")
@@ -621,7 +639,8 @@ def restore_backup(data: Dict[str, str]):
         # 2. Extract ZIP, replacing linked files rather than writing through them
         with zipfile.ZipFile(zip_path, 'r') as zipf:
             for name in zipf.namelist():
-                extract_atomic(zipf, name, vault_path)
+                if name != DB_ENTRY:
+                    extract_atomic(zipf, name, vault_path)
 
         log_action("backup_restored", "", filename, "Backups")
         trigger_broadcast_sync()
