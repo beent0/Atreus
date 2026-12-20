@@ -3494,6 +3494,13 @@ async function handleSendAIChat() {
         // Remove Loader
         loader.remove();
         
+        if (result.error) {
+            aiMessagesHistory.pop(); // unanswered, so the next question does not repeat it
+            appendAIError(result.response, result.error);
+            container.scrollTop = container.scrollHeight;
+            return;
+        }
+        
         // 3. Append Assistant Response
         appendAIChatBubble(result.response, 'system');
         
@@ -3507,7 +3514,8 @@ async function handleSendAIChat() {
         
     } catch (err) {
         loader.remove();
-        appendAIChatBubble("I encountered an unexpected network error. Please verify the homeserver is running.", 'error');
+        aiMessagesHistory.pop();
+        appendAIError('The assistant sent no reply. Check that the server is running.', String(err.message || err));
         console.error(err);
     }
     
@@ -3520,6 +3528,16 @@ function appendAIChatBubble(text, sender) {
     div.className = `ai-msg ai-msg-${sender}`;
     
     div.innerHTML = renderAssistantMarkdown(text);
+    container.appendChild(div);
+}
+
+// One line, with the rest folded away.
+function appendAIError(summary, details) {
+    const container = document.getElementById('ai-chat-messages-container');
+    const div = document.createElement('div');
+    div.className = 'ai-msg ai-msg-error';
+    div.innerHTML = `${renderAssistantMarkdown(summary)}
+        <details><summary>Details</summary><div>${renderAssistantMarkdown(details)}</div></details>`;
     container.appendChild(div);
 }
 

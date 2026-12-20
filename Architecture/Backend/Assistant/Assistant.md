@@ -18,7 +18,7 @@ sequenceDiagram
     Server-->>Client: clean reply
 ```
 
-Errors come back as an ordinary reply containing troubleshooting text, with status 200.
+A failure also has status 200: `response` is one line and `error` holds the troubleshooting text and the raw error. The chat shows the line with the rest folded under Details, and leaves the unanswered question out of the history it sends ([[Frontend]]).
 
 Detail: [[Prompt and Actions]]
 
