@@ -9,6 +9,8 @@ services:
     environment:
       - OBSIDIAN_VAULT_PATH=/data/vault
       - ATREUS_DB_PATH=/data/activity.db
+      # Your timezone, such as Europe/Lisbon: completion dates and repeats use the server's day.
+      - TZ=${TZ:-UTC}
     volumes:
       # Everything worth keeping lives in ./data and survives updates.
       - ./data:/data

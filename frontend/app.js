@@ -78,6 +78,16 @@ function getTomorrowISO() {
     return addDaysISO(1);
 }
 
+// The local moment a deadline falls due, or null if it has no day.
+function deadlineMoment({ deadline, due_date, due_time }) {
+    if (deadline && deadline.includes('-')) {
+        // A bare date would be read as UTC midnight.
+        return new Date(deadline.includes(' ') ? deadline.replace(' ', 'T') : `${deadline}T00:00`);
+    }
+    const time = deadline || due_time;
+    return due_date && time ? new Date(`${due_date}T${time}`) : null;
+}
+
 function formatDateDMY(dateStr) {
     if (!dateStr) return '';
     const parts = dateStr.split('-');
@@ -1260,13 +1270,7 @@ function renderTasksList(taskList) {
                     let displayStr = task.deadline || task.due_time || 'Hard Deadline';
                     
                     try {
-                        let deadlineDate;
-                        if (task.deadline && task.deadline.includes('-')) {
-                            deadlineDate = new Date(task.deadline.replace(' ', 'T'));
-                        } else if (task.due_date && (task.deadline || task.due_time)) {
-                            const timeVal = task.deadline || task.due_time;
-                            deadlineDate = new Date(`${task.due_date}T${timeVal}`);
-                        }
+                        const deadlineDate = deadlineMoment(task);
                         
                         if (deadlineDate && deadlineDate < new Date() && !task.completed) {
                             isLate = true;
