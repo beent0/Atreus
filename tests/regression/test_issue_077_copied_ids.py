@@ -109,3 +109,29 @@ def test_a_move_cannot_happen_in_the_middle_of_a_scan(vault, monkeypatch):
 
     assert [t["project"] for t in seen] == ["A"]
     assert "t ^x1" in (vault / "B.md").read_text(encoding="utf-8")
+
+
+def test_the_log_names_the_task_of_the_right_note(client, vault):
+    for name, title in (("Daily", "Run"), ("Project", "Swim")):
+        (vault / f"{name}.md").write_text(f"## Tasks\n- [ ] {title} ^review\n", encoding="utf-8")
+    task = next(t for t in client.get("/api/tasks").json() if t["project"] == "Project")
+
+    client.post(f"/api/tasks/Project/{task['id']}/archive")
+    (vault / "Archive" / "Daily.md").write_text("## Tasks\n- [x] Run ^review\n", encoding="utf-8")
+    client.post("/api/tasks/Project/review/unarchive")
+
+    log = client.get("/api/activity").json()
+    assert sorted((e["action"], e["task_title"]) for e in log) == [("completed", "Swim"), ("unarchived", "Swim")]
+
+
+def test_duplicating_a_task_with_a_shared_id_stays_in_its_note(client, vault):
+    block = "  ```\n  - [ ] sample ^abc\n  ```\n"
+    for name in ("Daily", "Project"):
+        (vault / f"{name}.md").write_text(f"- [ ] Run ^review\n{block}", encoding="utf-8")
+    task = next(t for t in client.get("/api/tasks").json() if t["project"] == "Project")
+
+    response = client.post(f"/api/tasks/Project/{task['id']}/duplicate")
+
+    assert response.status_code == 200, response.text
+    assert read(vault, "Daily") == f"- [ ] Run ^review\n{block}"
+    assert read(vault, "Project").count(block) == 2

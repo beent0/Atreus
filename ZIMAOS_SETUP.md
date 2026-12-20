@@ -11,6 +11,9 @@ Open `http://<server-ip>:8000`. There is no login: keep the port off the interne
 
 Tasks are Markdown files in `./data/vault`, which you can open in Obsidian. Settings, backups and templates are also under `./data`; copy that folder to back up the server.
 
+## Timezone
+The server dates completions, counts repeats and tells the assistant today's date by its own clock, which in Docker is UTC. Set your timezone before starting, either in a `.env` file beside `docker-compose.yml` (`TZ=Europe/Lisbon`) or in its `environment`.
+
 ## Reverse proxy and other origins
 Other websites cannot change your tasks through your browser. The app served by Atreus and the Android APK need no setup.
 

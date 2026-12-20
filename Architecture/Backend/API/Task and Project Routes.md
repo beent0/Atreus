@@ -14,6 +14,7 @@ sources:
 | `POST /api/tasks` | Create or update (upsert by `id`; the client generates it) |
 | `POST /api/tasks/{id}/toggle` | Flip completion |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
+| `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
 | `POST /api/tasks/{project}/{id}/archive` | Complete and archive |
 | `POST /api/tasks/{project}/{id}/unarchive` | Restore as incomplete |
 | `GET /api/archive` | Archived tasks, newest completion first |
@@ -40,7 +41,8 @@ Completing an open task through `toggle`, `archive` or the assistant's `COMPLETE
 
 ## Behaviour
 - Changes call `trigger_broadcast_sync()`; most also call `log_action()`.
-- Route handlers wrap errors broadly, so an intended 400 or 404 raised inside them reaches the client as 500. Project names are checked before that.
+- A missing task, project or section is 404 and a refused create is 400; anything unexpected is 500. Each handler re-raises `HTTPException` before its broad `except`.
+- Archiving an open task logs `completed`; one ticked earlier was logged then ([[Settings and Activity]]).
 
 Related: [[Storage]], [[Views]]
 

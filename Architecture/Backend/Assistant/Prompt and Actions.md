@@ -12,7 +12,7 @@ sources:
 Built per request by `build_assistant_system_prompt`: today's date, projects with active counts, **every task**, the action syntax, then `ai_custom_instructions`.
 
 ## Actions
-`[ACTION: NAME | key: value | …]`, run by `parse_and_execute_assistant_actions`.
+`[ACTION: NAME | key: value | …]`, run by `parse_and_execute_assistant_actions`. A value may hold pairs of square brackets, not nested ones; a lone `]` ends the tag.
 
 | Name | Keys |
 | --- | --- |

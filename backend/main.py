@@ -3,6 +3,7 @@ import mimetypes
 import requests
 import re
 import zipfile
+import tempfile
 import asyncio
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
@@ -14,15 +15,15 @@ from backend.origins import ListedCORS, OriginGuard
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
-    get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden, find_task,
+    get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden, find_task, block_id,
     archive_task, get_archived_tasks, unarchive_task,
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
     outlasts_the_notes, one_writer, vault_lock, write_atomic,
-    set_completed
+    set_completed, duplicate_task
 )
 from backend.activity_db import (
-    log_action, get_activity_log, get_productivity_stats, 
+    log_action, get_activity_log, get_productivity_stats, copy_db,
     get_setting, set_setting
 )
 
@@ -38,6 +39,8 @@ app.add_middleware(ListedCORS, allow_methods=["*"], allow_headers=["*"])
 
 BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
 COUCH_EXPORT = "couchdb-export.json"  # backups made while CouchDB was supported
+DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
+BACKUP_INTERVAL = 24 * 60 * 60  # seconds between automatic backups
 
 # Active WebSockets clients
 active_connections = set()
@@ -155,11 +158,20 @@ async def startup_event():
     # Initialize Backups Directory
     os.makedirs(BACKUP_DIR, exist_ok=True)
     
-    # Trigger an auto-backup on launch
+    # Trigger an auto-backup on launch, then keep making them
     try:
         create_zip_backup(auto=True)
     except Exception as e:
         print(f"Auto backup failed: {e}")
+    app.state.backups = asyncio.create_task(back_up_periodically())  # held, so it is not collected
+
+async def back_up_periodically():
+    while True:
+        await asyncio.sleep(BACKUP_INTERVAL)
+        try:
+            await asyncio.to_thread(create_zip_backup, auto=True)
+        except Exception as e:
+            print(f"Auto backup failed: {e}")
 
 def require_project_name(name: str):
     """400 for a name that would leave the vault. Call it outside a route's `try`."""
@@ -224,6 +236,8 @@ def upsert_task(task: TaskModel):
                 
         trigger_broadcast_sync()
         return {"status": "success", "task": task}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -239,6 +253,8 @@ def toggle_task(task_id: str):
         
         trigger_broadcast_sync()
         return {"status": "success", "task": task, "next_due": next_due}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -258,6 +274,24 @@ def delete_task_endpoint(project: str, task_id: str):
             
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/tasks/{project:path}/{task_id}/duplicate", dependencies=IN_VAULT)
+def duplicate_task_endpoint(project: str, task_id: str):
+    try:
+        copy_id = duplicate_task(project, task_id)
+        if not copy_id:
+            raise HTTPException(status_code=404, detail="Task not found")
+        copy = next((t for t in get_all_tasks() if t["id"] == copy_id), None)
+        if copy:
+            log_action("created", copy_id, copy["title"], project, {"priority": copy["priority"]})
+        trigger_broadcast_sync()
+        return {"status": "success", "id": copy_id}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -271,24 +305,36 @@ def list_archive():
 @app.post("/api/tasks/{project:path}/{task_id}/archive", dependencies=IN_VAULT)
 def archive_task_endpoint(project: str, task_id: str):
     try:
-        archived = archive_task(project, task_id)
+        with vault_lock:
+            task = find_task(get_all_tasks(), task_id, project)
+            archived = archive_task(project, task_id)
         if not archived:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
+        # One ticked before now was logged then.
+        if task and not task["completed"]:
+            log_action("completed", task_id, task["title"], project, {"priority": task["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", **archived}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/tasks/{project:path}/{task_id}/unarchive", dependencies=IN_VAULT)
 def unarchive_task_endpoint(project: str, task_id: str):
     try:
-        success = unarchive_task(project, task_id)
+        with vault_lock:
+            task = next((t for t in get_archived_tasks()
+                         if t["id"] == block_id(task_id) and t["project"] == project), None)
+            success = unarchive_task(project, task_id)
         if not success:
             raise HTTPException(status_code=404, detail="Task not found in archive or could not be unarchived")
         # Log unarchived event
-        log_action("unarchived", task_id, "", project)
+        log_action("unarchived", task_id, task["title"] if task else "", project)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -311,6 +357,8 @@ def add_project(project: ProjectModel):
         log_action("project_created", "", project.name, project.name)
         trigger_broadcast_sync()
         return {"status": "success", "project": project.name}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -330,6 +378,8 @@ def add_section(project_name: str, section: SectionModel):
         log_action("section_created", "", section.name, project_name)
         trigger_broadcast_sync()
         return {"status": "success", "section": section.name}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -342,6 +392,8 @@ def edit_section(project_name: str, payload: RenameSectionModel):
         log_action("section_renamed", "", f"{payload.old_name} -> {payload.new_name}", project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -354,6 +406,8 @@ def remove_section(project_name: str, section_name: str):
         log_action("section_deleted", "", section_name, project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -365,6 +419,8 @@ def remove_project(project_name: str):
         log_action("project_deleted", "", project_name, project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -463,7 +519,13 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     try:
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
             for filepath in files:
-                zipf.write(filepath, os.path.relpath(filepath, vault_path))
+                name = os.path.relpath(filepath, vault_path)
+                if name != DB_ENTRY:
+                    zipf.write(filepath, name)
+            with tempfile.TemporaryDirectory() as folder:
+                copy = os.path.join(folder, "activity.db")
+                copy_db(copy)
+                zipf.write(copy, DB_ENTRY)
     except Exception:
         os.remove(zip_path)  # half a backup is not one
         raise
@@ -504,6 +566,8 @@ def trigger_backup(background_tasks: BackgroundTasks):
         filename = create_zip_backup(auto=False)
         log_action("backup_created", "", filename, "Backups")
         return {"status": "success", "filename": filename}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -511,7 +575,7 @@ def check_restorable(zip_path: str, vault_path: str):
     """400 unless the zip can be read and extracts inside the vault. Changes nothing."""
     try:
         with zipfile.ZipFile(zip_path) as zipf:
-            names = zipf.namelist()
+            names = [n for n in zipf.namelist() if n != DB_ENTRY]
             damaged = zipf.testzip()
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Cannot read the backup: {e}")
@@ -598,7 +662,8 @@ def restore_backup(data: Dict[str, str]):
         # 2. Extract ZIP, replacing linked files rather than writing through them
         with zipfile.ZipFile(zip_path, 'r') as zipf:
             for name in zipf.namelist():
-                extract_atomic(zipf, name, vault_path)
+                if name != DB_ENTRY:
+                    extract_atomic(zipf, name, vault_path)
 
         log_action("backup_restored", "", filename, "Backups")
         trigger_broadcast_sync()
@@ -832,7 +897,8 @@ Be helpful, concise, and focused on maximum productivity. Your responses are ren
 
 @one_writer
 def parse_and_execute_assistant_actions(response_text: str) -> str:
-    pattern = r"\[ACTION:\s*(\w+)\s*\|\s*([^\]]+)\]"
+    # A value may hold a pair of brackets, as in "Fix [bug] today".
+    pattern = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
     actions = re.findall(pattern, response_text)
     
     for action_type, params_str in actions:

@@ -15,9 +15,9 @@ sources:
 | `POST /api/backups` | Back up now; 500 if there is nothing to save |
 | `POST /api/backups/restore` | **Delete the vault's notes**, then extract the chosen zip |
 
-Zips go to `backups/`, named `auto_…` (made at startup), `manual_…` or `pre_restore_…` (made by a restore). The newest 10 of each kind are kept, and an existing zip is never overwritten. A failed startup backup is printed and does not stop the server.
+Zips go to `backups/`, named `auto_…` (made at startup and then every 24 hours while the server runs, `BACKUP_INTERVAL`), `manual_…` or `pre_restore_…` (made by a restore). The newest 10 of each kind are kept, and an existing zip is never overwritten. A failed automatic backup is printed and does not stop the server.
 
-A backup holds the vault's files, and fails if there are none. A zip holding `couchdb-export.json`, made while CouchDB was supported, is rejected with 400 (see [[Storage]]).
+A backup holds the vault's files, and fails if there are none. It also holds a consistent copy of the settings and activity database as `.atreus/activity.db` (`DB_ENTRY`, `copy_db`). Restore skips that entry: settings and activity are not rolled back, and it is never written into the vault. To recover them, stop the server and copy the file over `activity.db` ([[Settings and Activity#Where they live]]). A zip holding `couchdb-export.json`, made while CouchDB was supported, is rejected with 400 (see [[Storage]]).
 
 ## Restore
 Nothing in the vault changes if a check fails:
