@@ -16,8 +16,24 @@ const state = {
     ws: null
 };
 
-let SERVER_URL = localStorage.getItem('atreus_server_url') || '';
-let API_BASE = SERVER_URL ? `${SERVER_URL.replace(/\/+$/, '')}/api` : '/api';
+// Without a scheme, fetch would read the address as a path inside the app.
+function normalizeServerUrl(value) {
+    const url = value.trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+    return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`;
+}
+
+let SERVER_URL = normalizeServerUrl(localStorage.getItem('atreus_server_url') || '');
+let API_BASE = SERVER_URL ? `${SERVER_URL}/api` : '/api';
+
+async function reachesServer(url) {
+    try {
+        const res = await fetch(`${url}/api/settings`, { signal: AbortSignal.timeout(8000) });
+        return res.ok && typeof (await res.json()) === 'object';
+    } catch (err) {
+        console.error("Server check failed:", err);
+        return false;
+    }
+}
 
 // ================= HTML HELPERS =================
 // Data put into an HTML string goes through this, in element text and in quoted attributes.
@@ -158,16 +174,8 @@ function setupWebSocket() {
         wsReconnectTimeout = null;
     }
 
-    let wsUrl = '';
-    const savedServerUrl = localStorage.getItem('atreus_server_url') || '';
-    if (savedServerUrl) {
-        const normalizedUrl = savedServerUrl.replace(/\/+$/, '');
-        const wsProtocol = normalizedUrl.startsWith('https:') ? 'wss:' : 'ws:';
-        wsUrl = `${normalizedUrl.replace(/^https?:\/\//, `${wsProtocol}://`)}/ws`;
-    } else {
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        wsUrl = `${protocol}//${window.location.host}/ws`;
-    }
+    const base = SERVER_URL || window.location.origin;
+    const wsUrl = `${base.replace(/^http/i, 'ws')}/ws`;
     
     try {
         state.ws = new WebSocket(wsUrl);
@@ -3023,9 +3031,12 @@ function setupEventListeners() {
                     showToast(addedMessage(taskPayload));
                 }
                 await syncAllData();
+            } else {
+                alert("The task was not saved: the server refused it.");
             }
         } catch (err) {
             console.error(err);
+            alert("The task was not saved: the server did not answer. Check the server address in Settings.");
         }
     };
     
@@ -3118,9 +3129,12 @@ function setupEventListeners() {
     document.getElementById('settings-form').onsubmit = async (e) => {
         e.preventDefault();
         
-        const newServerUrl = document.getElementById('setting-server-url').value.trim();
-        const oldServerUrl = localStorage.getItem('atreus_server_url') || '';
-        if (newServerUrl !== oldServerUrl) {
+        const newServerUrl = normalizeServerUrl(document.getElementById('setting-server-url').value);
+        if (newServerUrl !== SERVER_URL) {
+            if (newServerUrl && !await reachesServer(newServerUrl)) {
+                alert(`Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
+                return;
+            }
             localStorage.setItem('atreus_server_url', newServerUrl);
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
