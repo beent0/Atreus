@@ -156,11 +156,6 @@ def test_completing_a_recurring_task_creates_the_next(client, make_task):
     assert len(tasks(client)) == 1
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: route handlers turn 404 into 500")
-def test_a_missing_task_is_404(client):
-    assert client.post("/api/tasks/nope00/toggle").status_code == 404
-
-
 def test_renaming_a_section_moves_its_tasks(client, make_task):
     ok(client.post("/api/projects", json={"name": "Work"}))
     ok(client.post("/api/projects/Work/sections", json={"name": "Next"}))

@@ -218,6 +218,8 @@ def upsert_task(task: TaskModel):
                 
         trigger_broadcast_sync()
         return {"status": "success", "task": task}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -233,6 +235,8 @@ def toggle_task(task_id: str):
         
         trigger_broadcast_sync()
         return {"status": "success", "task": task, "next_due": next_due}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -252,6 +256,8 @@ def delete_task_endpoint(project: str, task_id: str):
             
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -270,6 +276,8 @@ def archive_task_endpoint(project: str, task_id: str):
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
         trigger_broadcast_sync()
         return {"status": "success", **archived}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -283,6 +291,8 @@ def unarchive_task_endpoint(project: str, task_id: str):
         log_action("unarchived", task_id, "", project)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -305,6 +315,8 @@ def add_project(project: ProjectModel):
         log_action("project_created", "", project.name, project.name)
         trigger_broadcast_sync()
         return {"status": "success", "project": project.name}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -324,6 +336,8 @@ def add_section(project_name: str, section: SectionModel):
         log_action("section_created", "", section.name, project_name)
         trigger_broadcast_sync()
         return {"status": "success", "section": section.name}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -336,6 +350,8 @@ def edit_section(project_name: str, payload: RenameSectionModel):
         log_action("section_renamed", "", f"{payload.old_name} -> {payload.new_name}", project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -348,6 +364,8 @@ def remove_section(project_name: str, section_name: str):
         log_action("section_deleted", "", section_name, project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -359,6 +377,8 @@ def remove_project(project_name: str):
         log_action("project_deleted", "", project_name, project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -498,6 +518,8 @@ def trigger_backup(background_tasks: BackgroundTasks):
         filename = create_zip_backup(auto=False)
         log_action("backup_created", "", filename, "Backups")
         return {"status": "success", "filename": filename}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
