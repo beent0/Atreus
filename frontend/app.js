@@ -1255,62 +1255,7 @@ function renderTasksList(taskList, completed = []) {
                 // Build task tags list
                 let tagsHtml = '';
                 
-                // Due date & time tag
-                // Today's own list does not repeat "Today" on every row.
-                const impliedDate = onToday && task.due_date === getTodayISO();
-                if ((task.due_date && !impliedDate) || task.due_time) {
-                    const dateStr = task.due_date && !impliedDate ? formatDateFriendly(task.due_date) : '';
-                    const timeStr = task.due_time ? task.due_time : '';
-                    const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
-                    const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
-                    tagsHtml += `
-                        <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
-                        </span>
-                    `;
-                }
-                
-                // Hard Deadline tag
-                if (task.is_deadline || task.deadline) {
-                    let isLate = false;
-                    let displayStr = task.deadline || task.due_time || 'Hard Deadline';
-                    
-                    try {
-                        let deadlineDate;
-                        if (task.deadline && task.deadline.includes('-')) {
-                            deadlineDate = new Date(task.deadline.replace(' ', 'T'));
-                        } else if (task.due_date && (task.deadline || task.due_time)) {
-                            const timeVal = task.deadline || task.due_time;
-                            deadlineDate = new Date(`${task.due_date}T${timeVal}`);
-                        }
-                        
-                        if (deadlineDate && deadlineDate < new Date() && !task.completed) {
-                            isLate = true;
-                        }
-                        
-                        if (deadlineDate && !task.completed) {
-                            const diffMs = deadlineDate - new Date();
-                            if (diffMs > 0 && diffMs < 86400000) {
-                                const diffMins = Math.round(diffMs / 60000);
-                                const hours = Math.floor(diffMins / 60);
-                                const mins = diffMins % 60;
-                                displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
-                            } else if (task.deadline && task.deadline.includes('-')) {
-                                displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
-                            } else {
-                                displayStr = `Deadline: ${displayStr}`;
-                            }
-                        }
-                    } catch (e) {
-                        console.error(e);
-                    }
-                    
-                    tagsHtml += `
-                        <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
-                        </span>
-                    `;
-                }
+                tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
                 
                 // Recur tag
                 if (task.recurring) {
@@ -1401,6 +1346,67 @@ function renderTasksList(taskList, completed = []) {
         addSecContainer.appendChild(btnAddSec);
         flowEl.appendChild(addSecContainer);
     }
+}
+
+// The date, time and deadline chips of a row. `impliedDate` is the day the list is headed
+// by, which its rows do not repeat.
+function dateTags(task, impliedDate = null) {
+    let tags = '';
+    const implied = task.due_date && task.due_date === impliedDate;
+    if ((task.due_date && !implied) || task.due_time) {
+        const dateStr = task.due_date && !implied ? formatDateFriendly(task.due_date) : '';
+        const timeStr = task.due_time ? task.due_time : '';
+        const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
+        const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
+        tags += `
+            <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
+                <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
+            </span>
+        `;
+    }
+    
+    // Hard Deadline tag
+    if (task.is_deadline || task.deadline) {
+        let isLate = false;
+        let displayStr = task.deadline || task.due_time || 'Hard Deadline';
+        
+        try {
+            let deadlineDate;
+            if (task.deadline && task.deadline.includes('-')) {
+                deadlineDate = new Date(task.deadline.replace(' ', 'T'));
+            } else if (task.due_date && (task.deadline || task.due_time)) {
+                const timeVal = task.deadline || task.due_time;
+                deadlineDate = new Date(`${task.due_date}T${timeVal}`);
+            }
+            
+            if (deadlineDate && deadlineDate < new Date() && !task.completed) {
+                isLate = true;
+            }
+            
+            if (deadlineDate && !task.completed) {
+                const diffMs = deadlineDate - new Date();
+                if (diffMs > 0 && diffMs < 86400000) {
+                    const diffMins = Math.round(diffMs / 60000);
+                    const hours = Math.floor(diffMins / 60);
+                    const mins = diffMins % 60;
+                    displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
+                } else if (task.deadline && task.deadline.includes('-')) {
+                    displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
+                } else {
+                    displayStr = `Deadline: ${displayStr}`;
+                }
+            }
+        } catch (e) {
+            console.error(e);
+        }
+        
+        tags += `
+            <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
+                <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
+            </span>
+        `;
+    }
+    return tags;
 }
 
 // The time a task is set for today, sorting the ones without any after the rest.
@@ -1518,7 +1524,8 @@ function renderUpcomingTimeline() {
         d.setDate(today.getDate() + i);
         const iso = toLocalISO(d);
         
-        const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed);
+        const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed)
+            .sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
         
         days.push({
             dateStr: iso,
@@ -1548,6 +1555,7 @@ function renderUpcomingTimeline() {
         // Render overdue tasks in it
         const originalActive = state.activeProject;
         state.activeProject = null; // force project tag labels
+        overdueTasks.sort((a, b) => a.due_date.localeCompare(b.due_date) || timeOfDay(a).localeCompare(timeOfDay(b)));
         renderTasksListIntoFlow(overdueTasks, overdueBlock.querySelector('.tasks-flow'));
         state.activeProject = originalActive;
     }
@@ -1608,13 +1616,13 @@ function renderUpcomingTimeline() {
         } else {
             const originalActive = state.activeProject;
             state.activeProject = null;
-            renderTasksListIntoFlow(day.tasks, block.querySelector('.tasks-flow'));
+            renderTasksListIntoFlow(day.tasks, block.querySelector('.tasks-flow'), day.dateStr);
             state.activeProject = originalActive;
         }
     });
 }
 
-function renderTasksListIntoFlow(taskList, flowEl) {
+function renderTasksListIntoFlow(taskList, flowEl, impliedDate = null) {
     taskList.forEach(task => {
         const item = document.createElement('div');
         const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
@@ -1646,6 +1654,7 @@ function renderTasksListIntoFlow(taskList, flowEl) {
             <div class="task-details">
                 <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
+                    ${dateTags(task, impliedDate)}
                     <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
                     ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}</span>` : ''}
                 </div>
@@ -1822,7 +1831,7 @@ function renderCalendarDayPanel() {
     if (tasks.length === 0) {
         flowEl.innerHTML = '<div class="input-tip">No tasks on this day</div>';
     } else {
-        renderTasksListIntoFlow(tasks, flowEl);
+        renderTasksListIntoFlow(tasks, flowEl, date);
     }
 }
 
