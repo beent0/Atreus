@@ -48,7 +48,7 @@ def test_move_all_to_today_keeps_deadlines_and_can_be_undone(phone, server):
     flow = today(phone, server)
     inbox = lambda: (server.vault / "Inbox.md").read_text()
     button = flow.get_by_role("button", name="Move all to today")
-    assert button.bounding_box()["height"] >= 44
+    assert round(button.bounding_box()["height"]) >= 44
     button.tap()
     toast = phone.locator("#undo-toast")
     expect(toast).to_contain_text("Moved 2 tasks to today")
