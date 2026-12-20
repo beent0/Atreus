@@ -133,7 +133,9 @@ def test_assistant_explains_an_unreachable_ollama(client, monkeypatch):
 
     monkeypatch.setattr(main, "call_ollama_sync", ollama)
     body = {"messages": [{"role": "user", "content": "help"}]}
-    assert "Could not communicate" in ok(client.post("/api/assistant/chat", json=body))["response"]
+    reply = ok(client.post("/api/assistant/chat", json=body))
+    assert "Could not communicate" in reply["response"] and "\n" not in reply["response"]
+    assert "Connection failed" in reply["error"] and "ollama serve" in reply["error"]
 
 
 @pytest.mark.parametrize("path,body", [

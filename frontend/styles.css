@@ -1301,6 +1301,7 @@ body {
 .header-ai-btn,
 .fab-add,
 .cal-day-count,
+.cal-day-deadline,
 .cal-day-panel {
     display: none;
 }
@@ -1808,6 +1809,28 @@ body {
     border-bottom: 1px solid rgba(255, 255, 255, 0.03);
 }
 
+.modal-comments-list .comment-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.modal-comments-list .comment-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* The list scrolls rather than squashing its items. */
+.modal-comments-list .comment-item {
+    flex-shrink: 0;
+}
+
+.modal-comments-list .btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+}
+
 .modal-comments-list .comment-item:last-child {
     border-bottom: none;
     padding-bottom: 0;
@@ -1818,11 +1841,19 @@ body {
     gap: 8px;
 }
 
+.form-error {
+    flex-basis: 100%;
+    color: var(--war-text);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
 /* Sticks to the bottom of the scrolling form; the negative values cancel the form's padding. */
 .modal-footer {
     position: sticky;
     bottom: -24px;
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 12px;
     margin: 24px -24px -24px;
@@ -2011,6 +2042,8 @@ body {
 
 .ai-msg {
     max-width: 85%;
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
     padding: 12px 16px;
     border-radius: var(--border-radius-md);
     font-size: 13px;
@@ -2037,6 +2070,11 @@ body {
     border: 1px solid var(--war);
     color: var(--war-text);
     align-self: flex-start;
+}
+
+.ai-msg-error summary {
+    cursor: pointer;
+    padding: 8px 0;
 }
 
 .ai-suggestions {
@@ -2674,6 +2712,14 @@ body {
         font-weight: 700;
         color: var(--accent);
     }
+    /* A triangle, as on the deadline chip, so it is not told by colour alone. */
+    .cal-day-deadline {
+        display: block;
+        width: 10px;
+        height: 8px;
+        background: var(--war-text);
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    }
     .cal-day-panel {
         display: flex;
         flex-direction: column;
@@ -2796,4 +2842,10 @@ body {
 .quick-add-preview strong {
     color: var(--accent);
     font-weight: 600;
+}
+
+.query-error {
+    margin: 8px 0 0;
+    color: var(--war-text);
+    font-size: 13px;
 }

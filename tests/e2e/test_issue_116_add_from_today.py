@@ -47,8 +47,8 @@ def test_other_views_leave_the_date_empty(phone, server):
     expect(phone.locator("#undo-toast-text")).to_have_text("Added to Inbox")
 
 
-def test_editing_a_task_says_nothing(phone, server):
+def test_editing_a_task_is_not_reported_as_added(phone, server):
     row(phone, "Water the plants").locator(".task-details").tap()
     save(phone, "Water the roses")
     expect(row(phone, "Water the roses")).to_be_visible()
-    expect(phone.locator("#undo-toast-text")).to_be_empty()
+    expect(phone.locator("#undo-toast-text")).to_have_text("Saved \u201cWater the roses\u201d")

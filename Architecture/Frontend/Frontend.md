@@ -28,9 +28,12 @@ One global `state` object holds tasks, projects, settings and the active view. R
 Nothing loads from another host: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know.
 
 ## Task form
-The edit form shows the due date, one time (`due_time`, else the time in the deadline) and, while the deadline box is checked, a deadline date, empty when the deadline follows the due date (`deadlineFormDate`). Saving keeps the task's deadline as it is unless one of these or the box changes; a deadline on its own day stays there when the due date changes (`resolveDeadline`). The time of such a deadline is not saved as a due time when the task has none (`resolveDueTime`). A checked box with no deadline to keep takes the deadline date or due date and the time, or `23:59` when all are empty. How it is written: [[Task Line Format]].
+The edit form shows the due date, one time (`due_time`, else the time in the deadline) and, while the deadline box is checked, a deadline date, empty when the deadline follows the due date (`deadlineFormDate`). Saving keeps the task's deadline as it is unless one of these or the box changes; a deadline on its own day stays there when the due date changes (`resolveDeadline`). The time of such a deadline is not saved as a due time when the task has none (`resolveDueTime`). A checked box with no deadline to keep takes the deadline date or due date and the time, or `23:59` when all are empty. How it is written: [[Task Line Format]]. The section field is hidden for Inbox but still holds the task's section, so an edit leaves it under its heading.
 
 Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
+
+## Saving
+Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. The toast says how it went (`sayChange`, `reportChanges`). The task and project forms show a refusal above their buttons and stay open, and Save is off until the server has answered. Until then the form cannot be dismissed either (Cancel, the close button, `Escape`, the backdrop, Back), and a save waits 20 s at most (`SAVE_TIMEOUT_MS`). The task form is read in full before the first wait, and a late answer closes only the form it was sent from (`forms`).
 
 ## Keyboard and screen readers
 - Navigation entries, project names included, are `<button>`s inside the list items. The focus ring is drawn inside them, as the sidebar clips.

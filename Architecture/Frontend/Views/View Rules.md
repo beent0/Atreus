@@ -11,23 +11,27 @@ sources:
 - **List sorting** (`task_sort_order`): `priority_then_due` (default), `due_then_priority`, `project_then_priority`.
 - **Priority Matrix**: important means priority 1 or 2. Urgent means labelled `urgent`, or due today or earlier and not labelled `not-urgent`.
 - **Matrix drop** (`matrixMove`): changes only what the quadrant asks for. Important raises priority 3 or 4 to 2. Urgent sets the due date to today, not urgent to tomorrow, and an `urgent` or `not-urgent` label in the way is removed; no label is added. A priority is never lowered, so a task of priority 1 or 2 is refused by Q3 and Q4, with the reason in the toast. A deadline keeps its day, except a recurring task's time-only one, which follows the due date (`dueDateChange`). The toast says what changed and offers Undo.
-- **Workload**: the grid shows the current year, and past 17 December or so the next one too, to reach 8 weeks ahead. A day's weight sums tasks due that day or in the 4 days after it, as `(5 - priority) × (1 - 0.2 × days away)`. With `carry_over_overdue`, overdue tasks add to today at factor 1.2. Two or more tasks due on one day is flagged as a bottleneck.
+- **Workload**: the grid opens on the current week and the 8 weeks after today. "This year" shows the calendar year instead, and past 17 December or so the next one too, to reach those weeks. With `carry_over_overdue`, the list of bottlenecks leaves out past days, whose tasks are under today. A day's weight sums tasks due that day or in the 4 days after it, as `(5 - priority) × (1 - 0.2 × days away)`. With `carry_over_overdue`, overdue tasks add to today at factor 1.2. Two or more tasks due on one day is flagged as a bottleneck.
 - **Deadlines** (`deadlineMoment`): a deadline with no time falls due at local midnight, the start of its day. Under 24 hours ahead the row counts down.
 - **Completing** a task: see below.
 - Tasks can be dragged between projects, sections, days and matrix quadrants. Touch screens reschedule with the Reschedule button instead ([[Views]]).
 
+## Deleting and Undo
+Deleting a task, section or project asks first, naming it and how many subtasks or tasks go with it. Then it waits like a completion: what it covers is hidden, the toast offers Undo for 6 s, and only then is the server told (`deleteWithUndo`). Syncs leave the hidden things out. Completions and deletes share the one Undo, so starting either commits the one waiting. Adding a project, section or task, unarchiving, restoring a backup and exporting a template send a waiting delete first (`finishDeletions`), so it cannot remove what they write. A refused delete brings everything back with a message.
+
 ## Changes with Undo
-`applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. Saves go one at a time, and completions and saves wait for each other (`committing`, `saving`), so a task archived meanwhile is skipped rather than written back. There is one toast and one Undo: a change first commits a waiting completion, and a later completion takes the toast over, even from a change still being saved.
+`applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. Saves go one at a time, and completions and saves wait for each other (`committing`, `saving`), so a task archived meanwhile is skipped rather than written back. There is one toast and one Undo: a change first commits a waiting completion or delete, and a later completion takes the toast over, even from a change still being saved.
 
 ## Completing and Undo
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
 The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
-- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitCompletion` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
+- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
 - One completion can be undone at a time: a new one commits the one before.
-- Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done.
+- Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done. An answer to a sync asked for before the completion was confirmed is dropped.
 - Hiding or leaving the page commits at once, with a `keepalive` request.
 - The commit uses the project the task is in by then. A task meanwhile completed elsewhere is not toggled back.
-- If the commit fails, the row returns with a message.
+- If the commit fails, the row returns with a message. A task no longer listed at all, as a subtask archived with its parent, is not a failure.
+- A commit is written to `localStorage.atreus_unsent_completions` until the server answers or Undo is used. One that got no answer as the page was closing or hidden is named in a toast ("May not have been saved") after the first load of the next start (`reportUnsentCompletions`), unless the task is by then completed, gone or due another day. It is never sent again, as the task may since have been undone or restored.
 - Unticking a completed task acts at once.
 
 Up: [[Views]]

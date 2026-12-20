@@ -13,6 +13,7 @@ const state = {
     },
     stats: null,
     backups: [],
+    offline: false, // the last fetch of the tasks got no usable answer
     ws: null
 };
 
@@ -151,13 +152,14 @@ async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
     await fetchSettings();
-    await syncAllData();
+    const loaded = await syncAllData();
     setupWebSocket();
     renderSidebar();
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
-    const route = parseRoute(location.hash, state.projects);
+    // With nothing loaded there is no list to check the address against, so it is kept.
+    const route = parseRoute(location.hash, loaded ? state.projects : null);
     switchView(route.view, route.project, { history: 'replace' });
 
     // Auto-refresh when tab/window gains focus or becomes visible
@@ -225,40 +227,94 @@ function hideSyncBanner() {
     if (banner) banner.style.display = 'none';
 }
 
-// What a 409 means: the app's copy of a task no longer says which one is meant.
-const TASK_CHANGED = 'It changed meanwhile: close it, and open it again from the list.';
-
 // ================= API WRAPPERS =================
-async function syncAllData() {
+// Sends a change. The server's reply, or `{error}` saying why nothing was changed.
+// A form cannot be closed while it saves, so no save may wait for ever.
+const SAVE_TIMEOUT_MS = 20000;
+
+// `keepalive` lets the request outlive a page that is closing.
+async function sendChange(path, body, method = 'POST', keepalive = false) {
     try {
-        const tasksRes = await fetch(`${API_BASE}/tasks`);
+        const options = { method, keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) };
+        if (body !== undefined) {
+            Object.assign(options, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        }
+        const res = await fetch(`${API_BASE}${path}`, options);
+        const result = await res.json().catch(() => ({}));
+        if (res.ok && result.status === 'success') return result;
+        // The server wraps some refusals as "400: …".
+        const detail = typeof result.detail === 'string' ? result.detail.replace(/^\d{3}: /, '') : '';
+        return { error: detail || 'the server refused it' };
+    } catch (err) {
+        console.error(`Error sending ${method} ${path}:`, err);
+        return { error: 'the server did not answer' };
+    }
+}
+
+// Says in the toast how a change went, then fetches the data: after a refusal too, as a
+// dragged task has already moved here.
+async function sayChange(result, done, failed) {
+    reportChanges(done, result.error && `${failed}: ${result.error}`);
+    await syncAllData();
+}
+
+let lastSync = 0;    // numbers each sync as it starts
+let newestSync = 0;  // answers to syncs up to this one are too old to apply
+let reportedUnsent = false;
+
+// False when the server could not be read.
+async function syncAllData() {
+    const sync = ++lastSync;
+    try {
+        // The time limit is for an address that never answers.
+        const tasksRes = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
+        if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
+        const tasks = await tasksRes.json();
+        // A slow answer may still hold a task completed or deleted since it was asked for.
+        if (sync <= newestSync) return true;
         // A save says which note its task was read from, as two notes may share an ID.
-        const loaded = (await tasksRes.json()).map(t => ({ ...t, loaded_from: t.project }));
-        state.tasks = hideCompleting(loaded);
+        state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
+        state.offline = false;
+        newestSync = sync;
         
         const projRes = await fetch(`${API_BASE}/projects`);
-        state.projects = await projRes.json();
+        state.projects = hideDeletedProjects(await projRes.json());
         
-        if (state.activeProject) {
-            try {
-                const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(state.activeProject)}/sections`);
-                state.activeProjectSections = await secRes.json();
-            } catch (secErr) {
-                console.error("Error fetching sections:", secErr);
-                state.activeProjectSections = ["Default"];
-            }
-        } else {
-            state.activeProjectSections = [];
-        }
+        const project = state.activeProject;
+        const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
+        if (project === state.activeProject) state.activeProjectSections = sections;
         
         await fetchStats();
         
+        if (!reportedUnsent) {
+            reportedUnsent = true;
+            reportUnsentCompletions();
+        }
         renderSidebar();
         renderActiveView();
         renderDayStatus();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
+        return true;
     } catch (err) {
         console.error("Error syncing data:", err);
+        // A newer sync may have been answered while this one was failing.
+        if (sync >= newestSync) {
+            state.offline = true;
+            renderActiveView();
+            renderDayStatus();
+        }
+        return false;
+    }
+}
+
+async function fetchSections(project) {
+    try {
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`);
+        if (!res.ok) throw new Error(`sections: HTTP ${res.status}`);
+        return await res.json();
+    } catch (err) {
+        console.error("Error fetching sections:", err);
+        return ["Default"];
     }
 }
 
@@ -613,7 +669,7 @@ function parseRoute(hash, projects) {
     } catch {
         return inbox;
     }
-    return projects.some(p => p.name === project) ? { view, project } : inbox;
+    return !projects || projects.some(p => p.name === project) ? { view, project } : inbox;
 }
 
 let overlays = [];        // {name, hide}, the top one last
@@ -706,7 +762,10 @@ function closeDrawer() {
 }
 
 // ================= VIEW NAVIGATION =================
+let lastVisit = 0;
+
 async function switchView(viewName, project_name = null, { history: mode = 'push' } = {}) {
+    const visit = ++lastVisit;
     state.activeView = viewName;
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
@@ -718,17 +777,10 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
         viewportEl.setAttribute('data-active-view', viewName);
     }
     
-    if (project_name) {
-        try {
-            const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(project_name)}/sections`);
-            state.activeProjectSections = await secRes.json();
-        } catch (secErr) {
-            console.error("Error fetching sections:", secErr);
-            state.activeProjectSections = ["Default"];
-        }
-    } else {
-        state.activeProjectSections = [];
-    }
+    const sections = project_name ? hideDeletedSections(project_name, await fetchSections(project_name)) : [];
+    // Another view was opened while this one loaded, and it must not be drawn over.
+    if (visit !== lastVisit) return;
+    state.activeProjectSections = sections;
     
     if (viewName === 'settings') {
         populateSettingsForm();
@@ -852,8 +904,9 @@ function renderDayStatus() {
     const today = getTodayISO();
     // A completion still waiting for Undo already counts as done.
     const { open, done } = todayProgress(state.tasks, (state.stats?.completed_today || 0) + completing.size, today);
-    const phrase = statusPhrase(open, done);
-    const progress = open + done ? ` · ${done} of ${open + done} done` : '';
+    // Runes spell something true: without the server the day's state is unknown.
+    const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
+    const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
     // Written only on change, so a screen reader is not told again at every sync.
     const gloss = document.getElementById('rune-gloss');
@@ -883,7 +936,7 @@ function compactHeaderOnScroll() {
 function renderActiveView() {
     switch (state.activeView) {
         case 'inbox':
-            renderTasksList(state.tasks.filter(t => t.project === 'Inbox' && !t.completed));
+            renderProjectTasks('Inbox');
             break;
         case 'today':
             const todayStr = getTodayISO();
@@ -915,7 +968,7 @@ function renderActiveView() {
         default:
             // Render specific project
             if (state.activeProject) {
-                renderTasksList(state.tasks.filter(t => t.project === state.activeProject && !t.completed));
+                renderProjectTasks(state.activeProject);
             }
             break;
     }
@@ -987,17 +1040,8 @@ function renderSidebar() {
             task.project = p.name;
             task.section = ''; // Reset section to top-level of the new project
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                if (res.status === 409) alert(TASK_CHANGED);
-                await syncAllData();
-            } catch (err) {
-                console.error(`Error moving task to project ${p.name} via drag-and-drop:`, err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         li.onclick = () => switchView('project', p.name);
@@ -1049,7 +1093,16 @@ function bindTaskItem(item, task) {
 }
 
 // ----------------- TASKS LIST RENDERING -----------------
-function renderTasksList(taskList) {
+// The completed tasks still in a project's file are listed after the open ones.
+function renderProjectTasks(project) {
+    const tasks = state.tasks.filter(t => t.project === project);
+    renderTasksList(tasks.filter(t => !t.completed), tasks.filter(t => t.completed));
+}
+
+// Section names are trimmed, so none can be this one.
+const COMPLETED_GROUP = ' completed';
+
+function renderTasksList(taskList, completed = []) {
     const flowEl = document.getElementById('tasks-list-content');
     flowEl.innerHTML = '';
     
@@ -1078,11 +1131,25 @@ function renderTasksList(taskList) {
         sections['Default'] = taskList;
     }
     
-    // If no sections or only empty Default section and not in a project, show placeholder
-    const totalSectionsCount = Object.keys(sections).length;
-    const totalTasksCount = taskList.length;
+    if (completed.length) {
+        if (!state.activeProject && !taskList.length) delete sections['Default'];
+        sections[COMPLETED_GROUP] = completed;
+    }
     
-    if (totalTasksCount === 0 && !state.activeProject) {
+    if (!taskList.length && !completed.length && state.offline) {
+        flowEl.innerHTML = `
+            <div class="empty-placeholder">
+                <i class="fa-solid fa-plug-circle-xmark empty-icon"></i>
+                <h3>Not connected</h3>
+                <p>Atreus cannot reach your server. Check the server address in Settings.</p>
+                <button type="button" class="btn btn-primary">Open Settings</button>
+            </div>
+        `;
+        flowEl.querySelector('button').onclick = () => switchView('settings');
+        return;
+    }
+    
+    if (!taskList.length && !completed.length && !state.activeProject) {
         flowEl.innerHTML = `
             <div class="empty-placeholder">
                 <i class="fa-solid fa-circle-check empty-icon" style="color:var(--accent);"></i>
@@ -1123,8 +1190,9 @@ function renderTasksList(taskList) {
     // Render each section block
     Object.keys(sections).forEach(secName => {
         const secBlock = document.createElement('div');
-        secBlock.className = 'section-block';
-        secBlock.dataset.section = secName;
+        const isDone = secName === COMPLETED_GROUP;
+        secBlock.className = `section-block ${isDone ? 'completed-group' : ''}`;
+        secBlock.dataset.section = secName.trim();
         
         const onToday = !state.activeProject && state.activeView === 'today';
 
@@ -1144,8 +1212,8 @@ function renderTasksList(taskList) {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            // Today's groups are dates, not sections a task can be filed in.
-            if (!task || onToday) return;
+            // Today's groups are dates, and Completed is a state, not sections to file a task in.
+            if (!task || onToday || isDone) return;
             
             // Set the target section
             task.section = secName === 'Default' ? '' : secName;
@@ -1155,20 +1223,16 @@ function renderTasksList(taskList) {
                 task.project = state.activeProject;
             }
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                if (res.status === 409) alert(TASK_CHANGED);
-                await syncAllData();
-            } catch (err) {
-                console.error("Error updating section on drop:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
-        if (state.activeProject) {
+        if (isDone) {
+            const titleEl = document.createElement('div');
+            titleEl.className = 'section-block-title';
+            titleEl.textContent = 'Completed';
+            secBlock.appendChild(titleEl);
+        } else if (state.activeProject) {
             const titleEl = document.createElement('div');
             titleEl.className = 'section-block-title';
             
@@ -1217,7 +1281,7 @@ function renderTasksList(taskList) {
             secBlock.appendChild(titleEl);
         }
         
-        if (onToday && secName !== 'Default') {
+        if (onToday && !isDone && secName !== 'Default') {
             secBlock.appendChild(todayGroupTitle(secName, sections[secName]));
         }
         
@@ -1243,7 +1307,7 @@ function renderTasksList(taskList) {
                                  task.priority === 2 ? 'var(--prio-2)' : 
                                  task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                                  
-                item.className = `task-item indent-${task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+                item.className = `task-item indent-${isDone ? 0 : task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
                 item.dataset.taskId = task.id;
                 item.style.setProperty('--prio-color', prioColor);
                 
@@ -1262,56 +1326,7 @@ function renderTasksList(taskList) {
                 // Build task tags list
                 let tagsHtml = '';
                 
-                // Due date & time tag
-                // Today's own list does not repeat "Today" on every row.
-                const impliedDate = onToday && task.due_date === getTodayISO();
-                if ((task.due_date && !impliedDate) || task.due_time) {
-                    const dateStr = task.due_date && !impliedDate ? formatDateFriendly(task.due_date) : '';
-                    const timeStr = task.due_time ? task.due_time : '';
-                    const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
-                    const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
-                    tagsHtml += `
-                        <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
-                        </span>
-                    `;
-                }
-                
-                // Hard Deadline tag
-                if (task.is_deadline || task.deadline) {
-                    let isLate = false;
-                    let displayStr = task.deadline || task.due_time || 'Hard Deadline';
-                    
-                    try {
-                        const deadlineDate = deadlineMoment(task);
-                        
-                        if (deadlineDate && deadlineDate < new Date() && !task.completed) {
-                            isLate = true;
-                        }
-                        
-                        if (deadlineDate && !task.completed) {
-                            const diffMs = deadlineDate - new Date();
-                            if (diffMs > 0 && diffMs < 86400000) {
-                                const diffMins = Math.round(diffMs / 60000);
-                                const hours = Math.floor(diffMins / 60);
-                                const mins = diffMins % 60;
-                                displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
-                            } else if (task.deadline && task.deadline.includes('-')) {
-                                displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
-                            } else {
-                                displayStr = `Deadline: ${displayStr}`;
-                            }
-                        }
-                    } catch (e) {
-                        console.error(e);
-                    }
-                    
-                    tagsHtml += `
-                        <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
-                        </span>
-                    `;
-                }
+                tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
                 
                 // Recur tag
                 if (task.recurring) {
@@ -1404,6 +1419,61 @@ function renderTasksList(taskList) {
     }
 }
 
+// The date, time and deadline chips of a row. `impliedDate` is the day the list is headed
+// by, which its rows do not repeat.
+function dateTags(task, impliedDate = null) {
+    let tags = '';
+    const implied = task.due_date && task.due_date === impliedDate;
+    if ((task.due_date && !implied) || task.due_time) {
+        const dateStr = task.due_date && !implied ? formatDateFriendly(task.due_date) : '';
+        const timeStr = task.due_time ? task.due_time : '';
+        const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
+        const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
+        tags += `
+            <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
+                <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
+            </span>
+        `;
+    }
+    
+    // Hard Deadline tag
+    if (task.is_deadline || task.deadline) {
+        let isLate = false;
+        let displayStr = task.deadline || task.due_time || 'Hard Deadline';
+        
+        try {
+            const deadlineDate = deadlineMoment(task);
+            
+            if (deadlineDate && deadlineDate < new Date() && !task.completed) {
+                isLate = true;
+            }
+            
+            if (deadlineDate && !task.completed) {
+                const diffMs = deadlineDate - new Date();
+                if (diffMs > 0 && diffMs < 86400000) {
+                    const diffMins = Math.round(diffMs / 60000);
+                    const hours = Math.floor(diffMins / 60);
+                    const mins = diffMins % 60;
+                    displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
+                } else if (task.deadline && task.deadline.includes('-')) {
+                    displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
+                } else {
+                    displayStr = `Deadline: ${displayStr}`;
+                }
+            }
+        } catch (e) {
+            console.error(e);
+        }
+        
+        tags += `
+            <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
+                <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
+            </span>
+        `;
+    }
+    return tags;
+}
+
 // The time a task is set for today, sorting the ones without any after the rest.
 function timeOfDay(task) {
     const [date] = (task.deadline || '').split(' ');
@@ -1429,11 +1499,8 @@ function todayGroupTitle(name, tasks) {
 }
 
 // ----------------- SECTION MANAGEMENT ACTIONS -----------------
-async function openAddTaskModalForSection(projectName, sectionName) {
-    openAddTaskModal();
-    // Prefill the project and section inputs!
-    document.getElementById('task-input-project').value = projectName;
-    await updateSectionsDropdownForProject(projectName, sectionName);
+function openAddTaskModalForSection(projectName, sectionName) {
+    return openAddTaskModal(null, projectName, sectionName);
 }
 
 async function triggerAddSection(projectName) {
@@ -1442,6 +1509,7 @@ async function triggerAddSection(projectName) {
     const trimmed = name.trim();
     if (!trimmed) return;
     
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`, {
             method: 'POST',
@@ -1466,6 +1534,7 @@ async function triggerRenameSection(projectName, oldName) {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return;
     
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`, {
             method: 'PUT',
@@ -1484,25 +1553,14 @@ async function triggerRenameSection(projectName, oldName) {
     }
 }
 
-async function triggerDeleteSection(projectName, sectionName) {
-    if (!confirm(`Are you sure you want to delete the section "${sectionName}" and all of its tasks? This action cannot be undone.`)) {
-        return;
-    }
-    
-    try {
-        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`, {
-            method: 'DELETE'
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        } else {
-            alert(result.detail || "Could not delete section");
-        }
-    } catch (err) {
-        console.error(err);
-        alert("Error deleting section");
-    }
+function triggerDeleteSection(projectName, sectionName) {
+    const covers = t => t.project === projectName && (t.section || 'Default') === sectionName;
+    const name = `\u201c${sectionName}\u201d`;
+    if (!confirm(`Delete the section ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    deleteWithUndo({
+        url: `/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`,
+        name: `the section ${name}`, covers, project: projectName, section: sectionName,
+    });
 }
 
 // ----------------- UPCOMING RENDERING -----------------
@@ -1519,7 +1577,8 @@ function renderUpcomingTimeline() {
         d.setDate(today.getDate() + i);
         const iso = toLocalISO(d);
         
-        const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed);
+        const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed)
+            .sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
         
         days.push({
             dateStr: iso,
@@ -1549,6 +1608,7 @@ function renderUpcomingTimeline() {
         // Render overdue tasks in it
         const originalActive = state.activeProject;
         state.activeProject = null; // force project tag labels
+        overdueTasks.sort((a, b) => a.due_date.localeCompare(b.due_date) || timeOfDay(a).localeCompare(timeOfDay(b)));
         renderTasksListIntoFlow(overdueTasks, overdueBlock.querySelector('.tasks-flow'));
         state.activeProject = originalActive;
     }
@@ -1587,17 +1647,8 @@ function renderUpcomingTimeline() {
             
             task.due_date = day.dateStr;
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                if (res.status === 409) alert(TASK_CHANGED);
-                await syncAllData();
-            } catch (err) {
-                console.error("Error updating due date on drop in timeline:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         listEl.appendChild(block);
@@ -1607,13 +1658,13 @@ function renderUpcomingTimeline() {
         } else {
             const originalActive = state.activeProject;
             state.activeProject = null;
-            renderTasksListIntoFlow(day.tasks, block.querySelector('.tasks-flow'));
+            renderTasksListIntoFlow(day.tasks, block.querySelector('.tasks-flow'), day.dateStr);
             state.activeProject = originalActive;
         }
     });
 }
 
-function renderTasksListIntoFlow(taskList, flowEl) {
+function renderTasksListIntoFlow(taskList, flowEl, impliedDate = null) {
     taskList.forEach(task => {
         const item = document.createElement('div');
         const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
@@ -1645,6 +1696,7 @@ function renderTasksListIntoFlow(taskList, flowEl) {
             <div class="task-details">
                 <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
+                    ${dateTags(task, impliedDate)}
                     <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
                     ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}</span>` : ''}
                 </div>
@@ -1658,6 +1710,12 @@ function renderTasksListIntoFlow(taskList, flowEl) {
 // ----------------- CALENDAR RENDERING -----------------
 let calendarCurrentDate = new Date();
 let calendarSelectedDate = null; // the day listed under the grid on a phone
+
+// The day a task's hard deadline falls on, if it has one.
+function deadlineDay(task) {
+    if (!task.is_deadline && !task.deadline) return null;
+    return /^\d{4}-\d{2}-\d{2}/.exec(task.deadline || '')?.[0] || task.due_date;
+}
 
 function renderCalendar() {
     const gridEl = document.getElementById('calendar-grid-days');
@@ -1727,6 +1785,13 @@ function renderCalendar() {
             count.textContent = dayTasks.length;
             cell.appendChild(count);
         }
+        if (state.tasks.some(t => !t.completed && deadlineDay(t) === dateStr)) {
+            const mark = document.createElement('span');
+            mark.className = 'cal-day-deadline';
+            mark.setAttribute('role', 'img');
+            mark.setAttribute('aria-label', 'Deadline');
+            cell.appendChild(mark);
+        }
         
         dayTasks.forEach(task => {
             const dot = document.createElement('div');
@@ -1775,17 +1840,8 @@ function renderCalendar() {
             
             task.due_date = dateStr;
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                if (res.status === 409) alert(TASK_CHANGED);
-                await syncAllData();
-            } catch (err) {
-                console.error("Error updating due date on drop in calendar:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         // A click adds a task on that day; on a phone it lists the day's tasks.
@@ -1815,11 +1871,12 @@ function renderCalendarDayPanel() {
         .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     document.getElementById('cal-day-add').onclick = () => openAddTaskModal(date);
     
-    const tasks = state.tasks.filter(t => t.due_date === date);
+    // A deadline can fall after the day its task is due; the marked day lists it too.
+    const tasks = state.tasks.filter(t => t.due_date === date || (!t.completed && deadlineDay(t) === date));
     if (tasks.length === 0) {
         flowEl.innerHTML = '<div class="input-tip">No tasks on this day</div>';
     } else {
-        renderTasksListIntoFlow(tasks, flowEl);
+        renderTasksListIntoFlow(tasks, flowEl, date);
     }
 }
 
@@ -1860,7 +1917,10 @@ function renderLabelsCloud() {
 
 function runFilterQuery() {
     const query = document.getElementById('filter-query-input').value.trim();
-    if (!query) return;
+    // Read without them, the answer would look right and be wrong: the query stays on screen instead.
+    const refused = /[()]/.test(query);
+    document.getElementById('filter-query-error').hidden = !refused;
+    if (!query || refused) return;
     
     const filtered = state.tasks.filter(t => evaluateTaskQuery(t, query));
     
@@ -2144,7 +2204,7 @@ function describeMove(task, updates) {
 function moveToQuadrant(task, quadrant) {
     const { blocked, updates } = matrixMove(task, quadrant);
     if (blocked) {
-        commitCompletion(); // its Undo would be written over
+        commitPending(); // its Undo would be written over
         showToast(`\u201c${task.title}\u201d stays priority ${task.priority}. Lower it in the task to move it there.`);
     } else if (Object.keys(updates).length) {
         applyTaskChanges([{ id: task.id, updates }], () => describeMove(task, updates));
@@ -2307,21 +2367,57 @@ function renderBackups() {
 // ================= ACTION CONTROLLERS & SUBMISSIONS =================
 
 // ----------------- TASK ACTIONS -----------------
-// A completion waits for Undo before the server is told: the call is delayed, never reversed,
-// as unarchiving would lose the task's section and parent.
+// A completion or a delete waits for Undo before the server is told: the call is delayed, never
+// reversed, as unarchiving would lose the task's section and parent.
 const UNDO_MS = 6000;
 const completing = new Set(); // {task, archive}, hidden until the server has answered
-let pendingCompletion = null; // the one of those that can still be undone
+const deleting = new Set(); // {url, name, covers, project, section, removed}, hidden likewise
+let pendingAction = null; // the completion or delete that can still be undone
 let toastTimer = null;
 let toastUndo = null; // what the toast's Undo button does
-let committing = Promise.resolve(); // settles when every completion sent so far is on the server
+let committing = Promise.resolve(); // settles when everything sent after its Undo is on the server
 let saving = null; // the task change being saved
 
 // Whether two copies are of one task. An ID shared by two notes carries a mark of its
 // note, which goes when the ID stops being shared.
+const plainId = id => id && id.replace(/~[0-9a-f]{8}$/, '');
+
 function sameTask(a, b) {
-    const plain = id => id.replace(/~[0-9a-f]{8}$/, '');
-    return a.project === b.project && plain(a.id) === plain(b.id);
+    return a.project === b.project && plainId(a.id) === plainId(b.id);
+}
+
+// Completions sent and not answered are written down, so one lost as the app closed can be
+// named at the next start. Nothing is sent again: the task may since have been undone or restored.
+const UNSENT_KEY = 'atreus_unsent_completions';
+
+function unsentCompletions() {
+    try {
+        return JSON.parse(localStorage.getItem(UNSENT_KEY)) || [];
+    } catch {
+        return [];
+    }
+}
+
+function setUnsent(id, record = null) {
+    const list = unsentCompletions().filter(u => u.id !== id);
+    if (record) list.push(record);
+    try {
+        localStorage.setItem(UNSENT_KEY, JSON.stringify(list));
+    } catch (err) {
+        console.error("Could not record a completion:", err);
+    }
+}
+
+// Once per start. A task no longer open, or since moved to another day (as a recurring one
+// is by completing it), was saved after all or is not worth mentioning.
+function reportUnsentCompletions() {
+    const titles = [];
+    for (const { id, project, due_date } of unsentCompletions()) {
+        const task = state.tasks.find(t => project ? sameTask(t, { id, project }) : t.id === id);
+        if (task && !task.completed && task.due_date === due_date) titles.push(`\u201c${task.title}\u201d`);
+        setUnsent(id);
+    }
+    if (titles.length) showToast(`May not have been saved: ${titles.join(', ')}`);
 }
 
 // The tasks to show while a completion is waiting.
@@ -2330,6 +2426,7 @@ function applyPendingCompletion(tasks, pending) {
 }
 
 // Every completion not yet on the server, kept up to date with where its task is now.
+// Tasks waiting to be deleted are left out too.
 function hideCompleting(tasks) {
     completing.forEach(entry => {
         // Failing that, the same ID and title elsewhere is the task moved.
@@ -2338,7 +2435,17 @@ function hideCompleting(tasks) {
             || entry.task;
         tasks = applyPendingCompletion(tasks, entry);
     });
-    return tasks;
+    return tasks.filter(task => ![...deleting].some(entry => entry.covers(task)));
+}
+
+function hideDeletedProjects(projects) {
+    const gone = [...deleting].filter(entry => entry.project && !entry.section).map(entry => entry.project);
+    return projects.filter(p => !gone.includes(p.name));
+}
+
+function hideDeletedSections(project, sections) {
+    const gone = [...deleting].filter(entry => entry.project === project).map(entry => entry.section);
+    return sections.filter(name => !gone.includes(name));
 }
 
 function renderTasksChanged() {
@@ -2360,14 +2467,8 @@ async function toggleTaskComplete(taskId) {
         completeTask(task);
         return;
     }
-    try {
-        const url = `${API_BASE}/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}`;
-        const res = await fetch(url, { method: 'POST' });
-        if (res.status === 409) alert(TASK_CHANGED);
-        await syncAllData();
-    } catch (err) {
-        console.error("Error uncompleting task:", err);
-    }
+    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}`),
+        `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
 }
 
 let lastCompletionAt = 0;
@@ -2376,73 +2477,137 @@ function completeTask(task) {
     // The row goes at once, so the second tap of a double tap would tick the next one.
     if (Date.now() - lastCompletionAt < 350) return;
     lastCompletionAt = Date.now();
-    commitCompletion(); // only one can be undone at a time
+    commitPending(); // only one can be undone at a time
     const archive = !state.settings || state.settings.auto_archive_completed !== false;
-    pendingCompletion = { task, archive, timer: setTimeout(commitCompletion, UNDO_MS) };
-    completing.add(pendingCompletion);
-    state.tasks = applyPendingCompletion(state.tasks, pendingCompletion);
+    pendingAction = { task, archive, timer: setTimeout(commitPending, UNDO_MS) };
+    completing.add(pendingAction);
+    state.tasks = applyPendingCompletion(state.tasks, pendingAction);
     renderTasksChanged();
     // This toast goes when the completion is committed, not on a timer of its own.
-    showToast(`Completed \u201c${task.title}\u201d`, { undo: undoCompletion, sticky: true });
+    showToast(`Completed \u201c${task.title}\u201d`, { undo: undoPending, sticky: true });
 }
 
-function takePendingCompletion() {
-    const entry = pendingCompletion;
+function takePendingAction() {
+    const entry = pendingAction;
     if (!entry) return null;
-    pendingCompletion = null;
+    pendingAction = null;
     clearTimeout(entry.timer);
     hideToast();
     return entry;
 }
 
-function undoCompletion() {
-    const entry = takePendingCompletion();
+function undoPending() {
+    const entry = takePendingAction();
     if (!entry) return;
-    restoreTask(entry);
+    if (entry.url) restoreDeleted(entry);
+    else {
+        setUnsent(entry.task.id); // an earlier attempt may have left it written down
+        restoreTask(entry);
+    }
     syncAllData(); // puts it back in its place
 }
 
 // `keepalive` lets the request outlive a page that is closing.
-function commitCompletion({ keepalive = false } = {}) {
-    const entry = takePendingCompletion();
+function commitPending({ keepalive = false } = {}) {
+    const entry = takePendingAction();
     if (!entry) return Promise.resolve();
-    const sent = sendCompletion(entry, keepalive);
+    const sent = entry.url ? sendDeletion(entry, keepalive) : sendCompletion(entry, keepalive);
     committing = Promise.all([committing, sent]);
     return sent;
 }
 
+// Hides what is to be deleted and offers Undo. `covers` says which tasks go; `project`, with or
+// without `section`, names a project or section that goes too.
+function deleteWithUndo({ url, name, covers, project = null, section = null }) {
+    commitPending(); // only one thing can be undone at a time
+    const removed = { tasks: state.tasks.filter(covers), projects: state.projects, sections: state.activeProjectSections };
+    const entry = { url, name, covers, project, section, removed };
+    deleting.add(entry);
+    entry.timer = setTimeout(commitPending, UNDO_MS);
+    pendingAction = entry;
+    state.tasks = hideCompleting(state.tasks);
+    state.projects = hideDeletedProjects(state.projects);
+    if (state.activeProject) state.activeProjectSections = hideDeletedSections(state.activeProject, state.activeProjectSections);
+    renderTasksChanged();
+    showToast(`Deleted ${name}`, { undo: undoPending, sticky: true });
+}
+
+// Puts back what was hidden, which the next sync may not be able to do.
+function restoreDeleted(entry) {
+    const { project, section, removed } = entry;
+    deleting.delete(entry);
+    state.tasks.push(...removed.tasks.filter(task => !state.tasks.some(t => sameTask(t, task))));
+    if (project && !section) state.projects = removed.projects;
+    if (section && state.activeProject === project) state.activeProjectSections = removed.sections;
+    renderTasksChanged();
+}
+
+async function sendDeletion(entry, keepalive) {
+    // A save still in flight would write a deleted task back.
+    if (!keepalive) await saving;
+    const { error } = await sendChange(entry.url, undefined, 'DELETE', keepalive);
+    if (error) {
+        restoreDeleted(entry);
+        reportChanges(null, `Could not delete ${entry.name}: ${error}`);
+    } else {
+        newestSync = lastSync; // a sync asked for before now may still list what was deleted
+        deleting.delete(entry);
+    }
+    await syncAllData();
+}
+
+// Before something is written that a waiting delete would then remove.
+async function finishDeletions() {
+    if (pendingAction?.url) commitPending();
+    await committing;
+}
+
 async function sendCompletion(entry, keepalive) {
+    const { id, project, title, due_date } = entry.task;
+    setUnsent(id, { id, project, due_date });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
-    const { id, project, title } = entry.task;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
         : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}`;
     // Toggling a task that was completed elsewhere meanwhile would reopen it.
     let done = !entry.archive && entry.task.completed;
     let nextDue = null; // of a recurring task
+    let answered = true;
     try {
         if (!done) {
             const res = await fetch(url, { method: 'POST', keepalive });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
+            // A subtask goes with its parent: not found and no longer listed is no failure.
+            if (!res.ok) done = await isGone(id);
         }
     } catch (err) {
+        answered = false;
         console.error("Error completing/archiving task:", err);
     }
+    // Kept when nothing answered and the user may never see the message below.
+    if (done || answered || !(keepalive || document.visibilityState === 'hidden')) setUnsent(id);
+    // A sync asked for before now may still list the task.
     if (done) {
+        newestSync = lastSync;
         completing.delete(entry);
         // The toast may be offering Undo for a later completion.
-        if (nextDue && !pendingCompletion) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
+        if (nextDue && !pendingAction) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
     } else {
         restoreTask(entry);
         const message = `Could not complete \u201c${title}\u201d`;
         // The toast may be offering Undo for a later completion.
-        if (pendingCompletion) alert(message);
+        if (pendingAction) alert(message);
         else showToast(message);
     }
     await syncAllData();
+}
+
+async function isGone(id) {
+    const res = await fetch(`${API_BASE}/tasks`);
+    return res.ok && !(await res.json()).some(t => t.id === id);
 }
 
 // Where a new task went, which the view it was added from may not show.
@@ -2469,17 +2634,7 @@ function hideToast() {
 
 // ================= CHANGES WITH UNDO =================
 async function saveTask(task) {
-    try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(task)
-        });
-        return res.ok && (await res.json()).status === 'success';
-    } catch (err) {
-        console.error("Error saving task:", err);
-        return false;
-    }
+    return !(await sendChange('/tasks', task)).error;
 }
 
 // Saves what `change` makes of each task, one at a time. A task completed or deleted by then is
@@ -2501,13 +2656,13 @@ async function saveEach(items, change) {
 
 // The toast may be offering Undo for a completion ticked while saving, which it keeps.
 function reportChanges(message, failure, options) {
-    if (!pendingCompletion) showToast(failure || message, options);
+    if (!pendingAction) showToast(failure || message, options);
     else if (failure) alert(failure);
 }
 
 // Saves `updates` to each task, then says so with an Undo that puts the old values back.
 async function applyTaskChanges(changes, message) {
-    commitCompletion(); // only one thing can be undone at a time
+    commitPending(); // only one thing can be undone at a time
     const { saved, failed } = await saveEach(changes, (task, { updates }) => ({ ...task, ...updates }));
     if (!saved.length && !failed) return;
     const done = saved.map(({ id, updates, task }) => ({
@@ -2532,6 +2687,7 @@ async function undoTaskChanges(done) {
 }
 
 async function triggerUnarchiveTask(project, taskId) {
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}/unarchive`, {
             method: 'POST'
@@ -2549,33 +2705,35 @@ async function triggerUnarchiveTask(project, taskId) {
     }
 }
 
-async function triggerDeleteTask(project, taskId) {
-    if (!confirm("Are you sure you want to permanently delete this task line from your Obsidian note?")) return;
-    try {
-        const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}`, { method: 'DELETE' });
-        if (res.status === 409) alert(TASK_CHANGED);
-        await syncAllData();
-    } catch (err) {
-        console.error(err);
-    }
+const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function triggerDeleteTask(project, taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    // Plain IDs within the note: an ID's mark may go or come while the delete waits.
+    const ids = new Set([plainId(taskId)]);
+    // Subtasks may be listed before their parent, so go on until none is added.
+    let size;
+    do {
+        size = ids.size;
+        state.tasks.forEach(t => { if (t.project === task.project && ids.has(plainId(t.parent_id))) ids.add(plainId(t.id)); });
+    } while (ids.size > size);
+    const name = `\u201c${task.title}\u201d`;
+    const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
+    if (!confirm(`Delete ${name}${under}?`)) return;
+    deleteWithUndo({
+        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name,
+        covers: t => t.project === task.project && ids.has(plainId(t.id)),
+    });
 }
 
 // ----------------- PROJECT ACTIONS -----------------
-async function triggerDeleteProject(projectName) {
-    if (!confirm(`Warning: This will permanently delete the Markdown file "${projectName}.md" inside your vault. Proceed?`)) return;
-    try {
-        const res = await fetch(`${API_BASE}/projects?name=${encodeURIComponent(projectName)}`, { method: 'DELETE' });
-        const result = await res.json();
-        if (result.status === 'success') {
-            if (state.activeProject === projectName) {
-                switchView('inbox');
-            } else {
-                await syncAllData();
-            }
-        }
-    } catch (err) {
-        console.error(err);
-    }
+function triggerDeleteProject(projectName) {
+    const covers = t => t.project === projectName;
+    const name = `\u201c${projectName}\u201d`;
+    if (!confirm(`Delete the project ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    deleteWithUndo({ url: `/projects?name=${encodeURIComponent(projectName)}`, name, covers, project: projectName });
+    if (state.activeProject === projectName) switchView('inbox');
 }
 
 // ================= MODALS & EVENTS MANAGERS =================
@@ -2592,11 +2750,10 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 
     select.innerHTML = '';
     if (isInbox) {
+        // The field is hidden, but what it holds is what gets saved.
         const opt = document.createElement('option');
-        opt.value = 'Default';
-        opt.textContent = 'Default';
+        opt.value = opt.textContent = selectedSection || 'Default';
         select.appendChild(opt);
-        select.value = 'Default';
         return;
     }
     
@@ -2611,6 +2768,8 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
         } catch (err) {
             console.error("Error fetching sections for project dropdown:", err);
         }
+        // Another project was picked meanwhile, and the field is that one's now.
+        if (document.getElementById('task-input-project').value !== projectName) return;
     }
     
     if (!sections.includes('Default')) {
@@ -2637,7 +2796,9 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     select.value = selectedSection || 'Default';
 }
 
-async function openAddTaskModal(defaultDate = null) {
+async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
+    newForm('task');
+    showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add New Task";
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -2667,21 +2828,24 @@ async function openAddTaskModal(defaultDate = null) {
         const opt = document.createElement('option');
         opt.value = p.name;
         opt.textContent = p.name;
-        opt.selected = state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
+        opt.selected = project ? project === p.name
+            : state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
         projSelect.appendChild(opt);
     });
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
-    await updateSectionsDropdownForProject(currentProj, 'Default');
+    await updateSectionsDropdownForProject(currentProj, section);
     
     setMoreOptions();
     document.getElementById('task-modal').style.display = 'flex';
-    openOverlay('task', closeTaskModal);
+    taskFormAsOpened = taskFormValues();
+    openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
-let activeEditingTask = null;
+let activeEditingTask = null; // as it was when the form opened
+let draftComments = []; // the form's comments, written only on Save
 
 const TASK_FORM_FIELDS = {
     title: 'task-input-title',
@@ -2797,8 +2961,11 @@ async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
-    activeEditingTask = task;
+    newForm('task');
+    activeEditingTask = structuredClone(task);
+    draftComments = [...(task.comments || [])];
     
+    showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
@@ -2817,7 +2984,7 @@ async function openEditTaskModal(taskId) {
     
     // Show comments block
     document.getElementById('modal-comments-block').style.display = 'flex';
-    renderModalComments(task.comments || []);
+    renderModalComments();
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
@@ -2835,25 +3002,145 @@ async function openEditTaskModal(taskId) {
     
     setMoreOptions(task);
     document.getElementById('task-modal').style.display = 'flex';
-    openOverlay('task', closeTaskModal);
+    taskFormAsOpened = taskFormValues();
+    openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
-function renderModalComments(comments) {
+function renderModalComments() {
     const list = document.getElementById('modal-comments-list-items');
     list.innerHTML = '';
     
-    if (comments.length === 0) {
+    if (draftComments.length === 0) {
         list.innerHTML = '<div class="input-tip">No comments yet. Write a note below!</div>';
         return;
     }
     
-    comments.forEach(c => {
+    draftComments.forEach((comment, i) => {
         const div = document.createElement('div');
         div.className = 'comment-item';
-        div.textContent = c;
+        div.innerHTML = `
+            <span class="comment-text"></span>
+            <button type="button" class="btn-icon" title="Edit comment" aria-label="Edit comment">
+                <i class="fa-regular fa-pen-to-square"></i>
+            </button>
+            <button type="button" class="btn-icon" title="Delete comment" aria-label="Delete comment">
+                <i class="fa-regular fa-trash-can"></i>
+            </button>
+        `;
+        div.querySelector('.comment-text').textContent = comment;
+        const [edit, remove] = div.querySelectorAll('button');
+        edit.onclick = () => {
+            const text = prompt('Edit comment:', comment)?.trim();
+            if (!text) return;
+            draftComments[i] = text;
+            renderModalComments();
+        };
+        remove.onclick = () => {
+            draftComments.splice(i, 1);
+            renderModalComments();
+        };
         list.appendChild(div);
     });
+}
+
+// An error shown inside a form, above its buttons. An empty message hides it.
+function showFormError(id, message) {
+    const el = document.getElementById(id);
+    el.textContent = message;
+    el.hidden = !message;
+}
+
+// Each opening of a form is a new instance. A save closes only the one it was sent from, and
+// that one cannot be dismissed until the server has answered.
+const forms = { task: { opened: 0, saving: null }, project: { opened: 0, saving: null } };
+
+function isSaving(name) {
+    return forms[name].saving === forms[name].opened;
+}
+
+function newForm(name) {
+    forms[name].opened++;
+    document.querySelector(`#${name}-form [type="submit"]`).disabled = false;
+}
+
+// Marks the open form as saving. The answer says whether it is still the one on screen.
+function startSaving(name) {
+    const instance = forms[name].opened;
+    const button = document.querySelector(`#${name}-form [type="submit"]`);
+    forms[name].saving = instance;
+    button.disabled = true;
+    showFormError(`${name}-form-error`, '');
+    return () => {
+        if (forms[name].opened !== instance) return false;
+        forms[name].saving = null;
+        button.disabled = false;
+        return true;
+    };
+}
+
+// What the task form holds, to tell whether closing it would lose something.
+let taskFormAsOpened = '';
+
+function taskFormValues() {
+    const extra = ['task-input-project', 'task-input-section', 'task-new-comment-input']
+        .map(id => document.getElementById(id).value);
+    const comments = document.getElementById('task-input-id').value ? draftComments : [];
+    return JSON.stringify([readTaskForm(), comments, ...extra]);
+}
+
+// Closing by hand (Escape, backdrop, Cancel, Back) asks before it drops changes. Back has
+// taken the overlay off the stack by then, so a refusal puts it on again.
+function dismiss(name, changed, close) {
+    const saving = isSaving(name);
+    if (!saving && (!changed() || confirm('Discard your unsaved changes?'))) close();
+    else openOverlay(name, () => dismiss(name, changed, close));
+}
+
+function dismissTaskModal() {
+    dismiss('task', () => taskFormValues() !== taskFormAsOpened, closeTaskModal);
+}
+
+function dismissProjectModal() {
+    dismiss('project', () => Boolean(document.getElementById('project-input-name').value.trim()), closeProjectModal);
+}
+
+// Escape and a press on the backdrop close the form they belong to.
+function setupDialogDismissal() {
+    const dialogs = { task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal] };
+    Object.values(dialogs).forEach(([id, dismissIt]) => {
+        const modal = document.getElementById(id);
+        let pressed = null; // a drag that ends on the backdrop is not a press on it
+        modal.addEventListener('mousedown', e => { pressed = e.target; });
+        modal.addEventListener('click', e => {
+            if (e.target === modal && pressed === modal) dismissIt();
+        });
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !e.isComposing) dialogs[overlays.at(-1)?.name]?.[1]();
+    });
+}
+
+// Whether the edited task may be written: asks first when it was changed or removed after the
+// form opened, by Obsidian or another device. With no answer from the server, the save itself fails.
+async function mayOverwrite(opened) {
+    let current;
+    try {
+        const res = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) return true;
+        current = (await res.json()).find(t => sameTask(t, opened));
+    } catch (err) {
+        console.error("Error checking the task:", err);
+        return true;
+    }
+    if (!current) {
+        return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?');
+    }
+    // An ID's mark comes and goes with other notes: that is no change to this task.
+    const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id, loaded_from: opened.loaded_from };
+    return (plainId(current.parent_id) === plainId(opened.parent_id)
+            && JSON.stringify(asOpened) === JSON.stringify(opened))
+        || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
 }
 
 function closeTaskModal() {
@@ -2872,6 +3159,7 @@ async function triggerRestoreBackup(filename) {
     if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". You might lose any modifications made after the backup date. Proceed?`)) return;
     
     showSyncBanner();
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/backups/restore`, {
             method: 'POST',
@@ -2961,9 +3249,9 @@ function setupEventListeners() {
     
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
-    window.addEventListener('pagehide', () => commitCompletion({ keepalive: true }));
+    window.addEventListener('pagehide', () => commitPending({ keepalive: true }));
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') commitCompletion({ keepalive: true });
+        if (document.visibilityState === 'hidden') commitPending({ keepalive: true });
     });
     
     // Turning the phone can cross the breakpoint the calendar is drawn for.
@@ -2977,8 +3265,9 @@ function setupEventListeners() {
     document.getElementById('fab-add').onclick = () => openAddTaskModal();
     
     // Modal cancel buttons
-    document.getElementById('btn-task-modal-close').onclick = closeTaskModal;
-    document.getElementById('btn-task-modal-cancel').onclick = closeTaskModal;
+    document.getElementById('btn-task-modal-close').onclick = dismissTaskModal;
+    document.getElementById('btn-task-modal-cancel').onclick = dismissTaskModal;
+    setupDialogDismissal();
     
     // Quick add input text parser hooks
     const titleInput = document.getElementById('task-input-title');
@@ -2996,7 +3285,9 @@ function setupEventListeners() {
     document.getElementById('task-input-project').onchange = (e) => {
         const selectedProject = e.target.value;
         if (selectedProject) {
-            updateSectionsDropdownForProject(selectedProject, 'Default');
+            const task = activeEditingTask;
+            updateSectionsDropdownForProject(selectedProject,
+                (task?.project === selectedProject && task.section) || 'Default');
         }
     };
     
@@ -3010,6 +3301,7 @@ function setupEventListeners() {
                 const select = e.target;
 
                 // 1. Create section via backend API so it persists in project note & tab view
+                await finishDeletions();
                 try {
                     const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(selectedProject)}/sections`, {
                         method: 'POST',
@@ -3042,6 +3334,7 @@ function setupEventListeners() {
     // Task modal submit
     document.getElementById('task-form').onsubmit = async (e) => {
         e.preventDefault();
+        if (isSaving('task')) return; // the last save is not answered yet
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
@@ -3061,24 +3354,10 @@ function setupEventListeners() {
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
         
-        // Ensure section exists in the project Markdown file
-        if (section !== 'Default') {
-            try {
-                await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: section })
-                });
-            } catch (secErr) {
-                console.error("Error creating section on submit:", secErr);
-            }
-        }
-        
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
         
-        // Preserve comments if editing
-        const comments = activeEditingTask ? activeEditingTask.comments : [];
+        const comments = activeEditingTask ? [...draftComments] : [];
         const completed = activeEditingTask ? activeEditingTask.completed : false;
         
         const taskPayload = {
@@ -3099,31 +3378,43 @@ function setupEventListeners() {
             loaded_from: activeEditingTask?.loaded_from
         };
         
-        try {
-            const res = await fetch(`${API_BASE}/tasks`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(taskPayload)
-            });
-            const result = await res.json();
-            if (res.status === 409) {
-                alert(`The task was not saved. ${TASK_CHANGED}`);
-                await syncAllData();
-            } else if (result.status === 'success') {
-                const added = !activeEditingTask; // closing the form forgets it
-                closeTaskModal();
-                if (added) {
-                    commitCompletion(); // its Undo would be written over
-                    showToast(addedMessage(taskPayload));
-                }
-                await syncAllData();
-            } else {
-                alert("The task was not saved: the server refused it.");
+        // Everything is read from the form by now: it may be gone after a wait.
+        const opened = activeEditingTask;
+        const added = !opened;
+        const finishSaving = startSaving('task');
+        
+        await finishDeletions();
+        // Ensure section exists in the project Markdown file
+        if (section !== 'Default') {
+            try {
+                await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: section }),
+                    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS)
+                });
+            } catch (secErr) {
+                console.error("Error creating section on submit:", secErr);
             }
-        } catch (err) {
-            console.error(err);
-            alert("The task was not saved: the server did not answer. Check the server address in Settings.");
         }
+        
+        if (opened && !await mayOverwrite(opened)) {
+            finishSaving();
+            return;
+        }
+        const result = await sendChange('/tasks', taskPayload);
+        const stillOpen = finishSaving();
+        if (result.error) {
+            const message = `The task was not saved: ${result.error}.`
+                + (result.error === 'the server did not answer' ? ' Check the server address in Settings.' : '');
+            if (stillOpen) showFormError('task-form-error', message);
+            else reportChanges(null, message);
+            return;
+        }
+        if (stillOpen) closeTaskModal();
+        if (added) commitPending(); // its Undo would be written over
+        reportChanges(added ? addedMessage(taskPayload) : `Saved \u201c${title}\u201d`);
+        await syncAllData();
     };
     
     // Add Note comment button inside Edit modal
@@ -3131,11 +3422,8 @@ function setupEventListeners() {
         const input = document.getElementById('task-new-comment-input');
         const comment = input.value.trim();
         if (comment && activeEditingTask) {
-            if (!activeEditingTask.comments) activeEditingTask.comments = [];
-            activeEditingTask.comments.push(comment);
-            
-            // Re-render modal list
-            renderModalComments(activeEditingTask.comments);
+            draftComments.push(comment);
+            renderModalComments();
             input.value = '';
         }
     };
@@ -3143,40 +3431,43 @@ function setupEventListeners() {
     // Add Project Modal binds
     document.getElementById('add-project-btn').onclick = () => {
         document.getElementById('project-input-name').value = '';
+        newForm('project');
+        showFormError('project-form-error', '');
         document.getElementById('project-modal').style.display = 'flex';
-        openOverlay('project', closeProjectModal);
+        openOverlay('project', dismissProjectModal);
         document.getElementById('project-input-name').focus();
     };
     
-    document.getElementById('btn-project-modal-close').onclick = closeProjectModal;
-    document.getElementById('btn-project-modal-cancel').onclick = closeProjectModal;
+    document.getElementById('btn-project-modal-close').onclick = dismissProjectModal;
+    document.getElementById('btn-project-modal-cancel').onclick = dismissProjectModal;
     
     document.getElementById('project-form').onsubmit = async (e) => {
         e.preventDefault();
         const name = document.getElementById('project-input-name').value.trim();
         if (!name) return;
         
-        try {
-            const res = await fetch(`${API_BASE}/projects`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                closeProjectModal();
-                await syncAllData();
-                switchView('project', name);
-            } else {
-                alert("Error: " + result.detail);
-            }
-        } catch (err) {
-            console.error(err);
+        if (isSaving('project')) return;
+        const finishSaving = startSaving('project');
+        await finishDeletions();
+        const result = await sendChange('/projects', { name });
+        const stillOpen = finishSaving();
+        if (result.error) {
+            const message = `The project was not created: ${result.error}.`;
+            if (stillOpen) showFormError('project-form-error', message);
+            else reportChanges(null, message);
+            return;
         }
+        if (stillOpen) closeProjectModal();
+        reportChanges(`Created \u201c${name}\u201d`);
+        await syncAllData();
+        if (stillOpen) switchView('project', name);
     };
     
     // Filter desk buttons
     document.getElementById('btn-run-query').onclick = runFilterQuery;
+    document.getElementById('filter-query-input').oninput = () => {
+        document.getElementById('filter-query-error').hidden = true;
+    };
     document.getElementById('filter-query-input').onkeypress = (e) => {
         if (e.key === 'Enter') runFilterQuery();
     };
@@ -3203,11 +3494,13 @@ function setupEventListeners() {
     
     // Calendar buttons
     document.getElementById('cal-prev-month').onclick = () => {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
+        // From the 1st, so a short month is not overflowed.
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1, 1);
         renderCalendar();
     };
     document.getElementById('cal-next-month').onclick = () => {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
+        // From the 1st, so a short month is not overflowed.
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1, 1);
         renderCalendar();
     };
     
@@ -3278,6 +3571,7 @@ function setupEventListeners() {
             }
         } catch (err) {
             console.error(err);
+            alert("The settings were not saved: the server did not answer.");
         } finally {
             hideSyncBanner();
         }
@@ -3286,6 +3580,7 @@ function setupEventListeners() {
     // Export Template Button click
     document.getElementById('btn-export-template').onclick = async () => {
         if (!state.activeProject) return;
+        await finishDeletions();
         
         try {
             const res = await fetch(`${API_BASE}/templates/export`, {
@@ -3353,17 +3648,8 @@ function setupEventListeners() {
             task.project = 'Inbox';
             task.section = ''; // Reset section to top-level of Inbox
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                if (res.status === 409) alert(TASK_CHANGED);
-                await syncAllData();
-            } catch (err) {
-                console.error("Error moving task to Inbox via drag-and-drop:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
     }
     
@@ -3477,6 +3763,13 @@ async function handleSendAIChat() {
         // Remove Loader
         loader.remove();
         
+        if (result.error) {
+            aiMessagesHistory.pop(); // unanswered, so the next question does not repeat it
+            appendAIError(result.response, result.error);
+            container.scrollTop = container.scrollHeight;
+            return;
+        }
+        
         // 3. Append Assistant Response
         appendAIChatBubble(result.response, 'system');
         
@@ -3490,7 +3783,8 @@ async function handleSendAIChat() {
         
     } catch (err) {
         loader.remove();
-        appendAIChatBubble("I encountered an unexpected network error. Please verify the homeserver is running.", 'error');
+        aiMessagesHistory.pop();
+        appendAIError('The assistant sent no reply. Check that the server is running.', String(err.message || err));
         console.error(err);
     }
     
@@ -3503,6 +3797,16 @@ function appendAIChatBubble(text, sender) {
     div.className = `ai-msg ai-msg-${sender}`;
     
     div.innerHTML = renderAssistantMarkdown(text);
+    container.appendChild(div);
+}
+
+// One line, with the rest folded away.
+function appendAIError(summary, details) {
+    const container = document.getElementById('ai-chat-messages-container');
+    const div = document.createElement('div');
+    div.className = 'ai-msg ai-msg-error';
+    div.innerHTML = `${renderAssistantMarkdown(summary)}
+        <details><summary>Details</summary><div>${renderAssistantMarkdown(details)}</div></details>`;
     container.appendChild(div);
 }
 
@@ -3559,23 +3863,8 @@ function getNextWeekISO() {
 async function updateTaskSingleField(taskId, updates) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    
-    const taskPayload = {
-        ...task,
-        ...updates
-    };
-    
-    try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(taskPayload)
-        });
-        if (res.status === 409) alert(TASK_CHANGED);
-        await syncAllData();
-    } catch (err) {
-        console.error("Error updating task field:", err);
-    }
+    await sayChange(await sendChange('/tasks', { ...task, ...updates }),
+        `Saved \u201c${task.title}\u201d`, `Could not save \u201c${task.title}\u201d`);
 }
 
 // The dates offered by the reschedule sheet and the task menu.
@@ -3630,17 +3919,10 @@ function setupRescheduleSheet() {
 async function duplicateTask(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    
-    try {
-        // The server copies the whole block: the API cannot create a subtask.
-        const url = `${API_BASE}/tasks/${encodeURIComponent(task.project)}/${task.id}/duplicate`;
-        const res = await fetch(url, { method: 'POST' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        await syncAllData();
-    } catch (err) {
-        console.error("Error duplicating task:", err);
-        alert(`Could not duplicate \u201c${task.title}\u201d`);
-    }
+    // The server copies the whole block: the API cannot create a subtask.
+    const url = `/tasks/${encodeURIComponent(task.project)}/${task.id}/duplicate`;
+    await sayChange(await sendChange(url),
+        `Duplicated \u201c${task.title}\u201d`, `Could not duplicate \u201c${task.title}\u201d`);
 }
 
 function getContextMenuElement() {
@@ -3936,6 +4218,7 @@ function renderWorkloadMap() {
     // Re-populate projects filter dropdown
     const filterSelect = document.getElementById('workload-project-filter');
     const selectedProj = filterSelect ? filterSelect.value : 'all';
+    const wholeYear = document.getElementById('workload-range')?.value === 'year';
     
     // Fill container view skeleton
     container.innerHTML = `
@@ -3945,7 +4228,12 @@ function renderWorkloadMap() {
                     <h3 style="font-family:var(--font-heading); font-size:18px; margin:0 0 4px 0; color:var(--text-primary);">Overlapping Task Commitments</h3>
                     <p style="color:var(--text-secondary); font-size:13px; margin:0;">Identify calendar bottlenecks and dates with overlapping due dates/deadlines.</p>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <label for="workload-range" style="font-size:13px; color:var(--text-secondary); margin:0;">Show:</label>
+                    <select id="workload-range" class="form-control" style="width:150px; height:34px; padding: 4px 8px; cursor:pointer;">
+                        <option value="weeks">Next 8 weeks</option>
+                        <option value="year" ${wholeYear ? 'selected' : ''}>This year</option>
+                    </select>
                     <label for="workload-project-filter" style="font-size:13px; color:var(--text-secondary); margin:0; white-space:nowrap;">Filter by Project:</label>
                     <select id="workload-project-filter" class="form-control" style="width:180px; height:34px; padding: 4px 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); cursor:pointer;">
                         <option value="all">All Projects</option>
@@ -4000,10 +4288,10 @@ function renderWorkloadMap() {
         </div>
     `;
     
-    // Bind project filter select
-    document.getElementById('workload-project-filter').onchange = () => {
-        renderWorkloadMap();
-    };
+    // Bind the selects
+    for (const id of ['workload-range', 'workload-project-filter']) {
+        document.getElementById(id).onchange = () => renderWorkloadMap();
+    }
     
     // Filter active tasks
     const activeProjectName = document.getElementById('workload-project-filter').value;
@@ -4023,14 +4311,16 @@ function renderWorkloadMap() {
         return Math.round((d1 - d2) / (1000 * 60 * 60 * 24));
     }
 
-    // Heatmap grid calculations
-    const year = new Date().getFullYear();
-    const jan1 = new Date(year, 0, 1);
+    // Heatmap grid calculations: from the start of the current week to eight weeks past today,
+    // or the calendar year, which late on reaches into the next one for those weeks.
+    const today = new Date(`${getTodayISO()}T00:00`);
+    const year = today.getFullYear();
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
-    const startDayOffset = isMondayStart ? (jan1.getDay() + 6) % 7 : jan1.getDay();
-    const startDate = new Date(year, 0, 1 - startDayOffset);
-    // Late in the year the next eight weeks reach into the next one, so the grid does too.
-    const lastDay = [`${year}-12-31`, addDaysISO(56)].sort()[1];
+    const from = wholeYear ? new Date(year, 0, 1) : today;
+    const startDayOffset = isMondayStart ? (from.getDay() + 6) % 7 : from.getDay();
+    const startDate = new Date(from.getFullYear(), from.getMonth(), from.getDate() - startDayOffset);
+    const firstDay = toLocalISO(wholeYear ? from : startDate);
+    const lastDay = wholeYear ? [`${year}-12-31`, addDaysISO(56)].sort()[1] : addDaysISO(56);
     const columns = Math.ceil((getDaysDiff(lastDay, toLocalISO(startDate)) + 1) / 7);
     document.querySelector('.heatmap-wrapper').style.minWidth = `${columns * 22 + 54}px`;
     
@@ -4055,7 +4345,7 @@ function renderWorkloadMap() {
             currDate.setDate(startDate.getDate() + col * 7 + row);
             
             const iso = toLocalISO(currDate);
-            const isShown = currDate.getFullYear() >= year && iso <= lastDay;
+            const isShown = iso >= firstDay && iso <= lastDay;
             
             const square = document.createElement('div');
             square.className = 'heatmap-day';
@@ -4070,7 +4360,9 @@ function renderWorkloadMap() {
                 square.style.pointerEvents = 'none';
             } else {
                 // Month Label placement (first week of the month)
-                if (currDate.getDate() <= 7 && currDate.getMonth() !== lastMonth) {
+                // The first month shown is named too, unless the next name would run into it.
+                const startsMonth = currDate.getDate() <= (lastMonth === -1 ? 17 : 7);
+                if (startsMonth && currDate.getMonth() !== lastMonth) {
                     lastMonth = currDate.getMonth();
                     const monthSpan = document.createElement('span');
                     monthSpan.style.position = 'absolute';
@@ -4110,8 +4402,10 @@ function renderWorkloadMap() {
                     }
                 });
                 
-                // Flag bottlenecks (2 or more tasks due on same day)
-                if (count >= 2) {
+                // Flag bottlenecks (2 or more tasks due on same day). A past day's tasks are
+                // already under today when overdue ones carry over.
+                const carried = iso < getTodayISO() && state.settings?.carry_over_overdue !== false;
+                if (count >= 2 && !carried) {
                     bottlenecks[iso] = dueTasks;
                 }
                 

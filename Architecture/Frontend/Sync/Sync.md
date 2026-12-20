@@ -12,6 +12,8 @@ The client holds a copy of the data and refetches it with `syncAllData`: tasks, 
 
 A task whose completion is still waiting for Undo is left out of what is fetched ([[View Rules]]).
 
+A slow answer that arrives after a newer one, or after a completion was confirmed, is not applied. `syncAllData` returns false when the server could not be read.
+
 Refetch happens:
 - on a `{"type": "sync_tasks"}` WebSocket message, sent after server-side changes
 - when the window gains focus or becomes visible
