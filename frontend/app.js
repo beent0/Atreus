@@ -152,13 +152,14 @@ async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
     await fetchSettings();
-    await syncAllData();
+    const loaded = await syncAllData();
     setupWebSocket();
     renderSidebar();
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
-    const route = parseRoute(location.hash, state.projects);
+    // With nothing loaded there is no list to check the address against, so it is kept.
+    const route = parseRoute(location.hash, loaded ? state.projects : null);
     switchView(route.view, route.project, { history: 'replace' });
 
     // Auto-refresh when tab/window gains focus or becomes visible
@@ -257,40 +258,62 @@ async function sayChange(result, done, failed) {
     await syncAllData();
 }
 
+let lastSync = 0;    // numbers each sync as it starts
+let newestSync = 0;  // answers to syncs up to this one are too old to apply
+let reportedUnsent = false;
+
+// False when the server could not be read.
 async function syncAllData() {
+    const sync = ++lastSync;
     try {
         // The time limit is for an address that never answers.
         const tasksRes = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
         if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
-        state.tasks = hideCompleting(await tasksRes.json());
+        const tasks = await tasksRes.json();
+        // A slow answer may still hold a task completed or deleted since it was asked for.
+        if (sync <= newestSync) return true;
+        state.tasks = hideCompleting(tasks);
         state.offline = false;
+        newestSync = sync;
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = hideDeletedProjects(await projRes.json());
         
-        if (state.activeProject) {
-            try {
-                const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(state.activeProject)}/sections`);
-                state.activeProjectSections = hideDeletedSections(state.activeProject, await secRes.json());
-            } catch (secErr) {
-                console.error("Error fetching sections:", secErr);
-                state.activeProjectSections = ["Default"];
-            }
-        } else {
-            state.activeProjectSections = [];
-        }
+        const project = state.activeProject;
+        const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
+        if (project === state.activeProject) state.activeProjectSections = sections;
         
         await fetchStats();
         
+        if (!reportedUnsent) {
+            reportedUnsent = true;
+            reportUnsentCompletions();
+        }
         renderSidebar();
         renderActiveView();
         renderDayStatus();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
+        return true;
     } catch (err) {
         console.error("Error syncing data:", err);
-        state.offline = true;
-        renderActiveView();
-        renderDayStatus();
+        // A newer sync may have been answered while this one was failing.
+        if (sync >= newestSync) {
+            state.offline = true;
+            renderActiveView();
+            renderDayStatus();
+        }
+        return false;
+    }
+}
+
+async function fetchSections(project) {
+    try {
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`);
+        if (!res.ok) throw new Error(`sections: HTTP ${res.status}`);
+        return await res.json();
+    } catch (err) {
+        console.error("Error fetching sections:", err);
+        return ["Default"];
     }
 }
 
@@ -645,7 +668,7 @@ function parseRoute(hash, projects) {
     } catch {
         return inbox;
     }
-    return projects.some(p => p.name === project) ? { view, project } : inbox;
+    return !projects || projects.some(p => p.name === project) ? { view, project } : inbox;
 }
 
 let overlays = [];        // {name, hide}, the top one last
@@ -724,15 +747,24 @@ function onPopState() {
 function openDrawer() {
     document.getElementById('app-sidebar').classList.add('active');
     openOverlay('drawer', closeDrawer);
+    document.getElementById('nav-inbox').focus();
 }
 
 function closeDrawer() {
-    document.getElementById('app-sidebar').classList.remove('active');
+    const sidebar = document.getElementById('app-sidebar');
+    // Hand the focus back before the closed drawer hides it.
+    if (sidebar.classList.contains('active') && sidebar.contains(document.activeElement)) {
+        document.getElementById('sidebar-toggle').focus();
+    }
+    sidebar.classList.remove('active');
     closeOverlay('drawer');
 }
 
 // ================= VIEW NAVIGATION =================
+let lastVisit = 0;
+
 async function switchView(viewName, project_name = null, { history: mode = 'push' } = {}) {
+    const visit = ++lastVisit;
     state.activeView = viewName;
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
@@ -744,17 +776,10 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
         viewportEl.setAttribute('data-active-view', viewName);
     }
     
-    if (project_name) {
-        try {
-            const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(project_name)}/sections`);
-            state.activeProjectSections = hideDeletedSections(project_name, await secRes.json());
-        } catch (secErr) {
-            console.error("Error fetching sections:", secErr);
-            state.activeProjectSections = ["Default"];
-        }
-    } else {
-        state.activeProjectSections = [];
-    }
+    const sections = project_name ? hideDeletedSections(project_name, await fetchSections(project_name)) : [];
+    // Another view was opened while this one loaded, and it must not be drawn over.
+    if (visit !== lastVisit) return;
+    state.activeProjectSections = sections;
     
     if (viewName === 'settings') {
         populateSettingsForm();
@@ -910,7 +935,7 @@ function compactHeaderOnScroll() {
 function renderActiveView() {
     switch (state.activeView) {
         case 'inbox':
-            renderTasksList(state.tasks.filter(t => t.project === 'Inbox' && !t.completed));
+            renderProjectTasks('Inbox');
             break;
         case 'today':
             const todayStr = getTodayISO();
@@ -942,7 +967,7 @@ function renderActiveView() {
         default:
             // Render specific project
             if (state.activeProject) {
-                renderTasksList(state.tasks.filter(t => t.project === state.activeProject && !t.completed));
+                renderProjectTasks(state.activeProject);
             }
             break;
     }
@@ -960,6 +985,11 @@ function renderSidebar() {
     
     // 2. Populate Projects List
     const listEl = document.getElementById('sidebar-projects-list');
+    // The list is rebuilt at every sync; a focused entry must stay focused.
+    const focused = listEl.contains(document.activeElement) && {
+        project: document.activeElement.closest('.project-item')?.dataset.project,
+        control: document.activeElement.className,
+    };
     listEl.innerHTML = '';
     
     // Exclude Inbox from customizable projects list since it's hardcoded at top
@@ -976,13 +1006,13 @@ function renderSidebar() {
         li.dataset.project = p.name;
         
         li.innerHTML = `
-            <div class="project-item-left">
-                <div class="project-item-dot" style="background-color: var(--accent);"></div>
+            <button type="button" class="project-item-left">
+                <span class="project-item-dot" style="background-color: var(--accent);"></span>
                 <span>${escapeHtml(p.name)}</span>
-            </div>
+            </button>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge">${escapeHtml(p.active_count || '')}</span>
-                <button class="btn-delete-project">
+                <button class="btn-delete-project" aria-label="Delete project ${escapeHtml(p.name)}">
                     <i class="fa-regular fa-trash-can"></i>
                 </button>
             </div>
@@ -1015,6 +1045,7 @@ function renderSidebar() {
         
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
+        if (focused && focused.project === p.name) li.querySelector(`.${focused.control}`)?.focus();
     });
 }
 
@@ -1061,7 +1092,16 @@ function bindTaskItem(item, task) {
 }
 
 // ----------------- TASKS LIST RENDERING -----------------
-function renderTasksList(taskList) {
+// The completed tasks still in a project's file are listed after the open ones.
+function renderProjectTasks(project) {
+    const tasks = state.tasks.filter(t => t.project === project);
+    renderTasksList(tasks.filter(t => !t.completed), tasks.filter(t => t.completed));
+}
+
+// Section names are trimmed, so none can be this one.
+const COMPLETED_GROUP = ' completed';
+
+function renderTasksList(taskList, completed = []) {
     const flowEl = document.getElementById('tasks-list-content');
     flowEl.innerHTML = '';
     
@@ -1090,11 +1130,12 @@ function renderTasksList(taskList) {
         sections['Default'] = taskList;
     }
     
-    // If no sections or only empty Default section and not in a project, show placeholder
-    const totalSectionsCount = Object.keys(sections).length;
-    const totalTasksCount = taskList.length;
+    if (completed.length) {
+        if (!state.activeProject && !taskList.length) delete sections['Default'];
+        sections[COMPLETED_GROUP] = completed;
+    }
     
-    if (totalTasksCount === 0 && state.offline) {
+    if (!taskList.length && !completed.length && state.offline) {
         flowEl.innerHTML = `
             <div class="empty-placeholder">
                 <i class="fa-solid fa-plug-circle-xmark empty-icon"></i>
@@ -1107,7 +1148,7 @@ function renderTasksList(taskList) {
         return;
     }
     
-    if (totalTasksCount === 0 && !state.activeProject) {
+    if (!taskList.length && !completed.length && !state.activeProject) {
         flowEl.innerHTML = `
             <div class="empty-placeholder">
                 <i class="fa-solid fa-circle-check empty-icon" style="color:var(--accent);"></i>
@@ -1148,8 +1189,9 @@ function renderTasksList(taskList) {
     // Render each section block
     Object.keys(sections).forEach(secName => {
         const secBlock = document.createElement('div');
-        secBlock.className = 'section-block';
-        secBlock.dataset.section = secName;
+        const isDone = secName === COMPLETED_GROUP;
+        secBlock.className = `section-block ${isDone ? 'completed-group' : ''}`;
+        secBlock.dataset.section = secName.trim();
         
         const onToday = !state.activeProject && state.activeView === 'today';
 
@@ -1169,8 +1211,8 @@ function renderTasksList(taskList) {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            // Today's groups are dates, not sections a task can be filed in.
-            if (!task || onToday) return;
+            // Today's groups are dates, and Completed is a state, not sections to file a task in.
+            if (!task || onToday || isDone) return;
             
             // Set the target section
             task.section = secName === 'Default' ? '' : secName;
@@ -1184,7 +1226,12 @@ function renderTasksList(taskList) {
                 `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
-        if (state.activeProject) {
+        if (isDone) {
+            const titleEl = document.createElement('div');
+            titleEl.className = 'section-block-title';
+            titleEl.textContent = 'Completed';
+            secBlock.appendChild(titleEl);
+        } else if (state.activeProject) {
             const titleEl = document.createElement('div');
             titleEl.className = 'section-block-title';
             
@@ -1233,7 +1280,7 @@ function renderTasksList(taskList) {
             secBlock.appendChild(titleEl);
         }
         
-        if (onToday && secName !== 'Default') {
+        if (onToday && !isDone && secName !== 'Default') {
             secBlock.appendChild(todayGroupTitle(secName, sections[secName]));
         }
         
@@ -1259,7 +1306,7 @@ function renderTasksList(taskList) {
                                  task.priority === 2 ? 'var(--prio-2)' : 
                                  task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                                  
-                item.className = `task-item indent-${task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+                item.className = `task-item indent-${isDone ? 0 : task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
                 item.dataset.taskId = task.id;
                 item.style.setProperty('--prio-color', prioColor);
                 
@@ -1278,56 +1325,7 @@ function renderTasksList(taskList) {
                 // Build task tags list
                 let tagsHtml = '';
                 
-                // Due date & time tag
-                // Today's own list does not repeat "Today" on every row.
-                const impliedDate = onToday && task.due_date === getTodayISO();
-                if ((task.due_date && !impliedDate) || task.due_time) {
-                    const dateStr = task.due_date && !impliedDate ? formatDateFriendly(task.due_date) : '';
-                    const timeStr = task.due_time ? task.due_time : '';
-                    const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
-                    const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
-                    tagsHtml += `
-                        <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
-                        </span>
-                    `;
-                }
-                
-                // Hard Deadline tag
-                if (task.is_deadline || task.deadline) {
-                    let isLate = false;
-                    let displayStr = task.deadline || task.due_time || 'Hard Deadline';
-                    
-                    try {
-                        const deadlineDate = deadlineMoment(task);
-                        
-                        if (deadlineDate && deadlineDate < new Date() && !task.completed) {
-                            isLate = true;
-                        }
-                        
-                        if (deadlineDate && !task.completed) {
-                            const diffMs = deadlineDate - new Date();
-                            if (diffMs > 0 && diffMs < 86400000) {
-                                const diffMins = Math.round(diffMs / 60000);
-                                const hours = Math.floor(diffMins / 60);
-                                const mins = diffMins % 60;
-                                displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
-                            } else if (task.deadline && task.deadline.includes('-')) {
-                                displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
-                            } else {
-                                displayStr = `Deadline: ${displayStr}`;
-                            }
-                        }
-                    } catch (e) {
-                        console.error(e);
-                    }
-                    
-                    tagsHtml += `
-                        <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
-                            <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
-                        </span>
-                    `;
-                }
+                tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
                 
                 // Recur tag
                 if (task.recurring) {
@@ -1418,6 +1416,61 @@ function renderTasksList(taskList) {
         addSecContainer.appendChild(btnAddSec);
         flowEl.appendChild(addSecContainer);
     }
+}
+
+// The date, time and deadline chips of a row. `impliedDate` is the day the list is headed
+// by, which its rows do not repeat.
+function dateTags(task, impliedDate = null) {
+    let tags = '';
+    const implied = task.due_date && task.due_date === impliedDate;
+    if ((task.due_date && !implied) || task.due_time) {
+        const dateStr = task.due_date && !implied ? formatDateFriendly(task.due_date) : '';
+        const timeStr = task.due_time ? task.due_time : '';
+        const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
+        const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
+        tags += `
+            <span class="task-tag date-tag ${isLate ? 'overdue' : ''}">
+                <i class="fa-regular fa-clock"></i> ${escapeHtml(displayDate)}
+            </span>
+        `;
+    }
+    
+    // Hard Deadline tag
+    if (task.is_deadline || task.deadline) {
+        let isLate = false;
+        let displayStr = task.deadline || task.due_time || 'Hard Deadline';
+        
+        try {
+            const deadlineDate = deadlineMoment(task);
+            
+            if (deadlineDate && deadlineDate < new Date() && !task.completed) {
+                isLate = true;
+            }
+            
+            if (deadlineDate && !task.completed) {
+                const diffMs = deadlineDate - new Date();
+                if (diffMs > 0 && diffMs < 86400000) {
+                    const diffMins = Math.round(diffMs / 60000);
+                    const hours = Math.floor(diffMins / 60);
+                    const mins = diffMins % 60;
+                    displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
+                } else if (task.deadline && task.deadline.includes('-')) {
+                    displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
+                } else {
+                    displayStr = `Deadline: ${displayStr}`;
+                }
+            }
+        } catch (e) {
+            console.error(e);
+        }
+        
+        tags += `
+            <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
+                <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
+            </span>
+        `;
+    }
+    return tags;
 }
 
 // The time a task is set for today, sorting the ones without any after the rest.
@@ -1523,7 +1576,8 @@ function renderUpcomingTimeline() {
         d.setDate(today.getDate() + i);
         const iso = toLocalISO(d);
         
-        const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed);
+        const tasks = state.tasks.filter(t => t.due_date === iso && !t.completed)
+            .sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
         
         days.push({
             dateStr: iso,
@@ -1553,6 +1607,7 @@ function renderUpcomingTimeline() {
         // Render overdue tasks in it
         const originalActive = state.activeProject;
         state.activeProject = null; // force project tag labels
+        overdueTasks.sort((a, b) => a.due_date.localeCompare(b.due_date) || timeOfDay(a).localeCompare(timeOfDay(b)));
         renderTasksListIntoFlow(overdueTasks, overdueBlock.querySelector('.tasks-flow'));
         state.activeProject = originalActive;
     }
@@ -1602,13 +1657,13 @@ function renderUpcomingTimeline() {
         } else {
             const originalActive = state.activeProject;
             state.activeProject = null;
-            renderTasksListIntoFlow(day.tasks, block.querySelector('.tasks-flow'));
+            renderTasksListIntoFlow(day.tasks, block.querySelector('.tasks-flow'), day.dateStr);
             state.activeProject = originalActive;
         }
     });
 }
 
-function renderTasksListIntoFlow(taskList, flowEl) {
+function renderTasksListIntoFlow(taskList, flowEl, impliedDate = null) {
     taskList.forEach(task => {
         const item = document.createElement('div');
         const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
@@ -1640,6 +1695,7 @@ function renderTasksListIntoFlow(taskList, flowEl) {
             <div class="task-details">
                 <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
+                    ${dateTags(task, impliedDate)}
                     <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
                     ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}</span>` : ''}
                 </div>
@@ -1653,6 +1709,12 @@ function renderTasksListIntoFlow(taskList, flowEl) {
 // ----------------- CALENDAR RENDERING -----------------
 let calendarCurrentDate = new Date();
 let calendarSelectedDate = null; // the day listed under the grid on a phone
+
+// The day a task's hard deadline falls on, if it has one.
+function deadlineDay(task) {
+    if (!task.is_deadline && !task.deadline) return null;
+    return /^\d{4}-\d{2}-\d{2}/.exec(task.deadline || '')?.[0] || task.due_date;
+}
 
 function renderCalendar() {
     const gridEl = document.getElementById('calendar-grid-days');
@@ -1721,6 +1783,13 @@ function renderCalendar() {
             count.className = 'cal-day-count';
             count.textContent = dayTasks.length;
             cell.appendChild(count);
+        }
+        if (state.tasks.some(t => !t.completed && deadlineDay(t) === dateStr)) {
+            const mark = document.createElement('span');
+            mark.className = 'cal-day-deadline';
+            mark.setAttribute('role', 'img');
+            mark.setAttribute('aria-label', 'Deadline');
+            cell.appendChild(mark);
         }
         
         dayTasks.forEach(task => {
@@ -1801,11 +1870,12 @@ function renderCalendarDayPanel() {
         .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     document.getElementById('cal-day-add').onclick = () => openAddTaskModal(date);
     
-    const tasks = state.tasks.filter(t => t.due_date === date);
+    // A deadline can fall after the day its task is due; the marked day lists it too.
+    const tasks = state.tasks.filter(t => t.due_date === date || (!t.completed && deadlineDay(t) === date));
     if (tasks.length === 0) {
         flowEl.innerHTML = '<div class="input-tip">No tasks on this day</div>';
     } else {
-        renderTasksListIntoFlow(tasks, flowEl);
+        renderTasksListIntoFlow(tasks, flowEl, date);
     }
 }
 
@@ -1846,7 +1916,10 @@ function renderLabelsCloud() {
 
 function runFilterQuery() {
     const query = document.getElementById('filter-query-input').value.trim();
-    if (!query) return;
+    // Read without them, the answer would look right and be wrong: the query stays on screen instead.
+    const refused = /[()]/.test(query);
+    document.getElementById('filter-query-error').hidden = !refused;
+    if (!query || refused) return;
     
     const filtered = state.tasks.filter(t => evaluateTaskQuery(t, query));
     
@@ -2304,6 +2377,40 @@ let toastUndo = null; // what the toast's Undo button does
 let committing = Promise.resolve(); // settles when everything sent after its Undo is on the server
 let saving = null; // the task change being saved
 
+// Completions sent and not answered are written down, so one lost as the app closed can be
+// named at the next start. Nothing is sent again: the task may since have been undone or restored.
+const UNSENT_KEY = 'atreus_unsent_completions';
+
+function unsentCompletions() {
+    try {
+        return JSON.parse(localStorage.getItem(UNSENT_KEY)) || [];
+    } catch {
+        return [];
+    }
+}
+
+function setUnsent(id, record = null) {
+    const list = unsentCompletions().filter(u => u.id !== id);
+    if (record) list.push(record);
+    try {
+        localStorage.setItem(UNSENT_KEY, JSON.stringify(list));
+    } catch (err) {
+        console.error("Could not record a completion:", err);
+    }
+}
+
+// Once per start. A task no longer open, or since moved to another day (as a recurring one
+// is by completing it), was saved after all or is not worth mentioning.
+function reportUnsentCompletions() {
+    const titles = [];
+    for (const { id, due_date } of unsentCompletions()) {
+        const task = state.tasks.find(t => t.id === id);
+        if (task && !task.completed && task.due_date === due_date) titles.push(`\u201c${task.title}\u201d`);
+        setUnsent(id);
+    }
+    if (titles.length) showToast(`May not have been saved: ${titles.join(', ')}`);
+}
+
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
     return pending ? tasks.filter(t => t.id !== pending.task.id) : tasks;
@@ -2381,7 +2488,10 @@ function undoPending() {
     const entry = takePendingAction();
     if (!entry) return;
     if (entry.url) restoreDeleted(entry);
-    else restoreTask(entry);
+    else {
+        setUnsent(entry.task.id); // an earlier attempt may have left it written down
+        restoreTask(entry);
+    }
     syncAllData(); // puts it back in its place
 }
 
@@ -2427,7 +2537,10 @@ async function sendDeletion(entry, keepalive) {
     if (error) {
         restoreDeleted(entry);
         reportChanges(null, `Could not delete ${entry.name}: ${error}`);
-    } else deleting.delete(entry);
+    } else {
+        newestSync = lastSync; // a sync asked for before now may still list what was deleted
+        deleting.delete(entry);
+    }
     await syncAllData();
 }
 
@@ -2438,26 +2551,35 @@ async function finishDeletions() {
 }
 
 async function sendCompletion(entry, keepalive) {
+    const { id, project, title, due_date } = entry.task;
+    setUnsent(id, { id, due_date });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
-    const { id, project, title } = entry.task;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
         : `${API_BASE}/tasks/${id}/toggle`;
     // Toggling a task that was completed elsewhere meanwhile would reopen it.
     let done = !entry.archive && entry.task.completed;
     let nextDue = null; // of a recurring task
+    let answered = true;
     try {
         if (!done) {
             const res = await fetch(url, { method: 'POST', keepalive });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
+            // A subtask goes with its parent: not found and no longer listed is no failure.
+            if (!res.ok) done = await isGone(id);
         }
     } catch (err) {
+        answered = false;
         console.error("Error completing/archiving task:", err);
     }
+    // Kept when nothing answered and the user may never see the message below.
+    if (done || answered || !(keepalive || document.visibilityState === 'hidden')) setUnsent(id);
+    // A sync asked for before now may still list the task.
     if (done) {
+        newestSync = lastSync;
         completing.delete(entry);
         // The toast may be offering Undo for a later completion.
         if (nextDue && !pendingAction) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
@@ -2469,6 +2591,11 @@ async function sendCompletion(entry, keepalive) {
         else showToast(message);
     }
     await syncAllData();
+}
+
+async function isGone(id) {
+    const res = await fetch(`${API_BASE}/tasks`);
+    return res.ok && !(await res.json()).some(t => t.id === id);
 }
 
 // Where a new task went, which the view it was added from may not show.
@@ -2607,11 +2734,10 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 
     select.innerHTML = '';
     if (isInbox) {
+        // The field is hidden, but what it holds is what gets saved.
         const opt = document.createElement('option');
-        opt.value = 'Default';
-        opt.textContent = 'Default';
+        opt.value = opt.textContent = selectedSection || 'Default';
         select.appendChild(opt);
-        select.value = 'Default';
         return;
     }
     
@@ -2626,6 +2752,8 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
         } catch (err) {
             console.error("Error fetching sections for project dropdown:", err);
         }
+        // Another project was picked meanwhile, and the field is that one's now.
+        if (document.getElementById('task-input-project').value !== projectName) return;
     }
     
     if (!sections.includes('Default')) {
@@ -3008,6 +3136,35 @@ async function triggerRestoreBackup(filename) {
     }
 }
 
+// ================= KEYBOARD SHORTCUTS =================
+// `g` then a letter goes to a view. The navigation buttons name their keys in index.html.
+const GO_KEYS = {
+    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', m: 'matrix', w: 'workload',
+    f: 'filters', a: 'analytics', b: 'backups', s: 'settings',
+};
+const GO_WAIT_MS = 1500;
+let goPressedAt = 0;
+
+async function handleShortcut(e) {
+    // Not while typing or under a dialog, and never over the browser's own keys.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || overlays.length
+            || e.target.closest('input, textarea, select, [contenteditable]')) return;
+    const going = Date.now() - goPressedAt < GO_WAIT_MS;
+    goPressedAt = 0;
+    if (going && GO_KEYS[e.key]) {
+        switchView(GO_KEYS[e.key]);
+    } else if (e.key === 'g') {
+        goPressedAt = Date.now();
+    } else if (e.key === 'n') {
+        e.preventDefault(); // or the letter lands in the title
+        openAddTaskModal();
+    } else if (e.key === '/') {
+        e.preventDefault();
+        await switchView('filters');
+        document.getElementById('filter-query-input').focus();
+    }
+}
+
 // ================= EVENT LISTENERS SETUP =================
 function setupEventListeners() {
     // Sidebar navigation
@@ -3038,7 +3195,13 @@ function setupEventListeners() {
         }
     });
     
+    // Widened past the breakpoint, the drawer is the sidebar again and must not stay open.
+    window.matchMedia('(max-width: 992px)').addEventListener('change', (e) => {
+        if (!e.matches) closeDrawer();
+    });
+    
     setupRescheduleSheet();
+    document.addEventListener('keydown', handleShortcut);
     
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
@@ -3078,7 +3241,9 @@ function setupEventListeners() {
     document.getElementById('task-input-project').onchange = (e) => {
         const selectedProject = e.target.value;
         if (selectedProject) {
-            updateSectionsDropdownForProject(selectedProject, 'Default');
+            const task = activeEditingTask;
+            updateSectionsDropdownForProject(selectedProject,
+                (task?.project === selectedProject && task.section) || 'Default');
         }
     };
     
@@ -3253,6 +3418,9 @@ function setupEventListeners() {
     
     // Filter desk buttons
     document.getElementById('btn-run-query').onclick = runFilterQuery;
+    document.getElementById('filter-query-input').oninput = () => {
+        document.getElementById('filter-query-error').hidden = true;
+    };
     document.getElementById('filter-query-input').onkeypress = (e) => {
         if (e.key === 'Enter') runFilterQuery();
     };
@@ -3279,11 +3447,13 @@ function setupEventListeners() {
     
     // Calendar buttons
     document.getElementById('cal-prev-month').onclick = () => {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
+        // From the 1st, so a short month is not overflowed.
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1, 1);
         renderCalendar();
     };
     document.getElementById('cal-next-month').onclick = () => {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
+        // From the 1st, so a short month is not overflowed.
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1, 1);
         renderCalendar();
     };
     
@@ -3462,6 +3632,12 @@ function setupEventListeners() {
         
         document.addEventListener('click', (e) => {
             if (!viewMoreBtn.contains(e.target)) closeViewMore();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || viewMorePopover.style.display !== 'block') return;
+            // Hand the focus back before the closed popover hides it.
+            if (viewMorePopover.contains(document.activeElement)) viewMoreBtn.focus();
+            closeViewMore();
         });
     }
 }
@@ -3995,6 +4171,7 @@ function renderWorkloadMap() {
     // Re-populate projects filter dropdown
     const filterSelect = document.getElementById('workload-project-filter');
     const selectedProj = filterSelect ? filterSelect.value : 'all';
+    const wholeYear = document.getElementById('workload-range')?.value === 'year';
     
     // Fill container view skeleton
     container.innerHTML = `
@@ -4004,7 +4181,12 @@ function renderWorkloadMap() {
                     <h3 style="font-family:var(--font-heading); font-size:18px; margin:0 0 4px 0; color:var(--text-primary);">Overlapping Task Commitments</h3>
                     <p style="color:var(--text-secondary); font-size:13px; margin:0;">Identify calendar bottlenecks and dates with overlapping due dates/deadlines.</p>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <label for="workload-range" style="font-size:13px; color:var(--text-secondary); margin:0;">Show:</label>
+                    <select id="workload-range" class="form-control" style="width:150px; height:34px; padding: 4px 8px; cursor:pointer;">
+                        <option value="weeks">Next 8 weeks</option>
+                        <option value="year" ${wholeYear ? 'selected' : ''}>This year</option>
+                    </select>
                     <label for="workload-project-filter" style="font-size:13px; color:var(--text-secondary); margin:0; white-space:nowrap;">Filter by Project:</label>
                     <select id="workload-project-filter" class="form-control" style="width:180px; height:34px; padding: 4px 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); cursor:pointer;">
                         <option value="all">All Projects</option>
@@ -4059,10 +4241,10 @@ function renderWorkloadMap() {
         </div>
     `;
     
-    // Bind project filter select
-    document.getElementById('workload-project-filter').onchange = () => {
-        renderWorkloadMap();
-    };
+    // Bind the selects
+    for (const id of ['workload-range', 'workload-project-filter']) {
+        document.getElementById(id).onchange = () => renderWorkloadMap();
+    }
     
     // Filter active tasks
     const activeProjectName = document.getElementById('workload-project-filter').value;
@@ -4082,14 +4264,16 @@ function renderWorkloadMap() {
         return Math.round((d1 - d2) / (1000 * 60 * 60 * 24));
     }
 
-    // Heatmap grid calculations
-    const year = new Date().getFullYear();
-    const jan1 = new Date(year, 0, 1);
+    // Heatmap grid calculations: from the start of the current week to eight weeks past today,
+    // or the calendar year, which late on reaches into the next one for those weeks.
+    const today = new Date(`${getTodayISO()}T00:00`);
+    const year = today.getFullYear();
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
-    const startDayOffset = isMondayStart ? (jan1.getDay() + 6) % 7 : jan1.getDay();
-    const startDate = new Date(year, 0, 1 - startDayOffset);
-    // Late in the year the next eight weeks reach into the next one, so the grid does too.
-    const lastDay = [`${year}-12-31`, addDaysISO(56)].sort()[1];
+    const from = wholeYear ? new Date(year, 0, 1) : today;
+    const startDayOffset = isMondayStart ? (from.getDay() + 6) % 7 : from.getDay();
+    const startDate = new Date(from.getFullYear(), from.getMonth(), from.getDate() - startDayOffset);
+    const firstDay = toLocalISO(wholeYear ? from : startDate);
+    const lastDay = wholeYear ? [`${year}-12-31`, addDaysISO(56)].sort()[1] : addDaysISO(56);
     const columns = Math.ceil((getDaysDiff(lastDay, toLocalISO(startDate)) + 1) / 7);
     document.querySelector('.heatmap-wrapper').style.minWidth = `${columns * 22 + 54}px`;
     
@@ -4114,7 +4298,7 @@ function renderWorkloadMap() {
             currDate.setDate(startDate.getDate() + col * 7 + row);
             
             const iso = toLocalISO(currDate);
-            const isShown = currDate.getFullYear() >= year && iso <= lastDay;
+            const isShown = iso >= firstDay && iso <= lastDay;
             
             const square = document.createElement('div');
             square.className = 'heatmap-day';
@@ -4129,7 +4313,9 @@ function renderWorkloadMap() {
                 square.style.pointerEvents = 'none';
             } else {
                 // Month Label placement (first week of the month)
-                if (currDate.getDate() <= 7 && currDate.getMonth() !== lastMonth) {
+                // The first month shown is named too, unless the next name would run into it.
+                const startsMonth = currDate.getDate() <= (lastMonth === -1 ? 17 : 7);
+                if (startsMonth && currDate.getMonth() !== lastMonth) {
                     lastMonth = currDate.getMonth();
                     const monthSpan = document.createElement('span');
                     monthSpan.style.position = 'absolute';
@@ -4169,8 +4355,10 @@ function renderWorkloadMap() {
                     }
                 });
                 
-                // Flag bottlenecks (2 or more tasks due on same day)
-                if (count >= 2) {
+                // Flag bottlenecks (2 or more tasks due on same day). A past day's tasks are
+                // already under today when overdue ones carry over.
+                const carried = iso < getTodayISO() && state.settings?.carry_over_overdue !== false;
+                if (count >= 2 && !carried) {
                     bottlenecks[iso] = dueTasks;
                 }
                 

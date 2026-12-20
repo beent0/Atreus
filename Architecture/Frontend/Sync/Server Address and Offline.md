@@ -18,7 +18,7 @@ When the tasks cannot be fetched (no answer within 8 s, an error status, or a re
 ## Service worker (`sw.js`)
 - `/api` and `/ws` are never cached.
 - Everything else is network-first, falling back to the cache offline.
-- Changes made offline are not queued.
+- Changes made offline are not queued. A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
 - When changing assets, bump `CACHE_NAME` and the `?v=` query in both `sw.js` and `index.html`.
 
 Up: [[Sync]]

@@ -188,7 +188,18 @@ body {
     transition: var(--transition-fast);
     position: relative;
     user-select: none;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-align: left;
+    /* Not visibility: in the opening drawer it would delay taking the focus. */
+    transition-property: background-color, color;
 }
+
+/* The sidebar scrolls and clips, so the ring is drawn inside the entry. */
+.sidebar .nav-item:focus-visible,
+.project-item-left:focus-visible { outline-offset: -2px; }
 
 .nav-item i {
     font-size: 16px;
@@ -222,6 +233,9 @@ body {
     background-color: rgba(255, 255, 255, 0.08);
     color: var(--text-secondary);
 }
+
+/* A count of zero is left out, not drawn as an empty pill. */
+.badge:empty { display: none; }
 
 /* Sidebar Projects List */
 .sidebar-section {
@@ -269,6 +283,14 @@ body {
 }
 
 .project-item-left {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -300,7 +322,8 @@ body {
     transition: var(--transition-fast);
 }
 
-.project-item:hover .btn-delete-project {
+.project-item:hover .btn-delete-project,
+.project-item:focus-within .btn-delete-project {
     opacity: 1;
 }
 
@@ -1274,6 +1297,7 @@ body {
 .header-ai-btn,
 .fab-add,
 .cal-day-count,
+.cal-day-deadline,
 .cal-day-panel {
     display: none;
 }
@@ -1888,6 +1912,8 @@ body {
         top: 0;
         bottom: 0;
         background: var(--bg-app);
+        /* A closed drawer is off screen, so Tab must not go into it. */
+        visibility: hidden;
     }
     
     /* Above the floating buttons, below the drawer and the modals. */
@@ -1900,6 +1926,9 @@ body {
     }
     
     .sidebar.active {
+        visibility: visible;
+        /* Shown at once, so the focus can move into it as it slides in. */
+        transition-property: left, box-shadow;
         left: 0;
         box-shadow: var(--shadow-premium);
     }
@@ -2679,6 +2708,14 @@ body {
         font-weight: 700;
         color: var(--accent);
     }
+    /* A triangle, as on the deadline chip, so it is not told by colour alone. */
+    .cal-day-deadline {
+        display: block;
+        width: 10px;
+        height: 8px;
+        background: var(--war-text);
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    }
     .cal-day-panel {
         display: flex;
         flex-direction: column;
@@ -2801,4 +2838,10 @@ body {
 .quick-add-preview strong {
     color: var(--accent);
     font-weight: 600;
+}
+
+.query-error {
+    margin: 8px 0 0;
+    color: var(--war-text);
+    font-size: 13px;
 }
