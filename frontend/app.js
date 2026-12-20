@@ -2922,6 +2922,11 @@ function setupEventListeners() {
         }
     });
     
+    // Widened past the breakpoint, the drawer is the sidebar again and must not stay open.
+    window.matchMedia('(max-width: 992px)').addEventListener('change', (e) => {
+        if (!e.matches) closeDrawer();
+    });
+    
     setupRescheduleSheet();
     document.addEventListener('keydown', handleShortcut);
     
@@ -3355,6 +3360,12 @@ function setupEventListeners() {
         
         document.addEventListener('click', (e) => {
             if (!viewMoreBtn.contains(e.target)) closeViewMore();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || viewMorePopover.style.display !== 'block') return;
+            // Hand the focus back before the closed popover hides it.
+            if (viewMorePopover.contains(document.activeElement)) viewMoreBtn.focus();
+            closeViewMore();
         });
     }
 }

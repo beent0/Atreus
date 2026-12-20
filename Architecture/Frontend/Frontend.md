@@ -36,6 +36,7 @@ Title, project, due date and priority come first; section, time, hard deadline, 
 - Navigation entries, project names included, are `<button>`s inside the list items. The focus ring is drawn inside them, as the sidebar clips.
 - `renderSidebar` rebuilds the project list at every sync and returns the focus to the entry that had it.
 - A button holding only an icon has an `aria-label` or a `title`; the project delete button names its project.
+- `Escape` closes the View more popover.
 - Shortcuts: [[Keyboard Shortcuts]].
 - With the system's reduced-motion setting, `styles.css` drops every animation and transition.
 
@@ -52,7 +53,7 @@ Title, project, due date and priority come first; section, time, hard deadline, 
 - The hamburger, the row buttons, the checkbox's hit area and the task menu entries are 44px.
 - A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.
 - The task menu's submenus open under their entry on a tap, not beside it on hover.
-- At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it. Closed, it is `visibility: hidden`, so Tab skips it. Opening it focuses the Inbox entry, and closing it with the focus inside hands the focus back to the menu button.
+- At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it, as does widening past 992px. Closed, it is `visibility: hidden`, so Tab skips it. Opening it focuses the Inbox entry, and closing it with the focus inside hands the focus back to the menu button.
 - The floating buttons and the chat panel stack below the scrim, and the drawer below the modals.
 
 ## Rendering rules

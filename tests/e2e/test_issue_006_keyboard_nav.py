@@ -58,3 +58,22 @@ def test_the_closed_drawer_is_out_of_the_tab_order(phone):
     phone.keyboard.press("Escape")
     expect(inbox).to_be_hidden()
     expect(phone.locator("#sidebar-toggle")).to_be_focused()
+
+
+def test_widening_the_window_closes_the_drawer(open_page):
+    page = open_page(viewport={"width": 800, "height": 900})
+    page.click("#sidebar-toggle")
+    page.set_viewport_size({"width": 1200, "height": 900})
+    page.wait_for_function("!overlays.length")
+    page.keyboard.press("n")
+    expect(page.locator("#task-input-title")).to_be_focused()
+
+
+def test_escape_closes_view_more(page):
+    press_on(page, page.locator("#nav-view-more"))
+    page.keyboard.press("Tab")
+    page.keyboard.press("Escape")
+    expect(page.locator("#view-more-popover")).to_be_hidden()
+    expect(page.locator("#nav-view-more")).to_be_focused()
+    page.keyboard.press("n")
+    expect(page.locator("#task-input-title")).to_be_focused()
