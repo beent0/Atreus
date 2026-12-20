@@ -32,6 +32,9 @@ The edit form shows one date (`due_date`) and one time (`due_time`, else the tim
 
 Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
 
+## Saving
+Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. The toast says how it went (`sayChange`, `reportChanges`). The task and project forms show a refusal above their buttons and stay open, and Save is off until the server has answered.
+
 ## Layout and colour
 - The sidebar, main header and sync banner never shrink; only `.viewport` takes the leftover space and scrolls.
 - There is one theme. Its tokens are on `:root` in `styles.css` and described in `DESIGN.md`. A `theme` setting stored by an older version is not read.

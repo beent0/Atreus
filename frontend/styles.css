@@ -1791,11 +1791,19 @@ body {
     gap: 8px;
 }
 
+.form-error {
+    flex-basis: 100%;
+    color: var(--war-text);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
 /* Sticks to the bottom of the scrolling form; the negative values cancel the form's padding. */
 .modal-footer {
     position: sticky;
     bottom: -24px;
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 12px;
     margin: 24px -24px -24px;

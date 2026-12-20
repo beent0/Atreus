@@ -216,6 +216,29 @@ function hideSyncBanner() {
 }
 
 // ================= API WRAPPERS =================
+// Sends a change. The server's reply, or `{error}` saying why nothing was changed.
+async function sendChange(path, body, method = 'POST') {
+    try {
+        const res = await fetch(`${API_BASE}${path}`, body === undefined ? { method }
+            : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const result = await res.json().catch(() => ({}));
+        if (res.ok && result.status === 'success') return result;
+        // The server wraps some refusals as "400: …".
+        const detail = typeof result.detail === 'string' ? result.detail.replace(/^\d{3}: /, '') : '';
+        return { error: detail || 'the server refused it' };
+    } catch (err) {
+        console.error(`Error sending ${method} ${path}:`, err);
+        return { error: 'the server did not answer' };
+    }
+}
+
+// Says in the toast how a change went, then fetches the data: after a refusal too, as a
+// dragged task has already moved here.
+async function sayChange(result, done, failed) {
+    reportChanges(done, result.error && `${failed}: ${result.error}`);
+    await syncAllData();
+}
+
 async function syncAllData() {
     try {
         const tasksRes = await fetch(`${API_BASE}/tasks`);
@@ -961,19 +984,8 @@ function renderSidebar() {
             task.project = p.name;
             task.section = ''; // Reset section to top-level of the new project
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error(`Error moving task to project ${p.name} via drag-and-drop:`, err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         li.onclick = () => switchView('project', p.name);
@@ -1130,19 +1142,8 @@ function renderTasksList(taskList) {
                 task.project = state.activeProject;
             }
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error("Error updating section on drop:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         if (state.activeProject) {
@@ -1570,19 +1571,8 @@ function renderUpcomingTimeline() {
             
             task.due_date = day.dateStr;
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error("Error updating due date on drop in timeline:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         listEl.appendChild(block);
@@ -1760,19 +1750,8 @@ function renderCalendar() {
             
             task.due_date = dateStr;
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error("Error updating due date on drop in calendar:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
         
         // A click adds a task on that day; on a phone it lists the day's tasks.
@@ -2337,15 +2316,8 @@ async function toggleTaskComplete(taskId) {
         completeTask(task);
         return;
     }
-    try {
-        const res = await fetch(`${API_BASE}/tasks/${taskId}/toggle`, { method: 'POST' });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
-    } catch (err) {
-        console.error("Error uncompleting task:", err);
-    }
+    await sayChange(await sendChange(`/tasks/${taskId}/toggle`),
+        `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
 }
 
 let lastCompletionAt = 0;
@@ -2447,17 +2419,7 @@ function hideToast() {
 
 // ================= CHANGES WITH UNDO =================
 async function saveTask(task) {
-    try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(task)
-        });
-        return res.ok && (await res.json()).status === 'success';
-    } catch (err) {
-        console.error("Error saving task:", err);
-        return false;
-    }
+    return !(await sendChange('/tasks', task)).error;
 }
 
 // Saves what `change` makes of each task, one at a time. A task completed or deleted by then is
@@ -2529,33 +2491,16 @@ async function triggerUnarchiveTask(project, taskId) {
 
 async function triggerDeleteTask(project, taskId) {
     if (!confirm("Are you sure you want to permanently delete this task line from your Obsidian note?")) return;
-    try {
-        const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}`, { method: 'DELETE' });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
-    } catch (err) {
-        console.error(err);
-    }
+    const result = await sendChange(`/tasks/${encodeURIComponent(project)}/${taskId}`, undefined, 'DELETE');
+    await sayChange(result, 'Task deleted', 'Could not delete the task');
 }
 
 // ----------------- PROJECT ACTIONS -----------------
 async function triggerDeleteProject(projectName) {
     if (!confirm(`Warning: This will permanently delete the Markdown file "${projectName}.md" inside your vault. Proceed?`)) return;
-    try {
-        const res = await fetch(`${API_BASE}/projects?name=${encodeURIComponent(projectName)}`, { method: 'DELETE' });
-        const result = await res.json();
-        if (result.status === 'success') {
-            if (state.activeProject === projectName) {
-                switchView('inbox');
-            } else {
-                await syncAllData();
-            }
-        }
-    } catch (err) {
-        console.error(err);
-    }
+    const result = await sendChange(`/projects?name=${encodeURIComponent(projectName)}`, undefined, 'DELETE');
+    if (!result.error && state.activeProject === projectName) switchView('inbox');
+    await sayChange(result, `Deleted \u201c${projectName}\u201d`, `Could not delete \u201c${projectName}\u201d`);
 }
 
 // ================= MODALS & EVENTS MANAGERS =================
@@ -2618,6 +2563,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 }
 
 async function openAddTaskModal(defaultDate = null) {
+    showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add New Task";
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -2755,6 +2701,7 @@ async function openEditTaskModal(taskId) {
     
     activeEditingTask = task;
     
+    showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
@@ -2809,6 +2756,13 @@ function renderModalComments(comments) {
         div.textContent = c;
         list.appendChild(div);
     });
+}
+
+// An error shown inside a form, above its buttons. An empty message hides it.
+function showFormError(id, message) {
+    const el = document.getElementById(id);
+    el.textContent = message;
+    el.hidden = !message;
 }
 
 function closeTaskModal() {
@@ -2960,9 +2914,13 @@ function setupEventListeners() {
     };
     
     // Task modal submit
+    const saveButton = document.getElementById('btn-task-modal-save');
     document.getElementById('task-form').onsubmit = async (e) => {
         e.preventDefault();
+        if (saveButton.disabled) return; // the last save is not answered yet
         quickAddIntoForm(); // Enter submits without leaving the title
+        saveButton.disabled = true;
+        showFormError('task-form-error', '');
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
         const isNew = !document.getElementById('task-input-id').value;
@@ -3016,28 +2974,18 @@ function setupEventListeners() {
             indent_level: activeEditingTask ? activeEditingTask.indent_level : 0
         };
         
-        try {
-            const res = await fetch(`${API_BASE}/tasks`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(taskPayload)
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                const added = !activeEditingTask; // closing the form forgets it
-                closeTaskModal();
-                if (added) {
-                    commitCompletion(); // its Undo would be written over
-                    showToast(addedMessage(taskPayload));
-                }
-                await syncAllData();
-            } else {
-                alert("The task was not saved: the server refused it.");
-            }
-        } catch (err) {
-            console.error(err);
-            alert("The task was not saved: the server did not answer. Check the server address in Settings.");
+        const added = !activeEditingTask; // closing the form forgets it
+        const result = await sendChange('/tasks', taskPayload);
+        saveButton.disabled = false;
+        if (result.error) {
+            showFormError('task-form-error', `The task was not saved: ${result.error}.`
+                + (result.error === 'the server did not answer' ? ' Check the server address in Settings.' : ''));
+            return;
         }
+        closeTaskModal();
+        if (added) commitCompletion(); // its Undo would be written over
+        reportChanges(added ? addedMessage(taskPayload) : `Saved \u201c${title}\u201d`);
+        await syncAllData();
     };
     
     // Add Note comment button inside Edit modal
@@ -3057,6 +3005,7 @@ function setupEventListeners() {
     // Add Project Modal binds
     document.getElementById('add-project-btn').onclick = () => {
         document.getElementById('project-input-name').value = '';
+        showFormError('project-form-error', '');
         document.getElementById('project-modal').style.display = 'flex';
         openOverlay('project', closeProjectModal);
         document.getElementById('project-input-name').focus();
@@ -3070,23 +3019,20 @@ function setupEventListeners() {
         const name = document.getElementById('project-input-name').value.trim();
         if (!name) return;
         
-        try {
-            const res = await fetch(`${API_BASE}/projects`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                closeProjectModal();
-                await syncAllData();
-                switchView('project', name);
-            } else {
-                alert("Error: " + result.detail);
-            }
-        } catch (err) {
-            console.error(err);
+        const button = e.target.querySelector('[type="submit"]');
+        if (button.disabled) return;
+        button.disabled = true;
+        showFormError('project-form-error', '');
+        const result = await sendChange('/projects', { name });
+        button.disabled = false;
+        if (result.error) {
+            showFormError('project-form-error', `The project was not created: ${result.error}.`);
+            return;
         }
+        closeProjectModal();
+        reportChanges(`Created \u201c${name}\u201d`);
+        await syncAllData();
+        switchView('project', name);
     };
     
     // Filter desk buttons
@@ -3192,6 +3138,7 @@ function setupEventListeners() {
             }
         } catch (err) {
             console.error(err);
+            alert("The settings were not saved: the server did not answer.");
         } finally {
             hideSyncBanner();
         }
@@ -3267,19 +3214,8 @@ function setupEventListeners() {
             task.project = 'Inbox';
             task.section = ''; // Reset section to top-level of Inbox
             
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error("Error moving task to Inbox via drag-and-drop:", err);
-            }
+            await sayChange(await sendChange('/tasks', task),
+                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
         });
     }
     
@@ -3469,25 +3405,8 @@ function getNextWeekISO() {
 async function updateTaskSingleField(taskId, updates) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    
-    const taskPayload = {
-        ...task,
-        ...updates
-    };
-    
-    try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(taskPayload)
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
-    } catch (err) {
-        console.error("Error updating task field:", err);
-    }
+    await sayChange(await sendChange('/tasks', { ...task, ...updates }),
+        `Saved \u201c${task.title}\u201d`, `Could not save \u201c${task.title}\u201d`);
 }
 
 // The dates offered by the reschedule sheet and the task menu.
@@ -3542,27 +3461,9 @@ function setupRescheduleSheet() {
 async function duplicateTask(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    
-    const copyId = Math.random().toString(36).substring(2, 8);
-    const taskPayload = {
-        ...task,
-        id: copyId,
-        title: task.title
-    };
-    
-    try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(taskPayload)
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
-    } catch (err) {
-        console.error("Error duplicating task:", err);
-    }
+    const copy = { ...task, id: Math.random().toString(36).substring(2, 8) };
+    await sayChange(await sendChange('/tasks', copy),
+        `Duplicated \u201c${task.title}\u201d`, `Could not duplicate \u201c${task.title}\u201d`);
 }
 
 function getContextMenuElement() {

@@ -22,9 +22,8 @@ def test_a_failed_save_says_so_and_keeps_the_form(phone):
                 if route.request.method == "POST" else route.continue_())
     phone.evaluate("openAddTaskModal()")
     phone.fill("#task-input-title", "Buy oats")
-    with phone.expect_event("dialog") as dialog:
-        phone.click("#btn-task-modal-save", no_wait_after=True)
-    assert "not saved" in dialog.value.message
+    phone.click("#btn-task-modal-save")
+    expect(phone.locator("#task-form-error")).to_contain_text("not saved")
     expect(phone.locator("#task-input-title")).to_have_value("Buy oats")
 
 
