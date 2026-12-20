@@ -21,14 +21,14 @@ sources:
 | `🔁 rule` | recurrence | `[repeat:: …]` |
 | `✅ date` | completion date | |
 | `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if a new rule is added, and removed from exported templates | |
-| `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read | |
+| `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read. A `]` in the name is written `\]` | |
 | `^id` | task ID, last on the line | |
 
 ## Code
 - Read: `parse_markdown_file`
 - Write: `build_markdown_line`. It writes markers in a fixed order and only the forms in the first column, so other spellings are rewritten on save.
 - Renaming a section also rewrites the `[section:: …]` tags that carry the old name.
-- For a deadline task it leaves the time off `📅` and puts it in `⏰`.
+- It leaves the due time off `📅` only when `⏰` already gives that time for that day (a time alone, or the due date and time).
 
 Related: [[Quick Add Syntax]]
 

@@ -9,13 +9,15 @@ from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.origins import ListedCORS, OriginGuard
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
-    get_project_sections, create_section, rename_section, delete_section,
+    get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden, find_task, block_id,
+    find_saved, StaleTask,
     archive_task, get_archived_tasks, unarchive_task,
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
@@ -63,6 +65,7 @@ class TaskModel(BaseModel):
     parent_id: Optional[str] = None
     comments: List[str] = []
     indent_level: int = 0
+    loaded_from: Optional[str] = None  # the note the app read the task from
 
 class ProjectModel(BaseModel):
     name: str
@@ -91,6 +94,10 @@ class TemplateModel(BaseModel):
     template_name: str
 
 # ----------------- WebSockets & Directory Watcher -----------------
+
+@app.exception_handler(StaleTask)
+async def stale_task(request: Request, error: StaleTask):
+    return JSONResponse({"detail": str(error)}, status_code=409)
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -180,6 +187,12 @@ def require_project_name(name: str):
     except InvalidProjectName as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+def require_visible_name(name: str):
+    """400 for a new project that would not be listed."""
+    require_project_name(name)
+    if any(is_hidden(part) for part in name.split("/")):
+        raise HTTPException(status_code=400, detail="A project name cannot start with a dot")
+
 def require_vault_dir(path: str, status_code: int):
     """Refuses a folder that is unsafe as the vault. Call it outside a route's `try`."""
     try:
@@ -210,7 +223,7 @@ def upsert_task(task: TaskModel):
         with vault_lock:
             # Determine if it's a new task or edit
             existing_tasks = get_all_tasks()
-            existing = next((t for t in existing_tasks if t["id"] == task.id), None)
+            existing = find_saved(existing_tasks, task.id, task.project, task.loaded_from)
 
             # Save to Markdown
             success = save_task(task.dict(), old_project=existing["project"] if existing else None)
@@ -230,15 +243,15 @@ def upsert_task(task: TaskModel):
                 
         trigger_broadcast_sync()
         return {"status": "success", "task": task}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/tasks/{task_id}/toggle")
-def toggle_task(task_id: str):
+def toggle_task(task_id: str, project: Optional[str] = None):
     try:
-        task, next_due = set_completed(task_id)
+        task, next_due = set_completed(task_id, project=project)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
         
@@ -247,7 +260,7 @@ def toggle_task(task_id: str):
         
         trigger_broadcast_sync()
         return {"status": "success", "task": task, "next_due": next_due}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -257,7 +270,7 @@ def delete_task_endpoint(project: str, task_id: str):
     try:
         # Get task details first for logging
         existing_tasks = get_all_tasks()
-        task = next((t for t in existing_tasks if t["id"] == task_id), None)
+        task = find_task(existing_tasks, task_id, project)
         
         success = delete_task(project, task_id)
         if not success:
@@ -268,7 +281,7 @@ def delete_task_endpoint(project: str, task_id: str):
             
         trigger_broadcast_sync()
         return {"status": "success"}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -284,7 +297,7 @@ def duplicate_task_endpoint(project: str, task_id: str):
             log_action("created", copy_id, copy["title"], project, {"priority": copy["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", "id": copy_id}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -300,7 +313,7 @@ def list_archive():
 def archive_task_endpoint(project: str, task_id: str):
     try:
         with vault_lock:
-            task = next((t for t in get_all_tasks() if t["id"] == task_id), None)
+            task = find_task(get_all_tasks(), task_id, project)
             archived = archive_task(project, task_id)
         if not archived:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
@@ -309,7 +322,7 @@ def archive_task_endpoint(project: str, task_id: str):
             log_action("completed", task_id, task["title"], project, {"priority": task["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", **archived}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -318,7 +331,8 @@ def archive_task_endpoint(project: str, task_id: str):
 def unarchive_task_endpoint(project: str, task_id: str):
     try:
         with vault_lock:
-            task = next((t for t in get_archived_tasks() if t["id"] == task_id), None)
+            task = next((t for t in get_archived_tasks()
+                         if t["id"] == block_id(task_id) and t["project"] == project), None)
             success = unarchive_task(project, task_id)
         if not success:
             raise HTTPException(status_code=404, detail="Task not found in archive or could not be unarchived")
@@ -326,7 +340,7 @@ def unarchive_task_endpoint(project: str, task_id: str):
         log_action("unarchived", task_id, task["title"] if task else "", project)
         trigger_broadcast_sync()
         return {"status": "success"}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -342,7 +356,7 @@ def list_projects():
 
 @app.post("/api/projects")
 def add_project(project: ProjectModel):
-    require_project_name(project.name)
+    require_visible_name(project.name)
     try:
         success = create_project(project.name)
         if not success:
@@ -350,7 +364,7 @@ def add_project(project: ProjectModel):
         log_action("project_created", "", project.name, project.name)
         trigger_broadcast_sync()
         return {"status": "success", "project": project.name}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -371,7 +385,7 @@ def add_section(project_name: str, section: SectionModel):
         log_action("section_created", "", section.name, project_name)
         trigger_broadcast_sync()
         return {"status": "success", "section": section.name}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -385,7 +399,7 @@ def edit_section(project_name: str, payload: RenameSectionModel):
         log_action("section_renamed", "", f"{payload.old_name} -> {payload.new_name}", project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -399,7 +413,7 @@ def remove_section(project_name: str, section_name: str):
         log_action("section_deleted", "", section_name, project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -412,7 +426,7 @@ def remove_project(project_name: str):
         log_action("project_deleted", "", project_name, project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -559,7 +573,7 @@ def trigger_backup(background_tasks: BackgroundTasks):
         filename = create_zip_backup(auto=False)
         log_action("backup_created", "", filename, "Backups")
         return {"status": "success", "filename": filename}
-    except HTTPException:
+    except (HTTPException, StaleTask):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -690,6 +704,7 @@ def export_template(data: Dict[str, str]):
     os.makedirs(templates_dir, exist_ok=True)
     
     dest_file = project_file(f"{project_name}_template", templates_dir)
+    os.makedirs(os.path.dirname(dest_file), exist_ok=True)
     
     # Strip completion markers and IDs to make it a fresh template
     try:
@@ -698,8 +713,12 @@ def export_template(data: Dict[str, str]):
             
         lines = content.splitlines()
         template_lines = []
+        fenced = fenced_lines(lines)
         
-        for line in lines:
+        for i, line in enumerate(lines):
+            if i in fenced:
+                template_lines.append(line)
+                continue
             # Strip block references
             cleaned = re.sub(r"\s*\^[a-zA-Z0-9]+$", "", line)
             # Reset checks from - [x] to - [ ]
@@ -723,7 +742,9 @@ def list_templates():
     if not os.path.exists(templates_dir):
         return []
         
-    return [f.replace("_template.md", "") for f in os.listdir(templates_dir) if f.endswith("_template.md")]
+    suffix = "_template.md"
+    return sorted(os.path.relpath(os.path.join(root, f), templates_dir)[:-len(suffix)]
+                  for root, _, files in os.walk(templates_dir) for f in files if f.endswith(suffix))
 
 @app.post("/api/templates/import")
 @one_writer
@@ -733,7 +754,7 @@ def import_template(data: Dict[str, str]):
     
     if not project_name or not template_name:
         raise HTTPException(status_code=400, detail="Project and Template names required")
-    require_project_name(project_name)
+    require_visible_name(project_name)
     require_project_name(template_name)
         
     templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
@@ -745,6 +766,7 @@ def import_template(data: Dict[str, str]):
     dest_file = project_file(project_name)
     
     try:
+        os.makedirs(os.path.dirname(dest_file), exist_ok=True)
         with open(tmpl_file, "rb") as f:
             write_atomic(dest_file, f.read())
         # Force block ID updates in the newly created project file
@@ -917,7 +939,7 @@ def parse_and_execute_assistant_actions(response_text: str) -> str:
                 task_id = params.get("id")
                 if task_id:
                     existing_tasks = get_all_tasks()
-                    task = next((t for t in existing_tasks if t["id"] == task_id), None)
+                    task = find_task(existing_tasks, task_id)
                     if task:
                         old_proj = task["project"]
                         if "title" in params: task["title"] = params["title"]
@@ -932,7 +954,7 @@ def parse_and_execute_assistant_actions(response_text: str) -> str:
                 task_id = params.get("id")
                 if task_id:
                     existing_tasks = get_all_tasks()
-                    task = next((t for t in existing_tasks if t["id"] == task_id), None)
+                    task = find_task(existing_tasks, task_id)
                     if task and not task["completed"]:
                         set_completed(task_id, True)
                         log_action("completed", task_id, task["title"], task["project"], {"priority": task["priority"]})

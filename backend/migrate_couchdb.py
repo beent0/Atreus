@@ -56,7 +56,7 @@ def usable_name(name: str) -> bool:
     """Whether the name is exactly one file inside the vault."""
     parts = name.split("/")
     return (name == os.path.normpath(name) and not os.path.isabs(name) and name.isprintable()
-            and not {".", "..", "Archive"} & set(parts) and all(len(p.encode()) <= 250 for p in parts))
+            and not {"Archive"} & set(parts) and not any(p.startswith(".") for p in parts) and all(len(p.encode()) <= 250 for p in parts))
 
 
 def task_lines(task: dict, depth: int, keep_section: bool) -> list:
@@ -101,13 +101,16 @@ def expected(task: dict) -> dict:
     due_time = task.get("due_time")
     if not deadline and task.get("is_deadline"):
         deadline = task.get("due_time") or task.get("due_date")
+    due_date = task.get("due_date")
+    # A deadline that already gives the time for that day is where it is written.
+    said = deadline and (str(deadline) in (due_time, f"{due_date} {due_time}")
+                         or not due_date and str(deadline).endswith(str(due_time)))
     fields = {
         "title": task.get("title", ""),
         "completed": bool(task.get("completed")),
         "priority": task["priority"],
         "due_date": task.get("due_date"),
-        # A deadline carries its own time, so the line holds no separate due time.
-        "due_time": None if deadline and str(deadline).endswith(str(due_time)) else due_time,
+        "due_time": None if said else due_time,
         "deadline": deadline,
         "recurring": task.get("recurring") or None,
         "labels": task.get("labels") or [],

@@ -272,7 +272,8 @@ async function syncAllData() {
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
         if (sync <= newestSync) return true;
-        state.tasks = hideCompleting(tasks);
+        // A save says which note its task was read from, as two notes may share an ID.
+        state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
         state.offline = false;
         newestSync = sync;
         
@@ -2377,6 +2378,14 @@ let toastUndo = null; // what the toast's Undo button does
 let committing = Promise.resolve(); // settles when everything sent after its Undo is on the server
 let saving = null; // the task change being saved
 
+// Whether two copies are of one task. An ID shared by two notes carries a mark of its
+// note, which goes when the ID stops being shared.
+const plainId = id => id && id.replace(/~[0-9a-f]{8}$/, '');
+
+function sameTask(a, b) {
+    return a.project === b.project && plainId(a.id) === plainId(b.id);
+}
+
 // Completions sent and not answered are written down, so one lost as the app closed can be
 // named at the next start. Nothing is sent again: the task may since have been undone or restored.
 const UNSENT_KEY = 'atreus_unsent_completions';
@@ -2403,8 +2412,8 @@ function setUnsent(id, record = null) {
 // is by completing it), was saved after all or is not worth mentioning.
 function reportUnsentCompletions() {
     const titles = [];
-    for (const { id, due_date } of unsentCompletions()) {
-        const task = state.tasks.find(t => t.id === id);
+    for (const { id, project, due_date } of unsentCompletions()) {
+        const task = state.tasks.find(t => project ? sameTask(t, { id, project }) : t.id === id);
         if (task && !task.completed && task.due_date === due_date) titles.push(`\u201c${task.title}\u201d`);
         setUnsent(id);
     }
@@ -2413,14 +2422,17 @@ function reportUnsentCompletions() {
 
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
-    return pending ? tasks.filter(t => t.id !== pending.task.id) : tasks;
+    return pending ? tasks.filter(t => !sameTask(t, pending.task)) : tasks;
 }
 
 // Every completion not yet on the server, kept up to date with where its task is now.
 // Tasks waiting to be deleted are left out too.
 function hideCompleting(tasks) {
     completing.forEach(entry => {
-        entry.task = tasks.find(t => t.id === entry.task.id) || entry.task;
+        // Failing that, the same ID and title elsewhere is the task moved.
+        entry.task = tasks.find(t => sameTask(t, entry.task))
+            || tasks.find(t => t.id === entry.task.id && t.title === entry.task.title)
+            || entry.task;
         tasks = applyPendingCompletion(tasks, entry);
     });
     return tasks.filter(task => ![...deleting].some(entry => entry.covers(task)));
@@ -2444,7 +2456,7 @@ function renderTasksChanged() {
 
 function restoreTask(entry) {
     completing.delete(entry);
-    if (!state.tasks.some(t => t.id === entry.task.id)) state.tasks.push(entry.task);
+    if (!state.tasks.some(t => sameTask(t, entry.task))) state.tasks.push(entry.task);
     renderTasksChanged();
 }
 
@@ -2455,7 +2467,7 @@ async function toggleTaskComplete(taskId) {
         completeTask(task);
         return;
     }
-    await sayChange(await sendChange(`/tasks/${taskId}/toggle`),
+    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}`),
         `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
 }
 
@@ -2524,7 +2536,7 @@ function deleteWithUndo({ url, name, covers, project = null, section = null }) {
 function restoreDeleted(entry) {
     const { project, section, removed } = entry;
     deleting.delete(entry);
-    state.tasks.push(...removed.tasks.filter(task => !state.tasks.some(t => t.id === task.id)));
+    state.tasks.push(...removed.tasks.filter(task => !state.tasks.some(t => sameTask(t, task))));
     if (project && !section) state.projects = removed.projects;
     if (section && state.activeProject === project) state.activeProjectSections = removed.sections;
     renderTasksChanged();
@@ -2552,12 +2564,12 @@ async function finishDeletions() {
 
 async function sendCompletion(entry, keepalive) {
     const { id, project, title, due_date } = entry.task;
-    setUnsent(id, { id, due_date });
+    setUnsent(id, { id, project, due_date });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
-        : `${API_BASE}/tasks/${id}/toggle`;
+        : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}`;
     // Toggling a task that was completed elsewhere meanwhile would reopen it.
     let done = !entry.archive && entry.task.completed;
     let nextDue = null; // of a recurring task
@@ -2698,17 +2710,21 @@ const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function triggerDeleteTask(project, taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    const ids = new Set([taskId]);
+    // Plain IDs within the note: an ID's mark may go or come while the delete waits.
+    const ids = new Set([plainId(taskId)]);
     // Subtasks may be listed before their parent, so go on until none is added.
     let size;
     do {
         size = ids.size;
-        state.tasks.forEach(t => { if (ids.has(t.parent_id)) ids.add(t.id); });
+        state.tasks.forEach(t => { if (t.project === task.project && ids.has(plainId(t.parent_id))) ids.add(plainId(t.id)); });
     } while (ids.size > size);
     const name = `\u201c${task.title}\u201d`;
     const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
     if (!confirm(`Delete ${name}${under}?`)) return;
-    deleteWithUndo({ url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name, covers: t => ids.has(t.id) });
+    deleteWithUndo({
+        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name,
+        covers: t => t.project === task.project && ids.has(plainId(t.id)),
+    });
 }
 
 // ----------------- PROJECT ACTIONS -----------------
@@ -2796,6 +2812,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     const isDeadlineEl = document.getElementById('task-input-is-deadline');
     if (dueTimeEl) dueTimeEl.value = '';
     if (isDeadlineEl) isDeadlineEl.checked = false;
+    document.getElementById('task-input-deadline-date').value = '';
     
     document.getElementById('task-input-priority').value = '4';
     document.getElementById('task-input-recurring').value = '';
@@ -2906,15 +2923,38 @@ function deadlineFormTime(task) {
     return task.deadline.includes(':') ? task.deadline : '';
 }
 
+// The deadline date the edit form shows: empty when the deadline is on the due date.
+function deadlineFormDate(task) {
+    const [date] = (task.deadline || '').split(' ');
+    return date.includes('-') && date !== task.due_date ? date : '';
+}
+
 // The deadline to save. `task` is the one being edited, null for a new task.
 function resolveDeadline(form, task) {
-    const { is_deadline, due_date, due_time } = form;
+    const { is_deadline, due_date, due_time, deadline_date = null } = form;
     if (!is_deadline) return null;
-    if (task && task.deadline
-        && due_date === (task.due_date || null)
-        && due_time === (deadlineFormTime(task) || null)) return task.deadline;
-    if (due_date && due_time) return `${due_date} ${due_time}`;
-    return due_time || due_date || '23:59';
+    const join = (date, time) => [date, time].filter(Boolean).join(' ') || '23:59';
+    if (!task || !task.deadline) return join(deadline_date || due_date, due_time);
+
+    const ownDate = deadlineFormDate(task);
+    const timeKept = due_time === (deadlineFormTime(task) || null);
+    if (timeKept && due_date === (task.due_date || null) && (deadline_date || '') === ownDate) return task.deadline;
+
+    const parts = task.deadline.split(' ');
+    const oldDate = parts[0].includes('-') ? parts.shift() : null;
+    const oldTime = parts[0] || null;
+    // The time field edits the deadline's time unless it shows a due time of its own.
+    const editsDeadline = !task.due_time || (!ownDate && task.due_time === oldTime);
+    // A time alone belongs to whichever day the task is due.
+    const date = deadline_date || (oldDate && (due_date || (!ownDate && oldDate)));
+    return join(date, !timeKept && editsDeadline ? due_time : oldTime);
+}
+
+// The due time to save. Editing a task, the time field may show the time of a
+// deadline on another day, which is not a due time.
+function resolveDueTime(form, task) {
+    const separate = form.is_deadline && task && !task.due_time && deadlineFormDate(task);
+    return separate ? null : form.due_time;
 }
 
 async function openEditTaskModal(taskId) {
@@ -2936,6 +2976,7 @@ async function openEditTaskModal(taskId) {
     
     if (dueTimeEl) dueTimeEl.value = deadlineFormTime(task);
     if (isDeadlineEl) isDeadlineEl.checked = Boolean(task.is_deadline || task.deadline);
+    document.getElementById('task-input-deadline-date').value = deadlineFormDate(task);
 
     document.getElementById('task-input-priority').value = task.priority;
     document.getElementById('task-input-recurring').value = task.recurring || '';
@@ -3087,7 +3128,7 @@ async function mayOverwrite(opened) {
     try {
         const res = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
         if (!res.ok) return true;
-        current = (await res.json()).find(t => t.id === opened.id);
+        current = (await res.json()).find(t => sameTask(t, opened));
     } catch (err) {
         console.error("Error checking the task:", err);
         return true;
@@ -3095,7 +3136,10 @@ async function mayOverwrite(opened) {
     if (!current) {
         return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?');
     }
-    return JSON.stringify(current) === JSON.stringify(opened)
+    // An ID's mark comes and goes with other notes: that is no change to this task.
+    const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id, loaded_from: opened.loaded_from };
+    return (plainId(current.parent_id) === plainId(opened.parent_id)
+            && JSON.stringify(asOpened) === JSON.stringify(opened))
         || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
 }
 
@@ -3300,7 +3344,9 @@ function setupEventListeners() {
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
         
-        const deadline = resolveDeadline({ is_deadline, due_date, due_time }, activeEditingTask);
+        const deadline_date = document.getElementById('task-input-deadline-date').value || null;
+        const timing = { is_deadline, due_date, due_time, deadline_date };
+        const deadline = resolveDeadline(timing, activeEditingTask);
 
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
@@ -3320,7 +3366,7 @@ function setupEventListeners() {
             completed,
             priority,
             due_date,
-            due_time,
+            due_time: resolveDueTime(timing, activeEditingTask),
             deadline,
             is_deadline,
             recurring,
@@ -3328,7 +3374,8 @@ function setupEventListeners() {
             project,
             section,
             comments,
-            indent_level: activeEditingTask ? activeEditingTask.indent_level : 0
+            indent_level: activeEditingTask ? activeEditingTask.indent_level : 0,
+            loaded_from: activeEditingTask?.loaded_from
         };
         
         // Everything is read from the form by now: it may be gone after a wait.

@@ -36,8 +36,8 @@ If deleting or extracting fails, the answer is 500: the notes are put back from 
 ## Templates
 | Route | Does |
 | --- | --- |
-| `GET /api/templates` | List templates |
-| `POST /api/templates/export` | Copy a project file to `templates/`, removing block IDs, checks and completion dates |
+| `GET /api/templates` | List templates, those of nested projects (`Uni/Maths`) included |
+| `POST /api/templates/export` | Copy a project file to `templates/`, removing block IDs, checks and completion dates outside fenced code blocks |
 | `POST /api/templates/import` | Copy a template over `{project}.md`, then assign new block IDs |
 
 Export and import reject a bad project or template name with 400 ([[Markdown Storage#Project names]]), so both stay inside `templates/` and the vault.
