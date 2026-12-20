@@ -11,7 +11,7 @@ sources:
 
 # Docker
 
-`Dockerfile` copies `backend/` and `frontend/` onto `python:3.11-slim`.
+`Dockerfile` copies `backend/` and `frontend/` onto `python:3.11-slim`, installing the versions pinned in `backend/requirements.txt`. The container runs as root: the files under `./data` in existing installs are root's.
 
 `docker-compose.yml` is the only Compose file. It names `ghcr.io/beent0/atreus:latest` and can also build the checkout.
 
@@ -20,6 +20,8 @@ sources:
 | `./data/vault` | Tasks (`OBSIDIAN_VAULT_PATH`) |
 | `./data/activity.db` | Settings and activity (`ATREUS_DB_PATH`) |
 | `./data/backups`, `./data/templates` | Mounted over `/app/backups`, `/app/templates` |
+
+`TZ` (default `UTC`, set in `.env` or the Compose file) is the server's day for completion dates, repeats and the assistant.
 
 ## Release
 Pushing a tag `vMAJOR.MINOR.PATCH` runs `.github/workflows/release.yml`:

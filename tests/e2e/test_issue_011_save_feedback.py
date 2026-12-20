@@ -80,7 +80,7 @@ def test_quick_changes_say_whether_they_worked(page, server, choose, said):
 
     act()
     expect(toast(page)).to_contain_text(said)
-    fail(page, "POST", "**/api/tasks")
+    fail(page, "POST", "**/api/tasks**")
     act()
     expect(toast(page)).to_contain_text("Could not")
 
