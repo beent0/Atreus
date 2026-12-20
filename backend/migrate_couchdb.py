@@ -56,7 +56,7 @@ def usable_name(name: str) -> bool:
     """Whether the name is exactly one file inside the vault."""
     parts = name.split("/")
     return (name == os.path.normpath(name) and not os.path.isabs(name) and name.isprintable()
-            and not {".", "..", "Archive"} & set(parts) and all(len(p.encode()) <= 250 for p in parts))
+            and not {"Archive"} & set(parts) and not any(p.startswith(".") for p in parts) and all(len(p.encode()) <= 250 for p in parts))
 
 
 def task_lines(task: dict, depth: int, keep_section: bool) -> list:

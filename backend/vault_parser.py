@@ -117,6 +117,31 @@ def _walk_visible(path: str, onerror=None):
         dirs[:] = [d for d in dirs if not is_hidden(d)]
         yield root, dirs, [n for n in names if not is_hidden(n)]
 
+FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+
+def fenced_lines(lines: List[str]) -> Dict[int, int]:
+    """The lines of fenced code blocks, each with the block's last line. What they
+    hold is text, not headings or tasks. A fence never closed hides nothing."""
+    fenced = {}
+    i = 0
+    while i < len(lines):
+        opening = FENCE.match(lines[i])
+        if opening:
+            mark = opening[1]
+            closing = re.compile(rf"\s*{mark[0]}{{{len(mark)},}}\s*$")
+            end = next((j for j in range(i + 1, len(lines)) if closing.match(lines[j])), None)
+            if end is not None:
+                fenced.update(dict.fromkeys(range(i, end + 1), end))
+                i = end
+        i += 1
+    return fenced
+
+def headings(lines: List[str]) -> List[Tuple[int, str]]:
+    """(index, name) of each H2 and H3."""
+    fenced = fenced_lines(lines)
+    return [(i, line.lstrip("#").strip()) for i, line in enumerate(lines)
+            if line.startswith(("## ", "### ")) and i not in fenced]
+
 def check_vault_dir(path: str, app_root: str) -> None:
     """Raises ValueError unless `path` is safe to use, and restore over, as the vault."""
     if not os.path.isabs(path) or not os.path.isdir(path):
@@ -206,7 +231,10 @@ def ensure_block_ids_in_file(filepath: str, taken: set = None) -> bool:
     modified = False
     taken = set() if taken is None else taken
     
+    fenced = fenced_lines(lines)
     for i, line in enumerate(lines):
+        if i in fenced:
+            continue
         stripped = line.strip()
         indent_level = len(line) - len(line.lstrip(" "))
         marker_idx = line.find("- [")
@@ -254,7 +282,10 @@ def parse_markdown_file(filepath: str, project_name: str,
     task_stack = []  # stack of (indent_level, task)
     last_task = None
     
+    fenced = fenced_lines(lines)
     for line_idx, line in enumerate(lines):
+        if line_idx in fenced:
+            continue
         stripped = line.strip()
         indent_level = len(line) - len(line.lstrip(" "))
         
@@ -451,7 +482,7 @@ def get_all_tasks() -> List[Dict[str, Any]]:
     taken, seen_files = set(), set()
 
     notes = []
-    for root, dirs, files in os.walk(vault_path):
+    for root, _, files in _walk_visible(vault_path):
         # Exclude Archive directory
         if "Archive" in root.split(os.sep):
             continue
@@ -482,7 +513,7 @@ def get_projects() -> List[Dict[str, Any]]:
     vault_path = get_vault_path()
     projects = []
     
-    for root, dirs, files in os.walk(vault_path):
+    for root, _, files in _walk_visible(vault_path):
         # Exclude Archive directory
         if "Archive" in root.split(os.sep):
             continue
@@ -631,7 +662,9 @@ def _is_checkbox(line: str) -> bool:
 def drop_rules(lines: List[str]) -> List[str]:
     """Subtasks left in a completed block, whose series now runs in the next occurrence."""
     rule = r"\s*(?:🔁[^📅⏰🚨🔺⭐🔵✅#\[^]*|\[repeat::[^\]]*\])\s*"
-    return [re.sub(rule, " ", line).rstrip() if _is_checkbox(line) else line for line in lines]
+    fenced = fenced_lines(lines)
+    return [re.sub(rule, " ", line).rstrip() if i not in fenced and _is_checkbox(line) else line
+            for i, line in enumerate(lines)]
 
 def plan_repeat(task: Dict[str, Any]):
     """When a recurring task comes round again: (the date, a function that moves its dates there).
@@ -677,11 +710,12 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
     running = {series(t) for t in tasks if t["recurring"] and not t["completed"]}
     copied = []
     skipped = None  # the indent of a past occurrence, whose block is left out
+    fenced = fenced_lines(block)
     for i, line in enumerate(block):
         if skipped is not None and (not line.strip() or _indent(line) > skipped):
             continue
         skipped = None
-        if not _is_checkbox(line):
+        if i in fenced or not _is_checkbox(line):
             copied.append(line)
             continue
         words = line.split()
@@ -724,8 +758,9 @@ def set_completed(task_id: str, completed: bool = None):
 def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     """Finds a task's start and end index (inclusive of its subtasks/comments) in file lines."""
     task_idx = -1
+    fenced = fenced_lines(lines)
     for i, line in enumerate(lines):
-        if f"^{task_id}" in line:
+        if f"^{task_id}" in line and i not in fenced:
             # Confirm it's the exact block ID
             words = line.strip().split()
             if words and words[-1] == f"^{task_id}":
@@ -740,16 +775,15 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     
     # Find any trailing lines that are comments or subtasks
     end_idx = task_idx
-    for j in range(task_idx + 1, len(lines)):
-        next_line = lines[j]
-        if not next_line.strip():
-            # Skip empty lines, but continue if there is indented content below them
-            continue
-        next_indent = _indent(next_line)
-        if next_indent > task_indent:
-            end_idx = j
-        else:
-            break
+    j = task_idx + 1
+    while j < len(lines):
+        # Skip empty lines, but continue if there is indented content below them
+        if lines[j].strip():
+            if _indent(lines[j]) <= task_indent:
+                break
+            # A code block goes whole, however its own lines are indented.
+            j = end_idx = fenced.get(j, j)
+        j += 1
             
     return task_idx, end_idx
 
@@ -879,13 +913,8 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
         insert_lines.extend(extra_lines)
         
     # Find section header index
-    section_idx = -1
-    for i, line in enumerate(lines):
-        if line.startswith("## ") or line.startswith("### "):
-            header_name = line.lstrip("#").strip()
-            if header_name == section or (section == "Default" and header_name == "Tasks"):
-                section_idx = i
-                break
+    wanted = (section, "Tasks") if section == "Default" else (section,)
+    section_idx = next((i for i, name in headings(lines) if name in wanted), -1)
             
     if section_idx != -1:
         insert_under_heading(lines, section_idx, insert_lines)
@@ -904,9 +933,12 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
 
 def subtask_lines(children: List[str]) -> List[str]:
     """A task's child lines without its own comments, which are written from the task itself."""
-    first = next((i for i, line in enumerate(children) if line.lstrip().startswith("- [")), len(children))
-    # The parser does not read tab-indented notes as comments, so they are kept here.
-    return [line for line in children[:first] if line.startswith("\t")] + children[first:]
+    fenced = fenced_lines(children)
+    first = next((i for i, line in enumerate(children)
+                  if i not in fenced and line.lstrip().startswith("- [")), len(children))
+    # The parser does not read code blocks or tab-indented notes as comments, so they are kept here.
+    return [line for i, line in enumerate(children[:first])
+            if i in fenced or line.startswith("\t")] + children[first:]
 
 def remove_task_from_file(project: str, task_id: str,
                           replacement: List[str] = ()) -> Tuple[bool, List[str]]:
@@ -954,15 +986,11 @@ def get_project_sections(project_name: str) -> List[str]:
     with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
         
-    lines = content.splitlines()
     sections = []
-    
-    for line in lines:
-        if line.startswith("## ") or line.startswith("### "):
-            sec = line.lstrip("#").strip()
-            if sec and sec not in sections:
-                sections.append(sec)
-                
+    for _, sec in headings(content.splitlines()):
+        if sec and sec not in sections:
+            sections.append(sec)
+            
     if not sections:
         sections = ["Default"]
         
@@ -982,11 +1010,8 @@ def create_section(project_name: str, section_name: str) -> bool:
     lines = content.splitlines()
     
     # Check if section already exists
-    for line in lines:
-        if line.startswith("## ") or line.startswith("### "):
-            sec = line.lstrip("#").strip()
-            if sec.lower() == section_name.lower():
-                return False  # Already exists
+    if any(sec.lower() == section_name.lower() for _, sec in headings(lines)):
+        return False
                 
     if lines and lines[-1].strip():
         lines.append("")
@@ -1010,22 +1035,17 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
         content = f.read()
         
     lines = content.splitlines()
-    modified = False
-    
-    for i, line in enumerate(lines):
-        if line.startswith("## ") or line.startswith("### "):
-            header_level = "###" if line.startswith("### ") else "##"
-            sec = line.lstrip("#").strip()
-            if sec == old_name:
-                lines[i] = f"{header_level} {new_name}"
-                modified = True
-                break
-                
-    # Task lines repeat their section, which would otherwise keep the old name
+    index = next((i for i, sec in headings(lines) if sec == old_name), None)
+    modified = index is not None
     if modified:
+        header_level = "###" if lines[index].startswith("### ") else "##"
+        lines[index] = f"{header_level} {new_name}"
+        # Task lines repeat their section, which would otherwise keep the old name.
         # Also the unescaped form, as written before "]" was escaped.
+        fenced = fenced_lines(lines)
         for old_tag in (section_tag(old_name), f"[section:: {old_name}]"):
-            lines = [line.replace(old_tag, section_tag(new_name)) for line in lines]
+            lines = [line if i in fenced else line.replace(old_tag, section_tag(new_name))
+                     for i, line in enumerate(lines)]
                 
     if modified:
         write_atomic(filepath, "\n".join(lines) + "\n")
@@ -1044,27 +1064,13 @@ def delete_section(project_name: str, section_name: str) -> bool:
         content = f.read()
         
     lines = content.splitlines()
-    start_idx = -1
-    end_idx = -1
-    
-    for i, line in enumerate(lines):
-        if line.startswith("## ") or line.startswith("### "):
-            sec = line.lstrip("#").strip()
-            if sec == section_name:
-                start_idx = i
-                break
-                
+    found = headings(lines)
+    start_idx = next((i for i, sec in found if sec == section_name), -1)
     if start_idx == -1:
         return False
         
     # Find next section header
-    for j in range(start_idx + 1, len(lines)):
-        if lines[j].startswith("## ") or lines[j].startswith("### "):
-            end_idx = j
-            break
-            
-    if end_idx == -1:
-        end_idx = len(lines)
+    end_idx = next((i for i, _ in found if i > start_idx), len(lines))
         
     del lines[start_idx:end_idx]
     
@@ -1142,13 +1148,7 @@ def archive_task(project: str, task_id: str):
         insert_lines.extend(comments_and_subtasks)
         
     # Find the "Tasks" header or append to the bottom
-    section_idx = -1
-    for i, line in enumerate(lines):
-        if line.startswith("## ") or line.startswith("### "):
-            header_name = line.lstrip("#").strip()
-            if header_name == "Tasks" or header_name == "Default":
-                section_idx = i
-                break
+    section_idx = next((i for i, name in headings(lines) if name in ("Tasks", "Default")), -1)
                 
     if section_idx != -1:
         insert_under_heading(lines, section_idx, insert_lines)
@@ -1171,7 +1171,7 @@ def get_archived_tasks() -> List[Dict[str, Any]]:
         return []
         
     all_archived = []
-    for root, dirs, files in os.walk(archive_path):
+    for root, _, files in _walk_visible(archive_path):
         for f in files:
             if f.endswith(".md"):
                 filepath = os.path.join(root, f)

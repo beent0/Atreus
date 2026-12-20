@@ -14,7 +14,7 @@ from backend.origins import ListedCORS, OriginGuard
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
-    get_project_sections, create_section, rename_section, delete_section,
+    get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden,
     archive_task, get_archived_tasks, unarchive_task,
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
@@ -168,6 +168,12 @@ def require_project_name(name: str):
     except InvalidProjectName as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+def require_visible_name(name: str):
+    """400 for a new project that would not be listed."""
+    require_project_name(name)
+    if any(is_hidden(part) for part in name.split("/")):
+        raise HTTPException(status_code=400, detail="A project name cannot start with a dot")
+
 def require_vault_dir(path: str, status_code: int):
     """Refuses a folder that is unsafe as the vault. Call it outside a route's `try`."""
     try:
@@ -297,7 +303,7 @@ def list_projects():
 
 @app.post("/api/projects")
 def add_project(project: ProjectModel):
-    require_project_name(project.name)
+    require_visible_name(project.name)
     try:
         success = create_project(project.name)
         if not success:
@@ -634,8 +640,12 @@ def export_template(data: Dict[str, str]):
             
         lines = content.splitlines()
         template_lines = []
+        fenced = fenced_lines(lines)
         
-        for line in lines:
+        for i, line in enumerate(lines):
+            if i in fenced:
+                template_lines.append(line)
+                continue
             # Strip block references
             cleaned = re.sub(r"\s*\^[a-zA-Z0-9]+$", "", line)
             # Reset checks from - [x] to - [ ]
@@ -669,7 +679,7 @@ def import_template(data: Dict[str, str]):
     
     if not project_name or not template_name:
         raise HTTPException(status_code=400, detail="Project and Template names required")
-    require_project_name(project_name)
+    require_visible_name(project_name)
     require_project_name(template_name)
         
     templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
