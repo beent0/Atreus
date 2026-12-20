@@ -1,5 +1,6 @@
 import sqlite3
 import os
+from contextlib import closing
 from datetime import datetime, date, timedelta
 import json
 
@@ -47,6 +48,11 @@ def init_db():
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_custom_instructions', '')")
         
         conn.commit()
+
+def copy_db(path: str):
+    """Writes a consistent copy of the database, even while it is being written to."""
+    with closing(get_db()) as source, closing(sqlite3.connect(path)) as copy:
+        source.backup(copy)
 
 def get_setting(key: str, default: str = "") -> str:
     """Gets a system setting."""

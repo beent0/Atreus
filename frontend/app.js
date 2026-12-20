@@ -78,6 +78,16 @@ function getTomorrowISO() {
     return addDaysISO(1);
 }
 
+// The local moment a deadline falls due, or null if it has no day.
+function deadlineMoment({ deadline, due_date, due_time }) {
+    if (deadline && deadline.includes('-')) {
+        // A bare date would be read as UTC midnight.
+        return new Date(deadline.includes(' ') ? deadline.replace(' ', 'T') : `${deadline}T00:00`);
+    }
+    const time = deadline || due_time;
+    return due_date && time ? new Date(`${due_date}T${time}`) : null;
+}
+
 function formatDateDMY(dateStr) {
     if (!dateStr) return '';
     const parts = dateStr.split('-');
@@ -1260,13 +1270,7 @@ function renderTasksList(taskList) {
                     let displayStr = task.deadline || task.due_time || 'Hard Deadline';
                     
                     try {
-                        let deadlineDate;
-                        if (task.deadline && task.deadline.includes('-')) {
-                            deadlineDate = new Date(task.deadline.replace(' ', 'T'));
-                        } else if (task.due_date && (task.deadline || task.due_time)) {
-                            const timeVal = task.deadline || task.due_time;
-                            deadlineDate = new Date(`${task.due_date}T${timeVal}`);
-                        }
+                        const deadlineDate = deadlineMoment(task);
                         
                         if (deadlineDate && deadlineDate < new Date() && !task.completed) {
                             isLate = true;
@@ -2014,6 +2018,30 @@ async function renderAnalytics() {
     fetchActivityLogs();
 }
 
+// How each logged action reads, and its icon and colour.
+const ACTIVITY = {
+    created: ['created', 'fa-plus act-created'],
+    edited: ['edited', 'fa-pencil act-edited'],
+    completed: ['completed', 'fa-check act-completed'],
+    uncompleted: ['uncompleted', 'fa-rotate-left act-edited'],
+    deleted: ['deleted', 'fa-trash act-deleted'],
+    unarchived: ['unarchived', 'fa-rotate-left act-edited'],
+    project_created: ['created project', 'fa-folder-plus act-created'],
+    project_deleted: ['deleted project', 'fa-folder-minus act-deleted'],
+    section_created: ['created section', 'fa-plus act-created'],
+    section_renamed: ['renamed section', 'fa-pencil act-edited'],
+    section_deleted: ['deleted section', 'fa-trash act-deleted'],
+    backup_created: ['made backup', 'fa-box-archive act-created'],
+    backup_restored: ['restored backup', 'fa-rotate-left act-edited'],
+    template_exported: ['saved template', 'fa-file-export act-created'],
+    template_imported: ['applied template', 'fa-file-import act-edited'],
+};
+
+function describeActivity(action) {
+    const [text, iconClass] = ACTIVITY[action] || [action.replaceAll('_', ' '), 'fa-pencil act-edited'];
+    return { text: escapeHtml(text), iconClass };
+}
+
 async function fetchActivityLogs() {
     try {
         const res = await fetch(`${API_BASE}/activity`);
@@ -2031,31 +2059,7 @@ async function fetchActivityLogs() {
             const item = document.createElement('div');
             item.className = 'activity-log-item';
             
-            let iconClass = 'fa-plus act-created';
-            let actionText = 'created';
-            
-            if (log.action === 'completed') {
-                iconClass = 'fa-check act-completed';
-                actionText = 'completed';
-            } else if (log.action === 'deleted') {
-                iconClass = 'fa-trash act-deleted';
-                actionText = 'deleted';
-            } else if (log.action === 'uncompleted') {
-                iconClass = 'fa-rotate-left act-edited';
-                actionText = 'uncompleted';
-            } else if (log.action === 'unarchived') {
-                iconClass = 'fa-rotate-left act-edited';
-                actionText = 'unarchived';
-            } else if (log.action === 'edited') {
-                iconClass = 'fa-pencil act-edited';
-                actionText = 'edited';
-            } else if (log.action === 'project_created') {
-                iconClass = 'fa-folder-plus act-created';
-                actionText = 'created project';
-            } else if (log.action === 'project_deleted') {
-                iconClass = 'fa-folder-minus act-deleted';
-                actionText = 'deleted project';
-            }
+            const { iconClass, text: actionText } = describeActivity(log.action);
             
             const timeFormatted = formatDateTimeDMY(new Date(log.timestamp + 'Z'));
             
@@ -3543,25 +3547,15 @@ async function duplicateTask(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
-    const copyId = Math.random().toString(36).substring(2, 8);
-    const taskPayload = {
-        ...task,
-        id: copyId,
-        title: task.title
-    };
-    
     try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(taskPayload)
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
+        // The server copies the whole block: the API cannot create a subtask.
+        const url = `${API_BASE}/tasks/${encodeURIComponent(task.project)}/${task.id}/duplicate`;
+        const res = await fetch(url, { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await syncAllData();
     } catch (err) {
         console.error("Error duplicating task:", err);
+        alert(`Could not duplicate \u201c${task.title}\u201d`);
     }
 }
 

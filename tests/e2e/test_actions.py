@@ -76,3 +76,11 @@ def test_a_title_with_html_is_shown_as_text(page, server):
     (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Use <b>bold</b> ^html01\n")
     page.reload()
     expect(page.locator(".task-title")).to_have_text("Use <b>bold</b>", timeout=2000)
+
+
+def test_duplicating_keeps_the_subtasks(page, server):
+    note = server.vault / "Inbox.md"
+    note.write_text(note.read_text().replace("^plant1", "^plant1\n  - [ ] Fill the can ^can001"))
+    expect(page.get_by_text("Fill the can")).to_be_visible()
+    menu(page, "Water the plants", "Duplicate")
+    expect(page.get_by_text("Fill the can")).to_have_count(2)
