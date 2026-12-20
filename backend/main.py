@@ -289,11 +289,13 @@ def archive_task_endpoint(project: str, task_id: str):
 @app.post("/api/tasks/{project:path}/{task_id}/unarchive", dependencies=IN_VAULT)
 def unarchive_task_endpoint(project: str, task_id: str):
     try:
-        success = unarchive_task(project, task_id)
+        with vault_lock:
+            task = next((t for t in get_archived_tasks() if t["id"] == task_id), None)
+            success = unarchive_task(project, task_id)
         if not success:
             raise HTTPException(status_code=404, detail="Task not found in archive or could not be unarchived")
         # Log unarchived event
-        log_action("unarchived", task_id, "", project)
+        log_action("unarchived", task_id, task["title"] if task else "", project)
         trigger_broadcast_sync()
         return {"status": "success"}
     except HTTPException:

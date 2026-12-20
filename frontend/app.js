@@ -2018,6 +2018,30 @@ async function renderAnalytics() {
     fetchActivityLogs();
 }
 
+// How each logged action reads, and its icon and colour.
+const ACTIVITY = {
+    created: ['created', 'fa-plus act-created'],
+    edited: ['edited', 'fa-pencil act-edited'],
+    completed: ['completed', 'fa-check act-completed'],
+    uncompleted: ['uncompleted', 'fa-rotate-left act-edited'],
+    deleted: ['deleted', 'fa-trash act-deleted'],
+    unarchived: ['unarchived', 'fa-rotate-left act-edited'],
+    project_created: ['created project', 'fa-folder-plus act-created'],
+    project_deleted: ['deleted project', 'fa-folder-minus act-deleted'],
+    section_created: ['created section', 'fa-plus act-created'],
+    section_renamed: ['renamed section', 'fa-pencil act-edited'],
+    section_deleted: ['deleted section', 'fa-trash act-deleted'],
+    backup_created: ['made backup', 'fa-box-archive act-created'],
+    backup_restored: ['restored backup', 'fa-rotate-left act-edited'],
+    template_exported: ['saved template', 'fa-file-export act-created'],
+    template_imported: ['applied template', 'fa-file-import act-edited'],
+};
+
+function describeActivity(action) {
+    const [text, iconClass] = ACTIVITY[action] || [action.replaceAll('_', ' '), 'fa-pencil act-edited'];
+    return { text: escapeHtml(text), iconClass };
+}
+
 async function fetchActivityLogs() {
     try {
         const res = await fetch(`${API_BASE}/activity`);
@@ -2035,31 +2059,7 @@ async function fetchActivityLogs() {
             const item = document.createElement('div');
             item.className = 'activity-log-item';
             
-            let iconClass = 'fa-plus act-created';
-            let actionText = 'created';
-            
-            if (log.action === 'completed') {
-                iconClass = 'fa-check act-completed';
-                actionText = 'completed';
-            } else if (log.action === 'deleted') {
-                iconClass = 'fa-trash act-deleted';
-                actionText = 'deleted';
-            } else if (log.action === 'uncompleted') {
-                iconClass = 'fa-rotate-left act-edited';
-                actionText = 'uncompleted';
-            } else if (log.action === 'unarchived') {
-                iconClass = 'fa-rotate-left act-edited';
-                actionText = 'unarchived';
-            } else if (log.action === 'edited') {
-                iconClass = 'fa-pencil act-edited';
-                actionText = 'edited';
-            } else if (log.action === 'project_created') {
-                iconClass = 'fa-folder-plus act-created';
-                actionText = 'created project';
-            } else if (log.action === 'project_deleted') {
-                iconClass = 'fa-folder-minus act-deleted';
-                actionText = 'deleted project';
-            }
+            const { iconClass, text: actionText } = describeActivity(log.action);
             
             const timeFormatted = formatDateTimeDMY(new Date(log.timestamp + 'Z'));
             
