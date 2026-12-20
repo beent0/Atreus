@@ -677,10 +677,16 @@ function onPopState() {
 function openDrawer() {
     document.getElementById('app-sidebar').classList.add('active');
     openOverlay('drawer', closeDrawer);
+    document.getElementById('nav-inbox').focus();
 }
 
 function closeDrawer() {
-    document.getElementById('app-sidebar').classList.remove('active');
+    const sidebar = document.getElementById('app-sidebar');
+    // Hand the focus back before the closed drawer hides it.
+    if (sidebar.classList.contains('active') && sidebar.contains(document.activeElement)) {
+        document.getElementById('sidebar-toggle').focus();
+    }
+    sidebar.classList.remove('active');
     closeOverlay('drawer');
 }
 
@@ -912,6 +918,11 @@ function renderSidebar() {
     
     // 2. Populate Projects List
     const listEl = document.getElementById('sidebar-projects-list');
+    // The list is rebuilt at every sync; a focused entry must stay focused.
+    const focused = listEl.contains(document.activeElement) && {
+        project: document.activeElement.closest('.project-item')?.dataset.project,
+        control: document.activeElement.className,
+    };
     listEl.innerHTML = '';
     
     // Exclude Inbox from customizable projects list since it's hardcoded at top
@@ -928,10 +939,10 @@ function renderSidebar() {
         li.dataset.project = p.name;
         
         li.innerHTML = `
-            <div class="project-item-left">
-                <div class="project-item-dot" style="background-color: var(--accent);"></div>
+            <button type="button" class="project-item-left">
+                <span class="project-item-dot" style="background-color: var(--accent);"></span>
                 <span>${escapeHtml(p.name)}</span>
-            </div>
+            </button>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge">${escapeHtml(p.active_count || '')}</span>
                 <button class="btn-delete-project">
@@ -978,6 +989,7 @@ function renderSidebar() {
         
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
+        if (focused && focused.project === p.name) li.querySelector(`.${focused.control}`)?.focus();
     });
 }
 
