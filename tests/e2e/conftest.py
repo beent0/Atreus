@@ -91,7 +91,7 @@ def open_page(browser, server):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(server.url)
-        expect(page.get_by_text(ready).first).to_be_visible()
+        expect(page.get_by_text(ready).filter(visible=True).first).to_be_visible()
         return page
 
     yield open_in

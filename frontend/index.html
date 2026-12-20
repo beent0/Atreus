@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=17">
+    <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
     <div class="app-container">
@@ -39,38 +39,50 @@
             </div>
 
             <!-- Quick Add Button -->
-            <button class="btn btn-quick-add" id="sidebar-quick-add-btn">
+            <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
                 <i class="fa-solid fa-plus"></i> Add Task
             </button>
 
             <!-- Navigation Links -->
             <nav class="sidebar-nav">
                 <ul class="nav-list">
-                    <li class="nav-item active" data-view="inbox" id="nav-inbox">
-                        <i class="fa-solid fa-inbox"></i>
-                        <span>Inbox</span>
-                        <span class="badge count-badge" id="badge-inbox-count">0</span>
+                    <li>
+                        <button type="button" class="nav-item active" data-view="inbox" id="nav-inbox" aria-keyshortcuts="g i" title="Shortcut: g i">
+                            <i class="fa-solid fa-inbox"></i>
+                            <span>Inbox</span>
+                            <span class="badge count-badge" id="badge-inbox-count">0</span>
+                        </button>
                     </li>
-                    <li class="nav-item" data-view="today" id="nav-today">
-                        <i class="fa-solid fa-calendar-day"></i>
-                        <span>Today</span>
-                        <span class="badge count-badge" id="badge-today-count">0</span>
+                    <li>
+                        <button type="button" class="nav-item" data-view="today" id="nav-today" aria-keyshortcuts="g t" title="Shortcut: g t">
+                            <i class="fa-solid fa-calendar-day"></i>
+                            <span>Today</span>
+                            <span class="badge count-badge" id="badge-today-count">0</span>
+                        </button>
                     </li>
-                    <li class="nav-item" data-view="upcoming" id="nav-upcoming">
-                        <i class="fa-solid fa-calendar-days"></i>
-                        <span>Upcoming</span>
+                    <li>
+                        <button type="button" class="nav-item" data-view="upcoming" id="nav-upcoming" aria-keyshortcuts="g u" title="Shortcut: g u">
+                            <i class="fa-solid fa-calendar-days"></i>
+                            <span>Upcoming</span>
+                        </button>
                     </li>
-                    <li class="nav-item" data-view="calendar" id="nav-calendar">
-                        <i class="fa-solid fa-calendar-week"></i>
-                        <span>Calendar</span>
+                    <li>
+                        <button type="button" class="nav-item" data-view="calendar" id="nav-calendar" aria-keyshortcuts="g c" title="Shortcut: g c">
+                            <i class="fa-solid fa-calendar-week"></i>
+                            <span>Calendar</span>
+                        </button>
                     </li>
-                    <li class="nav-item" data-view="matrix" id="nav-matrix">
-                        <i class="fa-solid fa-table-cells-large icon-matrix"></i>
-                        <span>Priority Matrix</span>
+                    <li>
+                        <button type="button" class="nav-item" data-view="matrix" id="nav-matrix" aria-keyshortcuts="g m" title="Shortcut: g m">
+                            <i class="fa-solid fa-table-cells-large icon-matrix"></i>
+                            <span>Priority Matrix</span>
+                        </button>
                     </li>
-                    <li class="nav-item" data-view="workload" id="nav-workload">
-                        <i class="fa-solid fa-calendar-check"></i>
-                        <span>Workload</span>
+                    <li>
+                        <button type="button" class="nav-item" data-view="workload" id="nav-workload" aria-keyshortcuts="g w" title="Shortcut: g w">
+                            <i class="fa-solid fa-calendar-check"></i>
+                            <span>Workload</span>
+                        </button>
                     </li>
                 </ul>
             </nav>
@@ -92,27 +104,37 @@
             <!-- Footer: Settings & View more popover -->
             <div class="sidebar-footer" style="padding: 16px; border-top: 1px solid var(--border-color);">
                 <ul class="nav-list" style="margin: 0; padding: 0; list-style: none;">
-                    <li class="nav-item" data-view="settings" id="nav-settings">
-                        <i class="fa-solid fa-gear"></i>
-                        <span>Settings</span>
+                    <li>
+                        <button type="button" class="nav-item" data-view="settings" id="nav-settings" aria-keyshortcuts="g s" title="Shortcut: g s">
+                            <i class="fa-solid fa-gear"></i>
+                            <span>Settings</span>
+                        </button>
                     </li>
-                    <li class="nav-item" id="nav-view-more" style="position: relative; cursor: pointer;">
-                        <i class="fa-solid fa-ellipsis"></i>
-                        <span>View more</span>
+                    <li style="position: relative;">
+                        <button type="button" class="nav-item" id="nav-view-more">
+                            <i class="fa-solid fa-ellipsis"></i>
+                            <span>View more</span>
+                        </button>
                         
                         <!-- Popover Menu -->
                         <ul class="view-more-popover" id="view-more-popover" style="display: none; position: absolute; bottom: calc(100% + 8px); left: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); box-shadow: var(--shadow-premium); min-width: 190px; padding: 6px 0; margin: 0; list-style: none; z-index: 1000;">
-                            <li class="nav-item" data-view="filters" id="nav-filters" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                <i class="fa-solid fa-tags"></i>
-                                <span>Filters & Tags</span>
+                            <li>
+                                <button type="button" class="nav-item" data-view="filters" id="nav-filters" aria-keyshortcuts="g f" title="Shortcut: g f" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
+                                    <i class="fa-solid fa-tags"></i>
+                                    <span>Filters & Tags</span>
+                                </button>
                             </li>
-                            <li class="nav-item" data-view="analytics" id="nav-analytics" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                <i class="fa-solid fa-box-archive"></i>
-                                <span>Archive & Activity</span>
+                            <li>
+                                <button type="button" class="nav-item" data-view="analytics" id="nav-analytics" aria-keyshortcuts="g a" title="Shortcut: g a" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
+                                    <i class="fa-solid fa-box-archive"></i>
+                                    <span>Archive & Activity</span>
+                                </button>
                             </li>
-                            <li class="nav-item" data-view="backups" id="nav-backups" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                <i class="fa-solid fa-database"></i>
-                                <span>Backups</span>
+                            <li>
+                                <button type="button" class="nav-item" data-view="backups" id="nav-backups" aria-keyshortcuts="g b" title="Shortcut: g b" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
+                                    <i class="fa-solid fa-database"></i>
+                                    <span>Backups</span>
+                                </button>
                             </li>
                         </ul>
                     </li>
@@ -182,9 +204,9 @@
                 <div class="view-content" id="view-calendar">
                     <div class="calendar-container">
                         <div class="calendar-header">
-                            <button class="btn btn-icon" id="cal-prev-month"><i class="fa-solid fa-chevron-left"></i></button>
+                            <button class="btn btn-icon" id="cal-prev-month" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
                             <h3 id="cal-month-year">May 2026</h3>
-                            <button class="btn btn-icon" id="cal-next-month"><i class="fa-solid fa-chevron-right"></i></button>
+                            <button class="btn btn-icon" id="cal-next-month" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
                         </div>
                         <div class="calendar-grid-header">
                             <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
@@ -488,7 +510,7 @@
         <div class="modal-card">
             <header class="modal-header">
                 <h3 id="task-modal-title">Add New Task</h3>
-                <button class="btn-icon btn-modal-close" id="btn-task-modal-close"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-icon btn-modal-close" id="btn-task-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="task-form">
                 <!-- Task ID (hidden for new tasks) -->
@@ -591,7 +613,7 @@
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
                 <h3>Add New Project</h3>
-                <button class="btn-icon btn-modal-close" id="btn-project-modal-close"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-icon btn-modal-close" id="btn-project-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="project-form">
                 <div class="form-group-col">
@@ -612,7 +634,7 @@
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
                 <h3>Import Project from Template</h3>
-                <button class="btn-icon btn-modal-close" id="btn-template-modal-close"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-icon btn-modal-close" id="btn-template-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="template-form">
                 <div class="form-group-col">
@@ -693,11 +715,11 @@
         </div>
         <div class="ai-chat-input-row">
             <input type="text" id="ai-chat-input" class="form-control" placeholder="Ask your local LLM assistant...">
-            <button class="btn btn-primary-sm" id="ai-chat-send"><i class="fa-solid fa-paper-plane"></i></button>
+            <button class="btn btn-primary-sm" id="ai-chat-send" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button>
         </div>
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=22"></script>
+    <script src="app.js?v=23"></script>
 </body>
 </html>

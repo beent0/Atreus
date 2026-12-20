@@ -706,10 +706,16 @@ function onPopState() {
 function openDrawer() {
     document.getElementById('app-sidebar').classList.add('active');
     openOverlay('drawer', closeDrawer);
+    document.getElementById('nav-inbox').focus();
 }
 
 function closeDrawer() {
-    document.getElementById('app-sidebar').classList.remove('active');
+    const sidebar = document.getElementById('app-sidebar');
+    // Hand the focus back before the closed drawer hides it.
+    if (sidebar.classList.contains('active') && sidebar.contains(document.activeElement)) {
+        document.getElementById('sidebar-toggle').focus();
+    }
+    sidebar.classList.remove('active');
     closeOverlay('drawer');
 }
 
@@ -937,6 +943,11 @@ function renderSidebar() {
     
     // 2. Populate Projects List
     const listEl = document.getElementById('sidebar-projects-list');
+    // The list is rebuilt at every sync; a focused entry must stay focused.
+    const focused = listEl.contains(document.activeElement) && {
+        project: document.activeElement.closest('.project-item')?.dataset.project,
+        control: document.activeElement.className,
+    };
     listEl.innerHTML = '';
     
     // Exclude Inbox from customizable projects list since it's hardcoded at top
@@ -953,13 +964,13 @@ function renderSidebar() {
         li.dataset.project = p.name;
         
         li.innerHTML = `
-            <div class="project-item-left">
-                <div class="project-item-dot" style="background-color: var(--accent);"></div>
+            <button type="button" class="project-item-left">
+                <span class="project-item-dot" style="background-color: var(--accent);"></span>
                 <span>${escapeHtml(p.name)}</span>
-            </div>
+            </button>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge">${escapeHtml(p.active_count || '')}</span>
-                <button class="btn-delete-project">
+                <button class="btn-delete-project" aria-label="Delete project ${escapeHtml(p.name)}">
                     <i class="fa-regular fa-trash-can"></i>
                 </button>
             </div>
@@ -1003,6 +1014,7 @@ function renderSidebar() {
         
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
+        if (focused && focused.project === p.name) li.querySelector(`.${focused.control}`)?.focus();
     });
 }
 
@@ -2958,6 +2970,35 @@ async function triggerRestoreBackup(filename) {
     }
 }
 
+// ================= KEYBOARD SHORTCUTS =================
+// `g` then a letter goes to a view. The navigation buttons name their keys in index.html.
+const GO_KEYS = {
+    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', m: 'matrix', w: 'workload',
+    f: 'filters', a: 'analytics', b: 'backups', s: 'settings',
+};
+const GO_WAIT_MS = 1500;
+let goPressedAt = 0;
+
+async function handleShortcut(e) {
+    // Not while typing or under a dialog, and never over the browser's own keys.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || overlays.length
+            || e.target.closest('input, textarea, select, [contenteditable]')) return;
+    const going = Date.now() - goPressedAt < GO_WAIT_MS;
+    goPressedAt = 0;
+    if (going && GO_KEYS[e.key]) {
+        switchView(GO_KEYS[e.key]);
+    } else if (e.key === 'g') {
+        goPressedAt = Date.now();
+    } else if (e.key === 'n') {
+        e.preventDefault(); // or the letter lands in the title
+        openAddTaskModal();
+    } else if (e.key === '/') {
+        e.preventDefault();
+        await switchView('filters');
+        document.getElementById('filter-query-input').focus();
+    }
+}
+
 // ================= EVENT LISTENERS SETUP =================
 function setupEventListeners() {
     // Sidebar navigation
@@ -2988,7 +3029,13 @@ function setupEventListeners() {
         }
     });
     
+    // Widened past the breakpoint, the drawer is the sidebar again and must not stay open.
+    window.matchMedia('(max-width: 992px)').addEventListener('change', (e) => {
+        if (!e.matches) closeDrawer();
+    });
+    
     setupRescheduleSheet();
+    document.addEventListener('keydown', handleShortcut);
     
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
@@ -3427,6 +3474,12 @@ function setupEventListeners() {
         
         document.addEventListener('click', (e) => {
             if (!viewMoreBtn.contains(e.target)) closeViewMore();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || viewMorePopover.style.display !== 'block') return;
+            // Hand the focus back before the closed popover hides it.
+            if (viewMorePopover.contains(document.activeElement)) viewMoreBtn.focus();
+            closeViewMore();
         });
     }
 }
