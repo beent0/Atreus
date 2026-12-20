@@ -3123,11 +3123,13 @@ function setupEventListeners() {
     
     // Calendar buttons
     document.getElementById('cal-prev-month').onclick = () => {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
+        // From the 1st, so a short month is not overflowed.
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1, 1);
         renderCalendar();
     };
     document.getElementById('cal-next-month').onclick = () => {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
+        // From the 1st, so a short month is not overflowed.
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1, 1);
         renderCalendar();
     };
     
