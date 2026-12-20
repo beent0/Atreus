@@ -28,6 +28,8 @@ Reschedule (`openRescheduleSheet`) offers Today, Tomorrow, Next week, No date an
 
 On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. Wider screens show task titles in the cells, and a click on a day adds a task.
 
+A task added from Today starts with today's date (`openAddTaskModal`). After any new task a toast names the project, section and date it went to (`addedMessage`).
+
 ## Routes and Back
 The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`. A reload opens it again (`parseRoute`; anything unknown is the Inbox), and Back returns to the view before.
 

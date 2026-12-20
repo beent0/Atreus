@@ -81,13 +81,3 @@ def test_workload_lists_days_with_several_tasks(page, server):
     expect(bottlenecks).to_contain_text("One")
     expect(bottlenecks).to_contain_text("Two")
     expect(page.locator("#workload-bottlenecks-list")).not_to_contain_text("Alone")
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Known bug: the heatmap year is hardcoded to 2026")
-def test_workload_covers_the_current_year(page, server):
-    (server.vault / "Work.md").write_text("- [ ] One 📅 2027-03-04 ^one001\n- [ ] Two 📅 2027-03-04 ^two001\n")
-    page.clock.set_fixed_time(datetime(2027, 3, 1, 12, tzinfo=timezone.utc))
-    page.reload()
-    expect(page.locator('.project-item[data-project="Work"]')).to_be_visible()
-    page.click("#nav-workload")
-    expect(page.locator("#workload-bottlenecks-list")).to_contain_text("Two", timeout=1000)

@@ -1037,6 +1037,9 @@ function renderTasksList(taskList) {
             if (!sections[secName]) sections[secName] = [];
             sections[secName].push(task);
         });
+    } else if (state.activeView === 'today' && taskList.some(t => isOverdue(t.due_date))) {
+        sections['Overdue'] = taskList.filter(t => isOverdue(t.due_date));
+        sections['Today'] = taskList.filter(t => !isOverdue(t.due_date));
     } else {
         // Flat list view: keep all tasks in a single default list
         sections['Default'] = taskList;
@@ -1090,6 +1093,8 @@ function renderTasksList(taskList) {
         secBlock.className = 'section-block';
         secBlock.dataset.section = secName;
         
+        const onToday = !state.activeProject && state.activeView === 'today';
+
         // Register drop zone for section block
         secBlock.addEventListener('dragover', (e) => {
             e.preventDefault();
@@ -1106,7 +1111,8 @@ function renderTasksList(taskList) {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            if (!task) return;
+            // Today's groups are dates, not sections a task can be filed in.
+            if (!task || onToday) return;
             
             // Set the target section
             task.section = secName === 'Default' ? '' : secName;
@@ -1180,10 +1186,18 @@ function renderTasksList(taskList) {
             secBlock.appendChild(titleEl);
         }
         
+        if (onToday && secName !== 'Default') {
+            secBlock.appendChild(todayGroupTitle(secName, sections[secName]));
+        }
+        
         const flow = document.createElement('div');
         flow.className = 'tasks-flow';
         
-        const sorted = sortTasks(sections[secName]);
+        let sorted = sortTasks(sections[secName]);
+        // What is left of today runs by the clock; the rest keeps the chosen order.
+        if (onToday && secName !== 'Overdue') {
+            sorted = sorted.sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
+        }
         
         if (sorted.length === 0) {
             secBlock.classList.add('section-empty');
@@ -1218,8 +1232,10 @@ function renderTasksList(taskList) {
                 let tagsHtml = '';
                 
                 // Due date & time tag
-                if (task.due_date || task.due_time) {
-                    const dateStr = task.due_date ? formatDateFriendly(task.due_date) : '';
+                // Today's own list does not repeat "Today" on every row.
+                const impliedDate = onToday && task.due_date === getTodayISO();
+                if ((task.due_date && !impliedDate) || task.due_time) {
+                    const dateStr = task.due_date && !impliedDate ? formatDateFriendly(task.due_date) : '';
                     const timeStr = task.due_time ? task.due_time : '';
                     const displayDate = [dateStr, timeStr].filter(Boolean).join(' ');
                     const isLate = task.due_date && isOverdue(task.due_date) && !task.completed;
@@ -1361,6 +1377,30 @@ function renderTasksList(taskList) {
         addSecContainer.appendChild(btnAddSec);
         flowEl.appendChild(addSecContainer);
     }
+}
+
+// The time a task is set for today, sorting the ones without any after the rest.
+function timeOfDay(task) {
+    const [date] = (task.deadline || '').split(' ');
+    const otherDay = date.includes('-') && date !== task.due_date;
+    return (otherDay ? task.due_time : deadlineFormTime(task)) || '99:99';
+}
+
+function todayGroupTitle(name, tasks) {
+    const title = document.createElement('div');
+    title.className = `section-block-title today-group-title ${name === 'Overdue' ? 'overdue' : ''}`;
+    title.innerHTML = `<h3>${name}</h3>`;
+    if (name === 'Overdue') {
+        const move = document.createElement('button');
+        move.type = 'button';
+        move.className = 'btn btn-secondary-sm';
+        move.textContent = 'Move all to today';
+        move.onclick = () => applyTaskChanges(
+            tasks.map(t => ({ id: t.id, updates: dueDateChange(t, getTodayISO()) })),
+            count => `Moved ${count === 1 ? '1 task' : `${count} tasks`} to today`);
+        title.appendChild(move);
+    }
+    return title;
 }
 
 // ----------------- SECTION MANAGEMENT ACTIONS -----------------
@@ -2031,17 +2071,67 @@ async function fetchActivityLogs() {
     }
 }
 
+function isUrgent(task, today) {
+    const labels = task.labels || [];
+    if (labels.includes('urgent')) return true;
+    if (labels.includes('not-urgent')) return false;
+    if (!task.due_date) return false;
+    return task.due_date <= today;
+}
+
+// A new due date for a task whose deadline, if any, stays where it is.
+function dueDateChange(task, due_date) {
+    const change = { due_date };
+    // A deadline without a day of its own takes the due date's, so pin the old one.
+    const hasDeadline = task.is_deadline || task.deadline;
+    // A recurring task's time-only deadline belongs to whichever day it is due.
+    if (hasDeadline && task.due_date && !task.recurring && !(task.deadline || '').includes('-')) {
+        change.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
+    }
+    return change;
+}
+
+// What a drop on a quadrant changes: only what its meaning asks for, never a lower priority.
+function matrixMove(task, quadrant) {
+    const important = quadrant === 'q1' || quadrant === 'q2';
+    const urgent = quadrant === 'q1' || quadrant === 'q3';
+    const today = getTodayISO();
+    const updates = {};
+    if (!important && task.priority <= 2) return { blocked: true };
+    if (important && task.priority > 2) updates.priority = 2;
+    if (urgent !== isUrgent(task, today)) {
+        const opposite = urgent ? 'not-urgent' : 'urgent';
+        const labels = (task.labels || []).filter(l => l !== opposite);
+        if (labels.length !== (task.labels || []).length) updates.labels = labels;
+        if (urgent !== isUrgent({ ...task, labels }, today)) {
+            Object.assign(updates, dueDateChange(task, urgent ? today : getTomorrowISO()));
+        }
+    }
+    return { updates };
+}
+
+function describeMove(task, updates) {
+    const parts = [];
+    if (updates.priority) parts.push(`priority ${updates.priority}`);
+    if (updates.due_date) parts.push(`due ${formatDateFriendly(updates.due_date)}`);
+    if (updates.labels) {
+        parts.push(...task.labels.filter(l => !updates.labels.includes(l)).map(l => `#${l} removed`));
+    }
+    return `Changed \u201c${task.title}\u201d: ${parts.join(', ')}`;
+}
+
+function moveToQuadrant(task, quadrant) {
+    const { blocked, updates } = matrixMove(task, quadrant);
+    if (blocked) {
+        commitCompletion(); // its Undo would be written over
+        showToast(`\u201c${task.title}\u201d stays priority ${task.priority}. Lower it in the task to move it there.`);
+    } else if (Object.keys(updates).length) {
+        applyTaskChanges([{ id: task.id, updates }], () => describeMove(task, updates));
+    }
+}
+
 function renderPriorityMatrix() {
     const todayStr = getTodayISO();
-    
-    // Helper to determine urgency
-    const isUrgent = (task) => {
-        const labels = task.labels || [];
-        if (labels.includes('urgent')) return true;
-        if (labels.includes('not-urgent')) return false;
-        if (!task.due_date) return false;
-        return task.due_date <= todayStr;
-    };
     
     // Filter active (uncompleted) tasks
     const activeTasks = state.tasks.filter(t => !t.completed);
@@ -2054,7 +2144,7 @@ function renderPriorityMatrix() {
     
     activeTasks.forEach(task => {
         const isImp = (task.priority === 1 || task.priority === 2);
-        const isUrg = isUrgent(task);
+        const isUrg = isUrgent(task, todayStr);
         
         if (isImp && isUrg) q1.push(task);
         else if (isImp && !isUrg) q2.push(task);
@@ -2202,6 +2292,9 @@ const UNDO_MS = 6000;
 const completing = new Set(); // {task, archive}, hidden until the server has answered
 let pendingCompletion = null; // the one of those that can still be undone
 let toastTimer = null;
+let toastUndo = null; // what the toast's Undo button does
+let committing = Promise.resolve(); // settles when every completion sent so far is on the server
+let saving = null; // the task change being saved
 
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
@@ -2259,7 +2352,8 @@ function completeTask(task) {
     completing.add(pendingCompletion);
     state.tasks = applyPendingCompletion(state.tasks, pendingCompletion);
     renderTasksChanged();
-    showToast(`Completed \u201c${task.title}\u201d`, { undo: true });
+    // This toast goes when the completion is committed, not on a timer of its own.
+    showToast(`Completed \u201c${task.title}\u201d`, { undo: undoCompletion, sticky: true });
 }
 
 function takePendingCompletion() {
@@ -2279,9 +2373,17 @@ function undoCompletion() {
 }
 
 // `keepalive` lets the request outlive a page that is closing.
-async function commitCompletion({ keepalive = false } = {}) {
+function commitCompletion({ keepalive = false } = {}) {
     const entry = takePendingCompletion();
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
+    const sent = sendCompletion(entry, keepalive);
+    committing = Promise.all([committing, sent]);
+    return sent;
+}
+
+async function sendCompletion(entry, keepalive) {
+    // A save still in flight would write a task archived under it back into its project.
+    if (!keepalive) await saving;
     const { id, project, title } = entry.task;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
@@ -2313,19 +2415,90 @@ async function commitCompletion({ keepalive = false } = {}) {
     await syncAllData();
 }
 
-function showToast(message, { undo = false } = {}) {
+// Where a new task went, which the view it was added from may not show.
+function addedMessage({ project, section, due_date }) {
+    const place = ['', 'Default', 'Tasks'].includes(section || '') ? project : `${project} / ${section}`;
+    return `Added to ${place}` + (due_date ? `, due ${formatDateFriendly(due_date)}` : '');
+}
+
+function showToast(message, { undo = null, sticky = false } = {}) {
     clearTimeout(toastTimer);
+    toastUndo = undo;
     document.getElementById('undo-toast-text').textContent = message;
     document.getElementById('undo-toast-btn').hidden = !undo;
     document.getElementById('undo-toast').classList.add('show');
-    // The Undo toast goes when its completion is committed.
-    if (!undo) toastTimer = setTimeout(hideToast, UNDO_MS);
+    if (!sticky) toastTimer = setTimeout(hideToast, UNDO_MS);
 }
 
 function hideToast() {
     clearTimeout(toastTimer);
+    toastUndo = null;
     document.getElementById('undo-toast').classList.remove('show');
     document.getElementById('undo-toast-text').textContent = '';
+}
+
+// ================= CHANGES WITH UNDO =================
+async function saveTask(task) {
+    try {
+        const res = await fetch(`${API_BASE}/tasks`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(task)
+        });
+        return res.ok && (await res.json()).status === 'success';
+    } catch (err) {
+        console.error("Error saving task:", err);
+        return false;
+    }
+}
+
+// Saves what `change` makes of each task, one at a time. A task completed or deleted by then is
+// left alone: saving it would add it back.
+async function saveEach(items, change) {
+    const saved = [];
+    let failed = false;
+    for (const item of items) {
+        await committing;
+        const task = state.tasks.find(t => t.id === item.id);
+        if (!task) continue;
+        saving = saveTask(change(task, item));
+        if (await saving) saved.push({ ...item, task });
+        else failed = true;
+    }
+    await syncAllData();
+    return { saved, failed };
+}
+
+// The toast may be offering Undo for a completion ticked while saving, which it keeps.
+function reportChanges(message, failure, options) {
+    if (!pendingCompletion) showToast(failure || message, options);
+    else if (failure) alert(failure);
+}
+
+// Saves `updates` to each task, then says so with an Undo that puts the old values back.
+async function applyTaskChanges(changes, message) {
+    commitCompletion(); // only one thing can be undone at a time
+    const { saved, failed } = await saveEach(changes, (task, { updates }) => ({ ...task, ...updates }));
+    if (!saved.length && !failed) return;
+    const done = saved.map(({ id, updates, task }) => ({
+        id, updates,
+        before: Object.fromEntries(Object.keys(updates).map(field => [field, task[field] ?? null])),
+    }));
+    reportChanges(saved.length && message(saved.length), failed && 'Could not save every change',
+        done.length ? { undo: () => undoTaskChanges(done) } : {});
+}
+
+// A field changed again since then is left as it is now.
+async function undoTaskChanges(done) {
+    hideToast();
+    const { failed } = await saveEach(done, (task, { updates, before }) => {
+        const restored = { ...task };
+        for (const [field, value] of Object.entries(updates)) {
+            if (JSON.stringify(task[field]) === JSON.stringify(value)) restored[field] = before[field];
+        }
+        return restored;
+    });
+    if (failed) reportChanges(null, 'Could not undo every change');
 }
 
 async function triggerUnarchiveTask(project, taskId) {
@@ -2443,7 +2616,8 @@ async function openAddTaskModal(defaultDate = null) {
     quickAddTitle = null;
     quickAddKept.clear();
     showQuickAddPreview([]);
-    document.getElementById('task-input-due').value = defaultDate || '';
+    const onToday = !state.activeProject && state.activeView === 'today';
+    document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
     
     const dueTimeEl = document.getElementById('task-input-due-time');
     const isDeadlineEl = document.getElementById('task-input-is-deadline');
@@ -2698,7 +2872,7 @@ function setupEventListeners() {
     setupRescheduleSheet();
     
     // A completion still waiting is sent before the page can be closed or suspended.
-    document.getElementById('undo-toast-btn').onclick = undoCompletion;
+    document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
     window.addEventListener('pagehide', () => commitCompletion({ keepalive: true }));
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') commitCompletion({ keepalive: true });
@@ -2842,7 +3016,12 @@ function setupEventListeners() {
             });
             const result = await res.json();
             if (result.status === 'success') {
+                const added = !activeEditingTask; // closing the form forgets it
                 closeTaskModal();
+                if (added) {
+                    commitCompletion(); // its Undo would be written over
+                    showToast(addedMessage(taskPayload));
+                }
                 await syncAllData();
             }
         } catch (err) {
@@ -3034,7 +3213,7 @@ function setupEventListeners() {
             quadrant.classList.remove('drag-over');
         });
         
-        quadrant.addEventListener('drop', async (e) => {
+        quadrant.addEventListener('drop', (e) => {
             e.preventDefault();
             quadrant.classList.remove('drag-over');
             
@@ -3042,53 +3221,12 @@ function setupEventListeners() {
             const task = state.tasks.find(t => t.id === taskId);
             if (!task) return;
             
-            const todayStr = getTodayISO();
-            const tomorrowStr = getTomorrowISO();
-            
             // Determine quadrant based on classes
-            let quadrantId = '';
+            let quadrantId = 'q4';
             if (quadrant.classList.contains('q-urgent-important')) quadrantId = 'q1';
             else if (quadrant.classList.contains('q-not-urgent-important')) quadrantId = 'q2';
             else if (quadrant.classList.contains('q-urgent-not-important')) quadrantId = 'q3';
-            else if (quadrant.classList.contains('q-not-urgent-not-important')) quadrantId = 'q4';
-            
-            let labels = task.labels || [];
-            
-            if (quadrantId === 'q1') {
-                task.priority = 1;
-                if (!labels.includes('urgent')) labels.push('urgent');
-                if (!labels.includes('important')) labels.push('important');
-                labels = labels.filter(l => l !== 'not-urgent');
-            } else if (quadrantId === 'q2') {
-                task.priority = 2;
-                if (!labels.includes('important')) labels.push('important');
-                if (!labels.includes('not-urgent')) labels.push('not-urgent');
-                labels = labels.filter(l => l !== 'urgent');
-            } else if (quadrantId === 'q3') {
-                task.priority = 3;
-                if (!labels.includes('urgent')) labels.push('urgent');
-                labels = labels.filter(l => l !== 'important' && l !== 'not-urgent');
-            } else if (quadrantId === 'q4') {
-                task.priority = 4;
-                if (!labels.includes('not-urgent')) labels.push('not-urgent');
-                labels = labels.filter(l => l !== 'urgent' && l !== 'important');
-            }
-            
-            task.labels = labels;
-            
-            try {
-                const res = await fetch(`${API_BASE}/tasks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(task)
-                });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
-            } catch (err) {
-                console.error("Error saving task priority via matrix drag-and-drop:", err);
-            }
+            moveToQuadrant(task, quadrantId);
         });
     });
     
@@ -3726,7 +3864,7 @@ function renderWorkloadMap() {
             
             <!-- Heatmap Card -->
             <div class="workload-heatmap-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px; margin-bottom:24px; overflow-x:auto;">
-                <div class="heatmap-wrapper" style="display:flex; gap:10px; min-width: 1220px; position:relative; padding-top: 22px; height:185px;">
+                <div class="heatmap-wrapper" style="display:flex; gap:10px; position:relative; padding-top: 22px; height:185px;">
                     <!-- Weekday labels -->
                     <div class="heatmap-weekdays" style="display:grid; grid-template-rows: repeat(7, 16px); gap:6px; font-size:12px; color:var(--text-muted); padding-top: 2px; text-align:right; width: 36px; line-height: 16px;">
                         ${(state.settings && state.settings.week_start) === 'monday' ?
@@ -3794,11 +3932,15 @@ function renderWorkloadMap() {
     }
 
     // Heatmap grid calculations
-    const year = 2026;
+    const year = new Date().getFullYear();
     const jan1 = new Date(year, 0, 1);
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
     const startDayOffset = isMondayStart ? (jan1.getDay() + 6) % 7 : jan1.getDay();
     const startDate = new Date(year, 0, 1 - startDayOffset);
+    // Late in the year the next eight weeks reach into the next one, so the grid does too.
+    const lastDay = [`${year}-12-31`, addDaysISO(56)].sort()[1];
+    const columns = Math.ceil((getDaysDiff(lastDay, toLocalISO(startDate)) + 1) / 7);
+    document.querySelector('.heatmap-wrapper').style.minWidth = `${columns * 22 + 54}px`;
     
     const gridEl = document.getElementById('heatmap-grid');
     const monthsEl = document.getElementById('heatmap-months');
@@ -3808,7 +3950,7 @@ function renderWorkloadMap() {
     let lastMonth = -1;
     const bottlenecks = {};
     
-    for (let col = 0; col < 53; col++) {
+    for (let col = 0; col < columns; col++) {
         const colDiv = document.createElement('div');
         colDiv.className = 'heatmap-column';
         colDiv.style.display = 'flex';
@@ -3821,7 +3963,7 @@ function renderWorkloadMap() {
             currDate.setDate(startDate.getDate() + col * 7 + row);
             
             const iso = toLocalISO(currDate);
-            const isCurrentYear = currDate.getFullYear() === year;
+            const isShown = currDate.getFullYear() >= year && iso <= lastDay;
             
             const square = document.createElement('div');
             square.className = 'heatmap-day';
@@ -3831,7 +3973,7 @@ function renderWorkloadMap() {
             square.style.transition = 'var(--transition-fast)';
             square.style.flexShrink = '0';
             
-            if (!isCurrentYear) {
+            if (!isShown) {
                 square.style.opacity = '0';
                 square.style.pointerEvents = 'none';
             } else {
