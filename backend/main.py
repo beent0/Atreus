@@ -20,7 +20,7 @@ from backend.vault_parser import (
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
     outlasts_the_notes, one_writer, vault_lock, write_atomic,
-    set_completed
+    set_completed, duplicate_task
 )
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, copy_db,
@@ -268,6 +268,22 @@ def delete_task_endpoint(project: str, task_id: str):
             
         trigger_broadcast_sync()
         return {"status": "success"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/tasks/{project:path}/{task_id}/duplicate", dependencies=IN_VAULT)
+def duplicate_task_endpoint(project: str, task_id: str):
+    try:
+        copy_id = duplicate_task(project, task_id)
+        if not copy_id:
+            raise HTTPException(status_code=404, detail="Task not found")
+        copy = next((t for t in get_all_tasks() if t["id"] == copy_id), None)
+        if copy:
+            log_action("created", copy_id, copy["title"], project, {"priority": copy["priority"]})
+        trigger_broadcast_sync()
+        return {"status": "success", "id": copy_id}
     except HTTPException:
         raise
     except Exception as e:

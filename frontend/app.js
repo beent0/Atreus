@@ -3547,25 +3547,15 @@ async function duplicateTask(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
-    const copyId = Math.random().toString(36).substring(2, 8);
-    const taskPayload = {
-        ...task,
-        id: copyId,
-        title: task.title
-    };
-    
     try {
-        const res = await fetch(`${API_BASE}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(taskPayload)
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
+        // The server copies the whole block: the API cannot create a subtask.
+        const url = `${API_BASE}/tasks/${encodeURIComponent(task.project)}/${task.id}/duplicate`;
+        const res = await fetch(url, { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await syncAllData();
     } catch (err) {
         console.error("Error duplicating task:", err);
+        alert(`Could not duplicate \u201c${task.title}\u201d`);
     }
 }
 
