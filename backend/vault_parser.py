@@ -192,6 +192,33 @@ def project_file(name: str, base: str = None) -> str:
         raise InvalidProjectName("Invalid project name")
     return path
 
+# What may stand after a title: our markers, and those of the Obsidian Tasks plugin we keep as text.
+_DATE = r"\d{4}-\d{2}-\d{2}"
+_MARKS = "📅⏰🚨🔺⭐🔵"
+_METADATA_TOKENS = (
+    r"(?<!\S)#[^\s#]+",
+    rf"📅\s*{_DATE}(?:\s+\d{{2}}:\d{{2}})?",
+    rf"[✅➕⏳🛫❌]\ufe0f?\s*{_DATE}",
+    rf"[⏰🚨]\ufe0f?(?:\s*(?:{_DATE}(?:\s+\d{{2}}:\d{{2}})?|\d{{2}}:\d{{2}}))?",
+    r"[🔺⭐🔵⏫🔼🔽⏬]\ufe0f?",
+    # "every ...", or a rule of one word, such as "daily", that no date or priority follows.
+    rf"🔁\s*(?i:every)\b[^{_MARKS}🔁✅#\[^]*",
+    rf"🔁\s*\w+(?!\w)(?!\s*[{_MARKS}])",
+    r"\[\w+::[^\]]*\]",
+    r"[🆔⛔🏁]\ufe0f?\s*[\w,-]+",
+    r"\^[\w-]+",
+)
+_METADATA = re.compile(rf"(?:\s*(?:{'|'.join(_METADATA_TOKENS)}))*\s*")
+_METADATA_START = re.compile(rf"[#\[^🔁✅➕⏳🛫❌⏫🔼🔽⏬🆔⛔🏁{_MARKS}]")
+
+def split_metadata(text: str) -> Tuple[str, str]:
+    """A task line as (what comes before its metadata, the metadata it ends with).
+    Markers are only read in the latter, so a title may hold them."""
+    for found in _METADATA_START.finditer(text):
+        if _METADATA.fullmatch(text, found.start()):
+            return text[:found.start()], text[found.start():]
+    return text, ""
+
 @one_writer
 def ensure_block_ids_in_file(filepath: str) -> bool:
     """Reads a markdown file, adds a unique block ID to tasks without one, writes back."""
@@ -290,6 +317,8 @@ def parse_markdown_file(filepath: str, project_name: str,
                 # Should not happen as ensure_block_ids_in_file is run first, but fallback
                 block_id = f"gen-{line_idx}"
                 
+            title_text, task_text = split_metadata(task_text)
+                
             # 2. Parse Completion Date (✅ YYYY-MM-DD)
             completion_date = None
             if "✅" in task_text:
@@ -385,7 +414,7 @@ def parse_markdown_file(filepath: str, project_name: str,
                     
             # 6. Parse Tags/Labels
             labels = []
-            words = task_text.split()
+            words = f"{title_text} {task_text}".split()
             title_words = []
             for w in words:
                 if w.startswith("#") and len(w) > 1 and not w[1:].isdigit():
@@ -615,7 +644,12 @@ def _is_checkbox(line: str) -> bool:
 def drop_rules(lines: List[str]) -> List[str]:
     """Subtasks left in a completed block, whose series now runs in the next occurrence."""
     rule = r"\s*(?:🔁[^📅⏰🚨🔺⭐🔵✅#\[^]*|\[repeat::[^\]]*\])\s*"
-    return [re.sub(rule, " ", line).rstrip() if _is_checkbox(line) else line for line in lines]
+
+    def without_rule(line):
+        title, metadata = split_metadata(line)
+        return (title + re.sub(rule, " ", metadata)).rstrip()
+
+    return [without_rule(line) if _is_checkbox(line) else line for line in lines]
 
 def plan_repeat(task: Dict[str, Any]):
     """When a recurring task comes round again: (the date, a function that moves its dates there).
