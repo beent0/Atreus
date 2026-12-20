@@ -8,6 +8,7 @@ import os
 import random
 import string
 import re
+import zlib
 from datetime import date, timedelta
 from typing import List, Dict, Any, Tuple
 from backend.activity_db import get_setting, set_setting
@@ -118,10 +119,25 @@ def _walk_visible(path: str, onerror=None):
         yield root, dirs, [n for n in names if not is_hidden(n)]
 
 FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])(?:\s|$)")
+
+def _item_indent(lines: List[str], index: int):
+    """The indentation of the list item that line `index` is inside, or None."""
+    indent = _indent(lines[index])
+    below = indent
+    for line in reversed(lines[:index]):
+        if not below:
+            break
+        if line.strip() and _indent(line) < below:
+            if LIST_ITEM.match(line):
+                return _indent(line) if indent >= _indent(line) + 2 else None
+            below = _indent(line)
+    return None
 
 def fenced_lines(lines: List[str]) -> Dict[int, int]:
-    """The lines of fenced code blocks, each with the block's last line. What they
-    hold is text, not headings or tasks. A fence never closed hides nothing."""
+    """The lines of fenced code blocks, each with the block's last line. What they hold
+    is text, not headings or tasks. A block inside a list item ends where the item does;
+    any other fence that is never closed hides nothing."""
     fenced = {}
     i = 0
     while i < len(lines):
@@ -129,12 +145,30 @@ def fenced_lines(lines: List[str]) -> Dict[int, int]:
         if opening:
             mark = opening[1]
             closing = re.compile(rf"\s*{mark[0]}{{{len(mark)},}}\s*$")
-            end = next((j for j in range(i + 1, len(lines)) if closing.match(lines[j])), None)
+            item = _item_indent(lines, i)
+            last, end = i, None
+            for j in range(i + 1, len(lines)):
+                if item is not None and lines[j].strip() and _indent(lines[j]) <= item:
+                    end = last
+                    break
+                if closing.match(lines[j]):
+                    end = j
+                    break
+                if lines[j].strip():
+                    last = j
+            else:
+                if item is not None:
+                    end = last
             if end is not None:
                 fenced.update(dict.fromkeys(range(i, end + 1), end))
                 i = end
         i += 1
     return fenced
+
+def fenced_children(children: List[str]) -> Dict[int, int]:
+    """`fenced_lines` of the lines under a task, which are all inside its list item."""
+    fenced = fenced_lines(["- task"] + children)
+    return {i - 1: end - 1 for i, end in fenced.items()}
 
 def headings(lines: List[str]) -> List[Tuple[int, str]]:
     """(index, name) of each H2 and H3."""
@@ -218,9 +252,10 @@ def project_file(name: str, base: str = None) -> str:
     return path
 
 @one_writer
-def ensure_block_ids_in_file(filepath: str, taken: set = None) -> bool:
+def ensure_block_ids_in_file(filepath: str) -> bool:
     """Gives every task in a file its own block ID, and writes it back if any changed.
-    A copied line carries its ID along, so a later one, or one in `taken`, gets a new ID."""
+    A copied line carries its ID along, so a later one gets a new ID. Another note
+    may use the same ID, as in Obsidian."""
     if not os.path.exists(filepath):
         return False
         
@@ -229,7 +264,7 @@ def ensure_block_ids_in_file(filepath: str, taken: set = None) -> bool:
         
     lines = content.splitlines()
     modified = False
-    taken = set() if taken is None else taken
+    taken = set()
     
     fenced = fenced_lines(lines)
     for i, line in enumerate(lines):
@@ -460,37 +495,57 @@ def parse_markdown_file(filepath: str, project_name: str,
                 
     return tasks
 
+# IDs are unique within a note only. Where two notes share one, the app is given
+# the ID with a mark of the note, so that it names one task. Files keep the plain ID.
+MARK = re.compile(r"~[0-9a-f]{8}$")
+
+def block_id(task_id: str) -> str:
+    return MARK.sub("", task_id)
+
+def marked_id(task_id: str, project: str) -> str:
+    return f"{task_id}~{zlib.crc32(project.encode()):08x}"
+
+def find_task(tasks: List[Dict[str, Any]], task_id: str, project: str = None):
+    """The task an ID from the app names, or None. A plain ID that two notes now
+    share, as a client may still hold, is looked for in `project`."""
+    for task in tasks:
+        if task["id"] == task_id or marked_id(block_id(task["id"]), task["project"]) == task_id:
+            return task
+    return next((t for t in tasks
+                 if block_id(t["id"]) == task_id and t["project"] == project), None)
+
+def _mark_shared_ids(tasks: List[Dict[str, Any]]):
+    notes = {}
+    for task in tasks:
+        notes.setdefault(task["id"], set()).add(task["project"])
+    shared = {task_id for task_id, names in notes.items() if len(names) > 1}
+    for task in tasks:
+        for field in ("id", "parent_id"):
+            if task[field] in shared:
+                task[field] = marked_id(task[field], task["project"])
+
 def get_all_tasks() -> List[Dict[str, Any]]:
     """Scans all Markdown files in the vault and aggregates tasks, excluding the Archive folder."""
     vault_path = get_vault_path()
     all_tasks = []
-    taken, seen_files = set(), set()
 
-    notes = []
-    for root, _, files in _walk_visible(vault_path):
-        # Exclude Archive directory
-        if "Archive" in os.path.relpath(root, vault_path).split(os.sep):
-            continue
-        for f in files:
-            if f.endswith(".md"):
-                filepath = os.path.join(root, f)
-                # Compute project name relative to vault path
-                project_name = os.path.splitext(os.path.relpath(filepath, vault_path))[0]
-                notes.append((project_name, filepath))
+    # One lock for the whole scan, so a move cannot show a task twice or not at all.
+    with vault_lock:
+        for root, _, files in _walk_visible(vault_path):
+            # Exclude Archive directory
+            if "Archive" in os.path.relpath(root, vault_path).split(os.sep):
+                continue
+            for f in files:
+                if f.endswith(".md"):
+                    filepath = os.path.join(root, f)
+                    # Compute project name relative to vault path
+                    project_name = os.path.splitext(os.path.relpath(filepath, vault_path))[0]
+                    try:
+                        all_tasks.extend(parse_markdown_file(filepath, project_name))
+                    except Exception as e:
+                        print(f"Error parsing {filepath}: {e}")
 
-    # In name order, so the same one of two copies keeps the ID each time.
-    for project_name, filepath in sorted(notes):
-        try:
-            found = os.stat(filepath)
-            # A second link to a note already read is not a copy of its tasks.
-            if (found.st_dev, found.st_ino) not in seen_files:
-                seen_files.add((found.st_dev, found.st_ino))
-                with vault_lock:
-                    ensure_block_ids_in_file(filepath, taken)
-            all_tasks.extend(parse_markdown_file(filepath, project_name))
-        except Exception as e:
-            print(f"Error parsing {filepath}: {e}")
-
+    _mark_shared_ids(all_tasks)
     return all_tasks
 
 def get_projects() -> List[Dict[str, Any]]:
@@ -654,7 +709,7 @@ def _prefix(line: str) -> str:
 def drop_rules(lines: List[str]) -> List[str]:
     """Subtasks left in a completed block, whose series now runs in the next occurrence."""
     rule = r"\s*(?:🔁[^📅⏰🚨🔺⭐🔵✅#\[^]*|\[repeat::[^\]]*\])\s*"
-    fenced = fenced_lines(lines)
+    fenced = fenced_children(lines)
     return [re.sub(rule, " ", line).rstrip() if i not in fenced and _is_checkbox(line) else line
             for i, line in enumerate(lines)]
 
@@ -735,7 +790,7 @@ def set_completed(task_id: str, completed: bool = None):
     """Ticks or unticks a task, or flips it. Ticking a recurring one adds its next occurrence in
     its place, which takes the rule with it, so ticking it again adds no other.
     Returns (the task or None, the next occurrence's date or None)."""
-    task = next((t for t in get_all_tasks() if t["id"] == task_id), None)
+    task = find_task(get_all_tasks(), task_id)
     if not task:
         return None, None
     completed = not task["completed"] if completed is None else completed
@@ -749,6 +804,7 @@ def set_completed(task_id: str, completed: bool = None):
 
 def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     """Finds a task's start and end index (inclusive of its subtasks/comments) in file lines."""
+    task_id = block_id(task_id)
     task_idx = -1
     fenced = fenced_lines(lines)
     for i, line in enumerate(lines):
@@ -784,7 +840,8 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     """Saves a task back to its markdown file, supporting project and section changes.
     `repeat`, from `plan_repeat`, puts the next occurrence above it in the same write."""
     project = task["project"]
-    task_id = task["id"]
+    task_id = block_id(task["id"])
+    task = {**task, "id": task_id}
     # Checked before a move takes the task out of its old project.
     filepath = project_file(project)
     
@@ -868,10 +925,23 @@ def insert_under_heading(lines: List[str], heading_idx: int, new_lines: List[str
             break
     lines[at:at] = [""] + new_lines
 
+def _renew_ids(children: List[str], note: List[str]) -> List[str]:
+    """`children` with a new ID on each subtask whose ID `note` has."""
+    fenced = fenced_children(children)
+    renewed = []
+    for i, line in enumerate(children):
+        word = (line.split() or [""])[-1]
+        if (i not in fenced and _is_checkbox(line) and word.startswith("^")
+                and find_task_in_lines(note, word[1:])[0] != -1):
+            line = f"{line.rstrip()[:-len(word)]}^{generate_block_id()}"
+        renewed.append(line)
+    return renewed
+
 @one_writer
 def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
     """Appends a top-level task to a project file under its target section.
     `children` are the lines that go under it, by default its comments."""
+    task = {**task, "id": block_id(task["id"])}
     task = {**task, "indent_level": 0}  # an old indent would attach it to the task above
     project = task["project"]
     section = section_name(task.get("section"))
@@ -884,6 +954,11 @@ def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
         content = f.read()
         
     lines = content.splitlines()
+    # IDs this note already uses are replaced in the arriving block.
+    if find_task_in_lines(lines, task["id"])[0] != -1:
+        task["id"] = generate_block_id()
+    if children:
+        children = _renew_ids(children, lines)
     task_line = build_markdown_line(task)
     
     if children is None:
@@ -910,7 +985,7 @@ def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
 
 def subtask_lines(children: List[str]) -> List[str]:
     """A task's child lines without its own comments, which are written from the task itself."""
-    fenced = fenced_lines(children)
+    fenced = fenced_children(children)
     first = next((i for i, line in enumerate(children)
                   if i not in fenced and _is_checkbox(line)), len(children))
     # The parser does not read code blocks as comments, so they are kept here.
@@ -1073,6 +1148,7 @@ def archive_task(project: str, task_id: str):
     """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md.
     A recurring task still open leaves its next occurrence behind.
     Returns False if there is no such task, else {"next_due": date or None}."""
+    task_id = block_id(task_id)
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
     filepath = project_file(project)
@@ -1173,6 +1249,7 @@ def get_archived_tasks() -> List[Dict[str, Any]]:
 @one_writer
 def unarchive_task(project: str, task_id: str) -> bool:
     """Moves a task (and its children/comments) from Archive/{ProjectName}.md back to {ProjectName}.md."""
+    task_id = block_id(task_id)
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
     archive_filepath = project_file(project, archive_dir)

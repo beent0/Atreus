@@ -14,7 +14,7 @@ from backend.origins import ListedCORS, OriginGuard
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
-    get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden,
+    get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden, find_task,
     archive_task, get_archived_tasks, unarchive_task,
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
@@ -204,7 +204,7 @@ def upsert_task(task: TaskModel):
         with vault_lock:
             # Determine if it's a new task or edit
             existing_tasks = get_all_tasks()
-            existing = next((t for t in existing_tasks if t["id"] == task.id), None)
+            existing = find_task(existing_tasks, task.id, task.project)
 
             # Save to Markdown
             success = save_task(task.dict(), old_project=existing["project"] if existing else None)
@@ -247,7 +247,7 @@ def delete_task_endpoint(project: str, task_id: str):
     try:
         # Get task details first for logging
         existing_tasks = get_all_tasks()
-        task = next((t for t in existing_tasks if t["id"] == task_id), None)
+        task = find_task(existing_tasks, task_id, project)
         
         success = delete_task(project, task_id)
         if not success:
@@ -866,7 +866,7 @@ def parse_and_execute_assistant_actions(response_text: str) -> str:
                 task_id = params.get("id")
                 if task_id:
                     existing_tasks = get_all_tasks()
-                    task = next((t for t in existing_tasks if t["id"] == task_id), None)
+                    task = find_task(existing_tasks, task_id)
                     if task:
                         old_proj = task["project"]
                         if "title" in params: task["title"] = params["title"]
@@ -881,7 +881,7 @@ def parse_and_execute_assistant_actions(response_text: str) -> str:
                 task_id = params.get("id")
                 if task_id:
                     existing_tasks = get_all_tasks()
-                    task = next((t for t in existing_tasks if t["id"] == task_id), None)
+                    task = find_task(existing_tasks, task_id)
                     if task and not task["completed"]:
                         set_completed(task_id, True)
                         log_action("completed", task_id, task["title"], task["project"], {"priority": task["priority"]})

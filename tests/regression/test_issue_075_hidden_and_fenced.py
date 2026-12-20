@@ -39,6 +39,20 @@ def test_an_unclosed_fence_hides_no_tasks(vault):
     assert [t["title"] for t in vault_parser.get_all_tasks()] == ["Run"]
 
 
+STRAY = "## Tasks\n- [ ] one ^one\n  ```\n  pasted log\n- [ ] two ^two\n- [ ] three ^three\n\n"
+SAMPLE = "```\n- [ ] sample\n```\n- [ ] four ^four\n"
+
+
+def test_a_fence_in_a_list_item_ends_with_the_item(vault):
+    (vault / "Inbox.md").write_text(STRAY + SAMPLE, encoding="utf-8")
+
+    assert [t["title"] for t in vault_parser.get_all_tasks()] == ["one", "two", "three", "four"]
+    assert (vault / "Inbox.md").read_text(encoding="utf-8") == STRAY + SAMPLE
+
+    vault_parser.delete_task("Inbox", "one")
+    assert (vault / "Inbox.md").read_text(encoding="utf-8") == "## Tasks\n" + STRAY.split("pasted log\n")[1] + SAMPLE
+
+
 def test_section_changes_leave_code_blocks_alone(vault, make_task):
     inbox = vault / "Inbox.md"
     inbox.write_text(f"## Real\n{CODE}- [ ] Run ^task01\n## Next\n", encoding="utf-8")
@@ -53,7 +67,7 @@ def test_section_changes_leave_code_blocks_alone(vault, make_task):
 
 @pytest.mark.parametrize("comments", [[], ["new note"]])
 def test_a_code_block_under_a_task_survives_edits_and_moves(vault, comments):
-    block = "  ```sh\n  - [ ] sample\nflush left\n  ```\n"
+    block = "  ```sh\n  - [ ] sample\n   indented more\n  ```\n"
     (vault / "Inbox.md").write_text(f"## Tasks\n- [ ] Run ^task01\n{block}- [ ] Other ^task02\n", encoding="utf-8")
     task = vault_parser.get_all_tasks()[0]
     assert task["comments"] == []
