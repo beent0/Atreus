@@ -945,7 +945,7 @@ function renderSidebar() {
             </button>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge">${escapeHtml(p.active_count || '')}</span>
-                <button class="btn-delete-project">
+                <button class="btn-delete-project" aria-label="Delete project ${escapeHtml(p.name)}">
                     <i class="fa-regular fa-trash-can"></i>
                 </button>
             </div>

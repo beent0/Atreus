@@ -204,9 +204,9 @@
                 <div class="view-content" id="view-calendar">
                     <div class="calendar-container">
                         <div class="calendar-header">
-                            <button class="btn btn-icon" id="cal-prev-month"><i class="fa-solid fa-chevron-left"></i></button>
+                            <button class="btn btn-icon" id="cal-prev-month" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
                             <h3 id="cal-month-year">May 2026</h3>
-                            <button class="btn btn-icon" id="cal-next-month"><i class="fa-solid fa-chevron-right"></i></button>
+                            <button class="btn btn-icon" id="cal-next-month" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
                         </div>
                         <div class="calendar-grid-header">
                             <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
@@ -509,7 +509,7 @@
         <div class="modal-card">
             <header class="modal-header">
                 <h3 id="task-modal-title">Add New Task</h3>
-                <button class="btn-icon btn-modal-close" id="btn-task-modal-close"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-icon btn-modal-close" id="btn-task-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="task-form">
                 <!-- Task ID (hidden for new tasks) -->
@@ -612,7 +612,7 @@
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
                 <h3>Add New Project</h3>
-                <button class="btn-icon btn-modal-close" id="btn-project-modal-close"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-icon btn-modal-close" id="btn-project-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="project-form">
                 <div class="form-group-col">
@@ -633,7 +633,7 @@
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
                 <h3>Import Project from Template</h3>
-                <button class="btn-icon btn-modal-close" id="btn-template-modal-close"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-icon btn-modal-close" id="btn-template-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="template-form">
                 <div class="form-group-col">
@@ -714,7 +714,7 @@
         </div>
         <div class="ai-chat-input-row">
             <input type="text" id="ai-chat-input" class="form-control" placeholder="Ask your local LLM assistant...">
-            <button class="btn btn-primary-sm" id="ai-chat-send"><i class="fa-solid fa-paper-plane"></i></button>
+            <button class="btn btn-primary-sm" id="ai-chat-send" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button>
         </div>
     </div>
 
