@@ -19,7 +19,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
 | Checkbox line | Task, see [[Task Line Format]] |
 | Indented checkbox (spaces or tabs, a tab reaching the next fourth column) | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
-| Other indented line | Comment on the task above. That includes `- [[link]]`: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
+| Other indented line | Comment on the task above. That includes a bullet that opens with a wiki or Markdown link: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
 | `Archive/{project}.md` | Archived tasks |\n| Hidden file or folder (`.trash/`) | Not read; a new project cannot have a name starting with a dot |\n| Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence never closed counts as ordinary text |
 
 ## Behaviour
