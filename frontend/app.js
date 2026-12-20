@@ -1397,7 +1397,7 @@ function todayGroupTitle(name, tasks) {
         move.textContent = 'Move all to today';
         move.onclick = () => applyTaskChanges(
             tasks.map(t => ({ id: t.id, updates: dueDateChange(t, getTodayISO()) })),
-            `Moved ${tasks.length === 1 ? '1 task' : `${tasks.length} tasks`} to today`);
+            count => `Moved ${count === 1 ? '1 task' : `${count} tasks`} to today`);
         title.appendChild(move);
     }
     return title;
@@ -2084,7 +2084,8 @@ function dueDateChange(task, due_date) {
     const change = { due_date };
     // A deadline without a day of its own takes the due date's, so pin the old one.
     const hasDeadline = task.is_deadline || task.deadline;
-    if (hasDeadline && task.due_date && !(task.deadline || '').includes('-')) {
+    // A recurring task's time-only deadline belongs to whichever day it is due.
+    if (hasDeadline && task.due_date && !task.recurring && !(task.deadline || '').includes('-')) {
         change.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
     }
     return change;
@@ -2125,7 +2126,7 @@ function moveToQuadrant(task, quadrant) {
         commitCompletion(); // its Undo would be written over
         showToast(`\u201c${task.title}\u201d stays priority ${task.priority}. Lower it in the task to move it there.`);
     } else if (Object.keys(updates).length) {
-        applyTaskChanges([{ id: task.id, updates }], describeMove(task, updates));
+        applyTaskChanges([{ id: task.id, updates }], () => describeMove(task, updates));
     }
 }
 
@@ -2292,6 +2293,8 @@ const completing = new Set(); // {task, archive}, hidden until the server has an
 let pendingCompletion = null; // the one of those that can still be undone
 let toastTimer = null;
 let toastUndo = null; // what the toast's Undo button does
+let committing = Promise.resolve(); // settles when every completion sent so far is on the server
+let saving = null; // the task change being saved
 
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
@@ -2370,9 +2373,17 @@ function undoCompletion() {
 }
 
 // `keepalive` lets the request outlive a page that is closing.
-async function commitCompletion({ keepalive = false } = {}) {
+function commitCompletion({ keepalive = false } = {}) {
     const entry = takePendingCompletion();
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
+    const sent = sendCompletion(entry, keepalive);
+    committing = Promise.all([committing, sent]);
+    return sent;
+}
+
+async function sendCompletion(entry, keepalive) {
+    // A save still in flight would write a task archived under it back into its project.
+    if (!keepalive) await saving;
     const { id, project, title } = entry.task;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
@@ -2441,36 +2452,53 @@ async function saveTask(task) {
     }
 }
 
+// Saves what `change` makes of each task, one at a time. A task completed or deleted by then is
+// left alone: saving it would add it back.
+async function saveEach(items, change) {
+    const saved = [];
+    let failed = false;
+    for (const item of items) {
+        await committing;
+        const task = state.tasks.find(t => t.id === item.id);
+        if (!task) continue;
+        saving = saveTask(change(task, item));
+        if (await saving) saved.push({ ...item, task });
+        else failed = true;
+    }
+    await syncAllData();
+    return { saved, failed };
+}
+
+// The toast may be offering Undo for a completion ticked while saving, which it keeps.
+function reportChanges(message, failure, options) {
+    if (!pendingCompletion) showToast(failure || message, options);
+    else if (failure) alert(failure);
+}
+
 // Saves `updates` to each task, then says so with an Undo that puts the old values back.
 async function applyTaskChanges(changes, message) {
     commitCompletion(); // only one thing can be undone at a time
-    const saved = [];
-    for (const { id, updates } of changes) {
-        const task = state.tasks.find(t => t.id === id);
-        if (!task) continue;
-        const before = Object.fromEntries(Object.keys(updates).map(field => [field, task[field] ?? null]));
-        if (await saveTask({ ...task, ...updates })) saved.push({ id, updates, before });
-    }
-    await syncAllData();
-    if (saved.length < changes.length) showToast('Could not save every change');
-    else showToast(message, { undo: () => undoTaskChanges(saved) });
+    const { saved, failed } = await saveEach(changes, (task, { updates }) => ({ ...task, ...updates }));
+    if (!saved.length && !failed) return;
+    const done = saved.map(({ id, updates, task }) => ({
+        id, updates,
+        before: Object.fromEntries(Object.keys(updates).map(field => [field, task[field] ?? null])),
+    }));
+    reportChanges(saved.length && message(saved.length), failed && 'Could not save every change',
+        done.length ? { undo: () => undoTaskChanges(done) } : {});
 }
 
 // A field changed again since then is left as it is now.
-async function undoTaskChanges(saved) {
+async function undoTaskChanges(done) {
     hideToast();
-    let failed = false;
-    for (const { id, updates, before } of saved) {
-        const task = state.tasks.find(t => t.id === id);
-        if (!task) continue;
+    const { failed } = await saveEach(done, (task, { updates, before }) => {
         const restored = { ...task };
         for (const [field, value] of Object.entries(updates)) {
             if (JSON.stringify(task[field]) === JSON.stringify(value)) restored[field] = before[field];
         }
-        if (!await saveTask(restored)) failed = true;
-    }
-    await syncAllData();
-    if (failed) showToast('Could not undo every change');
+        return restored;
+    });
+    if (failed) reportChanges(null, 'Could not undo every change');
 }
 
 async function triggerUnarchiveTask(project, taskId) {

@@ -49,3 +49,9 @@ test('a deadline tied to the old due date keeps its day', () => {
         move({ due_date: '2026-03-20', deadline: '2026-03-25', is_deadline: true }, 'q3').updates,
         { due_date: '2026-03-04' });
 });
+
+test('a recurring task takes its time-only deadline to the new day', () => {
+    assert.deepStrictEqual(
+        move({ due_date: '2026-03-20', deadline: '17:00', is_deadline: true, recurring: 'every week' }, 'q3').updates,
+        { due_date: '2026-03-04' });
+});

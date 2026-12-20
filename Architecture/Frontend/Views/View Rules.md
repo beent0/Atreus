@@ -10,13 +10,13 @@ sources:
 - **Today**: incomplete tasks due today or earlier. With anything overdue the list splits into Overdue (in the chosen sort order) and Today; today's tasks run by the time set (`timeOfDay`), those without one last. A row due today does not repeat the date. Overdue's "Move all to today" changes the due date of each and can be undone. The two groups are not drop targets.
 - **List sorting** (`task_sort_order`): `priority_then_due` (default), `due_then_priority`, `project_then_priority`.
 - **Priority Matrix**: important means priority 1 or 2. Urgent means labelled `urgent`, or due today or earlier and not labelled `not-urgent`.
-- **Matrix drop** (`matrixMove`): changes only what the quadrant asks for. Important raises priority 3 or 4 to 2. Urgent sets the due date to today, not urgent to tomorrow, and an `urgent` or `not-urgent` label in the way is removed; no label is added. A priority is never lowered, so a task of priority 1 or 2 is refused by Q3 and Q4, with the reason in the toast. A deadline keeps its day (`dueDateChange`). The toast says what changed and offers Undo.
+- **Matrix drop** (`matrixMove`): changes only what the quadrant asks for. Important raises priority 3 or 4 to 2. Urgent sets the due date to today, not urgent to tomorrow, and an `urgent` or `not-urgent` label in the way is removed; no label is added. A priority is never lowered, so a task of priority 1 or 2 is refused by Q3 and Q4, with the reason in the toast. A deadline keeps its day, except a recurring task's time-only one, which follows the due date (`dueDateChange`). The toast says what changed and offers Undo.
 - **Workload**: the grid shows the current year, and past 17 December or so the next one too, to reach 8 weeks ahead. A day's weight sums tasks due that day or in the 4 days after it, as `(5 - priority) × (1 - 0.2 × days away)`. With `carry_over_overdue`, overdue tasks add to today at factor 1.2. Two or more tasks due on one day is flagged as a bottleneck.
 - **Completing** a task: see below.
 - Tasks can be dragged between projects, sections, days and matrix quadrants. Touch screens reschedule with the Reschedule button instead ([[Views]]).
 
 ## Changes with Undo
-`applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. There is one toast and one Undo: a change first commits a waiting completion, and a later completion takes the toast over.
+`applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. Saves go one at a time, and completions and saves wait for each other (`committing`, `saving`), so a task archived meanwhile is skipped rather than written back. There is one toast and one Undo: a change first commits a waiting completion, and a later completion takes the toast over, even from a change still being saved.
 
 ## Completing and Undo
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
