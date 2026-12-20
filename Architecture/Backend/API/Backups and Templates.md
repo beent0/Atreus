@@ -29,7 +29,7 @@ Nothing in the vault changes if a check fails:
 | 409 | The vault path comes from the stored setting, and that folder is missing or is not a safe vault ([[Settings and Activity#Vault path]]) |
 | 500 | The snapshot could not be made |
 
-It then zips the vault as `pre_restore_backup_…` (skipped if the vault holds no files), which can be listed and restored like any backup. Restoring the oldest of them spares it from rotation. Next it deletes the notes (`.md` files that are not hidden or in a hidden folder), removes every empty folder outside hidden folders, including ones that were already empty, and extracts. Attachments, `.obsidian/` and `.trash/` stay unless the zip holds the same file, which overwrites them. A linked file that the zip overwrites is replaced, not written through.
+It then zips the vault as `pre_restore_backup_…` (skipped if the vault holds no files), which can be listed and restored like any backup. Restoring the oldest of them spares it from rotation. Next it deletes the notes (`.md` files that are not hidden or in a hidden folder), removes every empty folder outside hidden folders, including ones that were already empty, and extracts. Attachments, `.obsidian/` and `.trash/` stay unless the zip holds the same file, which overwrites them. A linked file that the zip overwrites is replaced, not written through. Each file is extracted with `write_atomic`, and no other write runs during a backup or restore ([[Markdown Storage#Behaviour]]).
 
 If deleting or extracting fails, the answer is 500: the notes are put back from the snapshot, which the error names. Other files that were already overwritten are not put back; the snapshot holds them.
 

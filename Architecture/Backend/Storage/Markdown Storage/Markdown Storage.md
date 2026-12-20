@@ -19,13 +19,15 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
 | Checkbox line | Task, see [[Task Line Format]] |
 | Indented checkbox | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
-| Other indented line | Comment on the task above |
+| Other indented line | Comment on the task above. Tab-indented lines belong to the task's block when it moves, is deleted or copied, but are not read as comments or subtasks |
 | `Archive/{project}.md` | Archived tasks |
 
 ## Behaviour
 - A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place; a task with no heading saved as `Tasks` moves under it (`stays_in_place`).
 - **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one.
-- Every request re-reads the files; there is no cache or lock.
+- Every request re-reads the files; there is no cache.
+- Writers take turns on one lock (`vault_lock`, `one_writer`). It covers each read-then-write, including reading that adds IDs, the task routes, the assistant's actions, template import, backups and restore. It is held within this process only, so it does not stop Obsidian or a sync tool.
+- Every vault file is written with `write_atomic`: a hidden `.atreus-*.tmp` beside it, then a rename over it, so a crash leaves the old content or the new. The file keeps its mode (and owner, where allowed), a linked note is written through, and a read-only file is refused. A file that cannot be renamed over (a single-file mount: `EBUSY`, `EXDEV`) is written in place, which is not atomic. Archiving and moving write two files one after the other, not as one step.
 - Changing a task's section or project moves its whole block, including children. A moved, archived, unarchived or newly added task is written unindented, so a subtask leaves its parent; its subtasks are re-indented under it (`remove_task_from_file`, `add_task_to_file`). It goes at the top of its section, after any indented lines that start it, so it does not adopt them (`insert_under_heading`).
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 
