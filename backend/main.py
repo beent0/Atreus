@@ -271,9 +271,14 @@ def list_archive():
 @app.post("/api/tasks/{project:path}/{task_id}/archive", dependencies=IN_VAULT)
 def archive_task_endpoint(project: str, task_id: str):
     try:
-        archived = archive_task(project, task_id)
+        with vault_lock:
+            task = next((t for t in get_all_tasks() if t["id"] == task_id), None)
+            archived = archive_task(project, task_id)
         if not archived:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
+        # One ticked before now was logged then.
+        if task and not task["completed"]:
+            log_action("completed", task_id, task["title"], project, {"priority": task["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", **archived}
     except HTTPException:
