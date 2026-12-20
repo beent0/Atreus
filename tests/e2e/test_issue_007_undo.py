@@ -118,7 +118,7 @@ def test_unticking_a_completed_task_acts_at_once(open_page, server):
     (server.vault / "Inbox.md").write_text(f"## Tasks\n- [x] Water the plants 📅 {today} ^plant1\n")
     page = open_page(install_clock=True, ready="Inbox", viewport={"width": 412, "height": 915}, has_touch=True)
     page.evaluate("switchView('calendar')")
-    complete(page)
+    page.locator("#cal-day-panel .task-checkbox").click()
     eventually(page, lambda: "- [ ] Water the plants" in inbox(server))
     expect(undo(page)).to_be_hidden()
 

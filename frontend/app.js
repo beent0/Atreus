@@ -862,7 +862,7 @@ function compactHeaderOnScroll() {
 function renderActiveView() {
     switch (state.activeView) {
         case 'inbox':
-            renderTasksList(state.tasks.filter(t => t.project === 'Inbox' && !t.completed));
+            renderProjectTasks('Inbox');
             break;
         case 'today':
             const todayStr = getTodayISO();
@@ -894,7 +894,7 @@ function renderActiveView() {
         default:
             // Render specific project
             if (state.activeProject) {
-                renderTasksList(state.tasks.filter(t => t.project === state.activeProject && !t.completed));
+                renderProjectTasks(state.activeProject);
             }
             break;
     }
@@ -1024,7 +1024,16 @@ function bindTaskItem(item, task) {
 }
 
 // ----------------- TASKS LIST RENDERING -----------------
-function renderTasksList(taskList) {
+// The completed tasks still in a project's file are listed after the open ones.
+function renderProjectTasks(project) {
+    const tasks = state.tasks.filter(t => t.project === project);
+    renderTasksList(tasks.filter(t => !t.completed), tasks.filter(t => t.completed));
+}
+
+// Section names are trimmed, so none can be this one.
+const COMPLETED_GROUP = ' completed';
+
+function renderTasksList(taskList, completed = []) {
     const flowEl = document.getElementById('tasks-list-content');
     flowEl.innerHTML = '';
     
@@ -1053,11 +1062,12 @@ function renderTasksList(taskList) {
         sections['Default'] = taskList;
     }
     
-    // If no sections or only empty Default section and not in a project, show placeholder
-    const totalSectionsCount = Object.keys(sections).length;
-    const totalTasksCount = taskList.length;
+    if (completed.length) {
+        if (!state.activeProject && !taskList.length) delete sections['Default'];
+        sections[COMPLETED_GROUP] = completed;
+    }
     
-    if (totalTasksCount === 0 && !state.activeProject) {
+    if (!taskList.length && !completed.length && !state.activeProject) {
         flowEl.innerHTML = `
             <div class="empty-placeholder">
                 <i class="fa-solid fa-circle-check empty-icon" style="color:var(--accent);"></i>
@@ -1098,8 +1108,9 @@ function renderTasksList(taskList) {
     // Render each section block
     Object.keys(sections).forEach(secName => {
         const secBlock = document.createElement('div');
-        secBlock.className = 'section-block';
-        secBlock.dataset.section = secName;
+        const isDone = secName === COMPLETED_GROUP;
+        secBlock.className = `section-block ${isDone ? 'completed-group' : ''}`;
+        secBlock.dataset.section = secName.trim();
         
         const onToday = !state.activeProject && state.activeView === 'today';
 
@@ -1119,8 +1130,8 @@ function renderTasksList(taskList) {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            // Today's groups are dates, not sections a task can be filed in.
-            if (!task || onToday) return;
+            // Today's groups are dates, and Completed is a state, not sections to file a task in.
+            if (!task || onToday || isDone) return;
             
             // Set the target section
             task.section = secName === 'Default' ? '' : secName;
@@ -1145,7 +1156,12 @@ function renderTasksList(taskList) {
             }
         });
         
-        if (state.activeProject) {
+        if (isDone) {
+            const titleEl = document.createElement('div');
+            titleEl.className = 'section-block-title';
+            titleEl.textContent = 'Completed';
+            secBlock.appendChild(titleEl);
+        } else if (state.activeProject) {
             const titleEl = document.createElement('div');
             titleEl.className = 'section-block-title';
             
@@ -1194,7 +1210,7 @@ function renderTasksList(taskList) {
             secBlock.appendChild(titleEl);
         }
         
-        if (onToday && secName !== 'Default') {
+        if (onToday && !isDone && secName !== 'Default') {
             secBlock.appendChild(todayGroupTitle(secName, sections[secName]));
         }
         
@@ -1220,7 +1236,7 @@ function renderTasksList(taskList) {
                                  task.priority === 2 ? 'var(--prio-2)' : 
                                  task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                                  
-                item.className = `task-item indent-${task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+                item.className = `task-item indent-${isDone ? 0 : task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
                 item.dataset.taskId = task.id;
                 item.style.setProperty('--prio-color', prioColor);
                 
