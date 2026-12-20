@@ -29,29 +29,72 @@ def clocked(open_page):
     return open_page(install_clock=True)
 
 
-def test_a_completion_lost_as_the_app_closed_is_sent_at_the_next_start(clocked, server):
-    clocked.route("**/archive", lambda route: route.abort())
+def lose_as_the_app_closes(page):
+    page.route("**/archive", lambda route: route.abort())
+    tick(page)
+    page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    expect(page.locator("#undo-toast")).to_contain_text("Could not complete")
+    page.unroute("**/archive")
+
+
+def restart(page):
+    """Reloads and returns what the app sends, after it has had time to send it."""
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+    page.reload()
+    expect(page.locator("#badge-inbox-count")).to_be_attached()
+    page.wait_for_timeout(1000)
+    return sent
+
+
+def test_a_completion_lost_as_the_app_closed_is_named_and_not_sent(clocked, server):
+    lose_as_the_app_closes(clocked)
+
+    sent = restart(clocked)
+    toast = clocked.locator("#undo-toast")
+    expect(toast).to_contain_text(f"May not have been saved: \u201c{TITLE}\u201d")
+    expect(clocked.locator("#view-tasks .task-item", has_text=TITLE)).to_be_visible()
+    assert sent == [] and "plant1" in note(server)
+
+    restart(clocked)
+    expect(toast).not_to_contain_text("May not have been saved")
+
+
+def test_a_completion_the_server_took_is_not_mentioned(clocked, server):
+    def lose_the_answer(route):
+        route.fetch()
+        route.abort()
+
+    clocked.route("**/archive", lose_the_answer)
     tick(clocked)
     clocked.evaluate("window.dispatchEvent(new Event('pagehide'))")
-    expect(clocked.locator("#undo-toast")).to_contain_text("Could not complete")
-
-    clocked.unroute("**/archive")
-    clocked.reload()
     eventually(clocked, lambda: "plant1" in note(server, "Archive/Inbox"))
-    expect(clocked.locator("#view-tasks .task-item", has_text=TITLE)).to_have_count(0)
+    clocked.wait_for_timeout(500)
+    clocked.unroute("**/archive")
+
+    assert restart(clocked) == []
+    expect(clocked.locator("#undo-toast")).not_to_contain_text("May not have been saved")
 
 
-def test_a_failure_the_user_saw_is_not_sent_later(clocked, server):
+def test_undo_clears_the_record(clocked, server):
+    lose_as_the_app_closes(clocked)
+    clocked.clock.run_for(500)
+    tick(clocked)
+    clocked.locator("#undo-toast").get_by_role("button", name="Undo").click()
+
+    assert restart(clocked) == []
+    expect(clocked.locator("#undo-toast")).not_to_contain_text("May not have been saved")
+
+
+def test_a_failure_the_user_saw_is_not_mentioned_again(clocked, server):
     clocked.route("**/archive", lambda route: route.abort())
     tick(clocked)
     clocked.clock.run_for(7000)
     expect(clocked.locator("#undo-toast")).to_contain_text("Could not complete")
-
     clocked.unroute("**/archive")
-    clocked.reload()
-    expect(clocked.locator("#view-tasks .task-item", has_text=TITLE)).to_be_visible()
-    clocked.wait_for_timeout(500)
-    assert "plant1" in note(server)
+
+    assert restart(clocked) == []
+    expect(clocked.locator("#undo-toast")).not_to_contain_text("May not have been saved")
 
 
 def test_ticking_a_subtask_of_a_waiting_parent_is_no_error(clocked, server):

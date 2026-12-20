@@ -219,7 +219,7 @@ function hideSyncBanner() {
 // ================= API WRAPPERS =================
 let lastSync = 0;    // numbers each sync as it starts
 let newestSync = 0;  // answers to syncs up to this one are too old to apply
-let retriedUnsent = false;
+let reportedUnsent = false;
 
 // False when the server could not be read.
 async function syncAllData() {
@@ -241,9 +241,9 @@ async function syncAllData() {
         
         await fetchStats();
         
-        if (!retriedUnsent) {
-            retriedUnsent = true;
-            retryUnsentCompletions();
+        if (!reportedUnsent) {
+            reportedUnsent = true;
+            reportUnsentCompletions();
         }
         renderSidebar();
         renderActiveView();
@@ -2361,8 +2361,8 @@ let toastUndo = null; // what the toast's Undo button does
 let committing = Promise.resolve(); // settles when every completion sent so far is on the server
 let saving = null; // the task change being saved
 
-// Completions sent and not answered are written down, so one lost as the app closed is sent
-// again at the next start.
+// Completions sent and not answered are written down, so one lost as the app closed can be
+// named at the next start. Nothing is sent again: the task may since have been undone or restored.
 const UNSENT_KEY = 'atreus_unsent_completions';
 
 function unsentCompletions() {
@@ -2384,20 +2384,15 @@ function setUnsent(id, record = null) {
 }
 
 // Once per start. A task no longer open, or since moved to another day (as a recurring one
-// is by completing it), is left alone.
-function retryUnsentCompletions() {
-    for (const { id, due_date, archive } of unsentCompletions()) {
-        if ([...completing].some(entry => entry.task.id === id)) continue;
+// is by completing it), was saved after all or is not worth mentioning.
+function reportUnsentCompletions() {
+    const titles = [];
+    for (const { id, due_date } of unsentCompletions()) {
         const task = state.tasks.find(t => t.id === id);
-        if (!task || task.completed || task.due_date !== due_date) {
-            setUnsent(id);
-            continue;
-        }
-        const entry = { task, archive };
-        completing.add(entry);
-        state.tasks = applyPendingCompletion(state.tasks, entry);
-        committing = Promise.all([committing, sendCompletion(entry, false, true)]);
+        if (task && !task.completed && task.due_date === due_date) titles.push(`\u201c${task.title}\u201d`);
+        setUnsent(id);
     }
+    if (titles.length) showToast(`May not have been saved: ${titles.join(', ')}`);
 }
 
 // The tasks to show while a completion is waiting.
@@ -2472,6 +2467,7 @@ function takePendingCompletion() {
 function undoCompletion() {
     const entry = takePendingCompletion();
     if (!entry) return;
+    setUnsent(entry.task.id); // an earlier attempt may have left it written down
     restoreTask(entry);
     syncAllData(); // puts it back in its place
 }
@@ -2485,9 +2481,9 @@ function commitCompletion({ keepalive = false } = {}) {
     return sent;
 }
 
-async function sendCompletion(entry, keepalive, retry = false) {
+async function sendCompletion(entry, keepalive) {
     const { id, project, title, due_date } = entry.task;
-    setUnsent(id, { id, due_date, archive: entry.archive });
+    setUnsent(id, { id, due_date });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
     const url = entry.archive
@@ -2511,7 +2507,7 @@ async function sendCompletion(entry, keepalive, retry = false) {
         console.error("Error completing/archiving task:", err);
     }
     // Kept when nothing answered and the user may never see the message below.
-    if (done || answered || !(keepalive || retry || document.visibilityState === 'hidden')) setUnsent(id);
+    if (done || answered || !(keepalive || document.visibilityState === 'hidden')) setUnsent(id);
     // A sync asked for before now may still list the task.
     if (done) {
         newestSync = lastSync;

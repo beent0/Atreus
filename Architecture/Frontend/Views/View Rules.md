@@ -27,7 +27,7 @@ The server call is delayed, never reversed: unarchiving would lose the task's se
 - Hiding or leaving the page commits at once, with a `keepalive` request.
 - The commit uses the project the task is in by then. A task meanwhile completed elsewhere is not toggled back.
 - If the commit fails, the row returns with a message. A task no longer listed at all, as a subtask archived with its parent, is not a failure.
-- A commit is written to `localStorage.atreus_unsent_completions` until the server answers. One that got no answer as the page was closing or hidden is sent again after the first load of the next start (`retryUnsentCompletions`), unless the task is by then completed, gone or due another day.
+- A commit is written to `localStorage.atreus_unsent_completions` until the server answers or Undo is used. One that got no answer as the page was closing or hidden is named in a toast ("May not have been saved") after the first load of the next start (`reportUnsentCompletions`), unless the task is by then completed, gone or due another day. It is never sent again, as the task may since have been undone or restored.
 - Unticking a completed task acts at once.
 
 Up: [[Views]]
