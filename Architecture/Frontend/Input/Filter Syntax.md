@@ -17,6 +17,8 @@ sources:
 | `#project` | project |
 | anything else | text in title or project |
 
-Operators: `|` (or) splits first, then `&` (and), then a leading `!` (not). No parentheses.
+Operators: `|` (or) splits first, then `&` (and), then a leading `!` (not). There are no parentheses: a query with `(` or `)` is refused by `runFilterQuery`, with a message under the field, which keeps the query.
+
+A refresh runs the query again while its results are shown.
 
 Up: [[Input]]

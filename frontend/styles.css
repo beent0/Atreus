@@ -1297,6 +1297,7 @@ body {
 .header-ai-btn,
 .fab-add,
 .cal-day-count,
+.cal-day-deadline,
 .cal-day-panel {
     display: none;
 }
@@ -2670,6 +2671,14 @@ body {
         font-weight: 700;
         color: var(--accent);
     }
+    /* A triangle, as on the deadline chip, so it is not told by colour alone. */
+    .cal-day-deadline {
+        display: block;
+        width: 10px;
+        height: 8px;
+        background: var(--war-text);
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    }
     .cal-day-panel {
         display: flex;
         flex-direction: column;
@@ -2792,4 +2801,10 @@ body {
 .quick-add-preview strong {
     color: var(--accent);
     font-weight: 600;
+}
+
+.query-error {
+    margin: 8px 0 0;
+    color: var(--war-text);
+    font-size: 13px;
 }
