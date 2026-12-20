@@ -45,6 +45,7 @@ def test_menu_moves_a_task_to_a_nested_project(page, server):
 def test_menu_deletes_a_task(page, server):
     menu(page, "Water the plants", "Delete Task")
     expect(row(page, "Water the plants")).to_have_count(0)
+    page.evaluate("commitPending()")  # instead of waiting out the Undo
     eventually(page, lambda: "plant1" not in inbox(server))
 
 
@@ -53,7 +54,8 @@ def test_deleting_a_nested_project(page, server):
     item.click(button="right")
     page.locator("#custom-context-menu .context-menu-item", has_text="Delete Project").click()
     expect(item).to_have_count(0)
-    assert not (server.vault / "Areas" / "Health.md").exists()
+    page.evaluate("commitPending()")
+    eventually(page, lambda: not (server.vault / "Areas" / "Health.md").exists())
 
 
 def test_settings_survive_a_reload(page):

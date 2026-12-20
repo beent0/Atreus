@@ -218,10 +218,11 @@ function hideSyncBanner() {
 
 // ================= API WRAPPERS =================
 // Sends a change. The server's reply, or `{error}` saying why nothing was changed.
-async function sendChange(path, body, method = 'POST') {
+// `keepalive` lets the request outlive a page that is closing.
+async function sendChange(path, body, method = 'POST', keepalive = false) {
     try {
-        const res = await fetch(`${API_BASE}${path}`, body === undefined ? { method }
-            : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const res = await fetch(`${API_BASE}${path}`, body === undefined ? { method, keepalive }
+            : { method, keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const result = await res.json().catch(() => ({}));
         if (res.ok && result.status === 'success') return result;
         // The server wraps some refusals as "400: …".
@@ -249,12 +250,12 @@ async function syncAllData() {
         state.offline = false;
         
         const projRes = await fetch(`${API_BASE}/projects`);
-        state.projects = await projRes.json();
+        state.projects = hideDeletedProjects(await projRes.json());
         
         if (state.activeProject) {
             try {
                 const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(state.activeProject)}/sections`);
-                state.activeProjectSections = await secRes.json();
+                state.activeProjectSections = hideDeletedSections(state.activeProject, await secRes.json());
             } catch (secErr) {
                 console.error("Error fetching sections:", secErr);
                 state.activeProjectSections = ["Default"];
@@ -730,7 +731,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     if (project_name) {
         try {
             const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(project_name)}/sections`);
-            state.activeProjectSections = await secRes.json();
+            state.activeProjectSections = hideDeletedSections(project_name, await secRes.json());
         } catch (secErr) {
             console.error("Error fetching sections:", secErr);
             state.activeProjectSections = ["Default"];
@@ -1447,6 +1448,7 @@ async function triggerAddSection(projectName) {
     const trimmed = name.trim();
     if (!trimmed) return;
     
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`, {
             method: 'POST',
@@ -1471,6 +1473,7 @@ async function triggerRenameSection(projectName, oldName) {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return;
     
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`, {
             method: 'PUT',
@@ -1489,25 +1492,14 @@ async function triggerRenameSection(projectName, oldName) {
     }
 }
 
-async function triggerDeleteSection(projectName, sectionName) {
-    if (!confirm(`Are you sure you want to delete the section "${sectionName}" and all of its tasks? This action cannot be undone.`)) {
-        return;
-    }
-    
-    try {
-        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`, {
-            method: 'DELETE'
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        } else {
-            alert(result.detail || "Could not delete section");
-        }
-    } catch (err) {
-        console.error(err);
-        alert("Error deleting section");
-    }
+function triggerDeleteSection(projectName, sectionName) {
+    const covers = t => t.project === projectName && (t.section || 'Default') === sectionName;
+    const name = `\u201c${sectionName}\u201d`;
+    if (!confirm(`Delete the section ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    deleteWithUndo({
+        url: `/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`,
+        name: `the section ${name}`, covers, project: projectName, section: sectionName,
+    });
 }
 
 // ----------------- UPCOMING RENDERING -----------------
@@ -2131,7 +2123,7 @@ function describeMove(task, updates) {
 function moveToQuadrant(task, quadrant) {
     const { blocked, updates } = matrixMove(task, quadrant);
     if (blocked) {
-        commitCompletion(); // its Undo would be written over
+        commitPending(); // its Undo would be written over
         showToast(`\u201c${task.title}\u201d stays priority ${task.priority}. Lower it in the task to move it there.`);
     } else if (Object.keys(updates).length) {
         applyTaskChanges([{ id: task.id, updates }], () => describeMove(task, updates));
@@ -2294,14 +2286,15 @@ function renderBackups() {
 // ================= ACTION CONTROLLERS & SUBMISSIONS =================
 
 // ----------------- TASK ACTIONS -----------------
-// A completion waits for Undo before the server is told: the call is delayed, never reversed,
-// as unarchiving would lose the task's section and parent.
+// A completion or a delete waits for Undo before the server is told: the call is delayed, never
+// reversed, as unarchiving would lose the task's section and parent.
 const UNDO_MS = 6000;
 const completing = new Set(); // {task, archive}, hidden until the server has answered
-let pendingCompletion = null; // the one of those that can still be undone
+const deleting = new Set(); // {url, name, covers, project, section, removed}, hidden likewise
+let pendingAction = null; // the completion or delete that can still be undone
 let toastTimer = null;
 let toastUndo = null; // what the toast's Undo button does
-let committing = Promise.resolve(); // settles when every completion sent so far is on the server
+let committing = Promise.resolve(); // settles when everything sent after its Undo is on the server
 let saving = null; // the task change being saved
 
 // The tasks to show while a completion is waiting.
@@ -2310,12 +2303,23 @@ function applyPendingCompletion(tasks, pending) {
 }
 
 // Every completion not yet on the server, kept up to date with where its task is now.
+// Tasks waiting to be deleted are left out too.
 function hideCompleting(tasks) {
     completing.forEach(entry => {
         entry.task = tasks.find(t => t.id === entry.task.id) || entry.task;
         tasks = applyPendingCompletion(tasks, entry);
     });
-    return tasks;
+    return tasks.filter(task => ![...deleting].some(entry => entry.covers(task)));
+}
+
+function hideDeletedProjects(projects) {
+    const gone = [...deleting].filter(entry => entry.project && !entry.section).map(entry => entry.project);
+    return projects.filter(p => !gone.includes(p.name));
+}
+
+function hideDeletedSections(project, sections) {
+    const gone = [...deleting].filter(entry => entry.project === project).map(entry => entry.section);
+    return sections.filter(name => !gone.includes(name));
 }
 
 function renderTasksChanged() {
@@ -2347,39 +2351,83 @@ function completeTask(task) {
     // The row goes at once, so the second tap of a double tap would tick the next one.
     if (Date.now() - lastCompletionAt < 350) return;
     lastCompletionAt = Date.now();
-    commitCompletion(); // only one can be undone at a time
+    commitPending(); // only one can be undone at a time
     const archive = !state.settings || state.settings.auto_archive_completed !== false;
-    pendingCompletion = { task, archive, timer: setTimeout(commitCompletion, UNDO_MS) };
-    completing.add(pendingCompletion);
-    state.tasks = applyPendingCompletion(state.tasks, pendingCompletion);
+    pendingAction = { task, archive, timer: setTimeout(commitPending, UNDO_MS) };
+    completing.add(pendingAction);
+    state.tasks = applyPendingCompletion(state.tasks, pendingAction);
     renderTasksChanged();
     // This toast goes when the completion is committed, not on a timer of its own.
-    showToast(`Completed \u201c${task.title}\u201d`, { undo: undoCompletion, sticky: true });
+    showToast(`Completed \u201c${task.title}\u201d`, { undo: undoPending, sticky: true });
 }
 
-function takePendingCompletion() {
-    const entry = pendingCompletion;
+function takePendingAction() {
+    const entry = pendingAction;
     if (!entry) return null;
-    pendingCompletion = null;
+    pendingAction = null;
     clearTimeout(entry.timer);
     hideToast();
     return entry;
 }
 
-function undoCompletion() {
-    const entry = takePendingCompletion();
+function undoPending() {
+    const entry = takePendingAction();
     if (!entry) return;
-    restoreTask(entry);
+    if (entry.url) restoreDeleted(entry);
+    else restoreTask(entry);
     syncAllData(); // puts it back in its place
 }
 
 // `keepalive` lets the request outlive a page that is closing.
-function commitCompletion({ keepalive = false } = {}) {
-    const entry = takePendingCompletion();
+function commitPending({ keepalive = false } = {}) {
+    const entry = takePendingAction();
     if (!entry) return Promise.resolve();
-    const sent = sendCompletion(entry, keepalive);
+    const sent = entry.url ? sendDeletion(entry, keepalive) : sendCompletion(entry, keepalive);
     committing = Promise.all([committing, sent]);
     return sent;
+}
+
+// Hides what is to be deleted and offers Undo. `covers` says which tasks go; `project`, with or
+// without `section`, names a project or section that goes too.
+function deleteWithUndo({ url, name, covers, project = null, section = null }) {
+    commitPending(); // only one thing can be undone at a time
+    const removed = { tasks: state.tasks.filter(covers), projects: state.projects, sections: state.activeProjectSections };
+    const entry = { url, name, covers, project, section, removed };
+    deleting.add(entry);
+    entry.timer = setTimeout(commitPending, UNDO_MS);
+    pendingAction = entry;
+    state.tasks = hideCompleting(state.tasks);
+    state.projects = hideDeletedProjects(state.projects);
+    if (state.activeProject) state.activeProjectSections = hideDeletedSections(state.activeProject, state.activeProjectSections);
+    renderTasksChanged();
+    showToast(`Deleted ${name}`, { undo: undoPending, sticky: true });
+}
+
+// Puts back what was hidden, which the next sync may not be able to do.
+function restoreDeleted(entry) {
+    const { project, section, removed } = entry;
+    deleting.delete(entry);
+    state.tasks.push(...removed.tasks.filter(task => !state.tasks.some(t => t.id === task.id)));
+    if (project && !section) state.projects = removed.projects;
+    if (section && state.activeProject === project) state.activeProjectSections = removed.sections;
+    renderTasksChanged();
+}
+
+async function sendDeletion(entry, keepalive) {
+    // A save still in flight would write a deleted task back.
+    if (!keepalive) await saving;
+    const { error } = await sendChange(entry.url, undefined, 'DELETE', keepalive);
+    if (error) {
+        restoreDeleted(entry);
+        reportChanges(null, `Could not delete ${entry.name}: ${error}`);
+    } else deleting.delete(entry);
+    await syncAllData();
+}
+
+// Before something is written that a waiting delete would then remove.
+async function finishDeletions() {
+    if (pendingAction?.url) commitPending();
+    await committing;
 }
 
 async function sendCompletion(entry, keepalive) {
@@ -2405,12 +2453,12 @@ async function sendCompletion(entry, keepalive) {
     if (done) {
         completing.delete(entry);
         // The toast may be offering Undo for a later completion.
-        if (nextDue && !pendingCompletion) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
+        if (nextDue && !pendingAction) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
     } else {
         restoreTask(entry);
         const message = `Could not complete \u201c${title}\u201d`;
         // The toast may be offering Undo for a later completion.
-        if (pendingCompletion) alert(message);
+        if (pendingAction) alert(message);
         else showToast(message);
     }
     await syncAllData();
@@ -2462,13 +2510,13 @@ async function saveEach(items, change) {
 
 // The toast may be offering Undo for a completion ticked while saving, which it keeps.
 function reportChanges(message, failure, options) {
-    if (!pendingCompletion) showToast(failure || message, options);
+    if (!pendingAction) showToast(failure || message, options);
     else if (failure) alert(failure);
 }
 
 // Saves `updates` to each task, then says so with an Undo that puts the old values back.
 async function applyTaskChanges(changes, message) {
-    commitCompletion(); // only one thing can be undone at a time
+    commitPending(); // only one thing can be undone at a time
     const { saved, failed } = await saveEach(changes, (task, { updates }) => ({ ...task, ...updates }));
     if (!saved.length && !failed) return;
     const done = saved.map(({ id, updates, task }) => ({
@@ -2493,6 +2541,7 @@ async function undoTaskChanges(done) {
 }
 
 async function triggerUnarchiveTask(project, taskId) {
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}/unarchive`, {
             method: 'POST'
@@ -2510,18 +2559,31 @@ async function triggerUnarchiveTask(project, taskId) {
     }
 }
 
-async function triggerDeleteTask(project, taskId) {
-    if (!confirm("Are you sure you want to permanently delete this task line from your Obsidian note?")) return;
-    const result = await sendChange(`/tasks/${encodeURIComponent(project)}/${taskId}`, undefined, 'DELETE');
-    await sayChange(result, 'Task deleted', 'Could not delete the task');
+const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function triggerDeleteTask(project, taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    const ids = new Set([taskId]);
+    // Subtasks may be listed before their parent, so go on until none is added.
+    let size;
+    do {
+        size = ids.size;
+        state.tasks.forEach(t => { if (ids.has(t.parent_id)) ids.add(t.id); });
+    } while (ids.size > size);
+    const name = `\u201c${task.title}\u201d`;
+    const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
+    if (!confirm(`Delete ${name}${under}?`)) return;
+    deleteWithUndo({ url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name, covers: t => ids.has(t.id) });
 }
 
 // ----------------- PROJECT ACTIONS -----------------
-async function triggerDeleteProject(projectName) {
-    if (!confirm(`Warning: This will permanently delete the Markdown file "${projectName}.md" inside your vault. Proceed?`)) return;
-    const result = await sendChange(`/projects?name=${encodeURIComponent(projectName)}`, undefined, 'DELETE');
-    if (!result.error && state.activeProject === projectName) switchView('inbox');
-    await sayChange(result, `Deleted \u201c${projectName}\u201d`, `Could not delete \u201c${projectName}\u201d`);
+function triggerDeleteProject(projectName) {
+    const covers = t => t.project === projectName;
+    const name = `\u201c${projectName}\u201d`;
+    if (!confirm(`Delete the project ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    deleteWithUndo({ url: `/projects?name=${encodeURIComponent(projectName)}`, name, covers, project: projectName });
+    if (state.activeProject === projectName) switchView('inbox');
 }
 
 // ================= MODALS & EVENTS MANAGERS =================
@@ -2802,6 +2864,7 @@ async function triggerRestoreBackup(filename) {
     if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". You might lose any modifications made after the backup date. Proceed?`)) return;
     
     showSyncBanner();
+    await finishDeletions();
     try {
         const res = await fetch(`${API_BASE}/backups/restore`, {
             method: 'POST',
@@ -2856,9 +2919,9 @@ function setupEventListeners() {
     
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
-    window.addEventListener('pagehide', () => commitCompletion({ keepalive: true }));
+    window.addEventListener('pagehide', () => commitPending({ keepalive: true }));
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') commitCompletion({ keepalive: true });
+        if (document.visibilityState === 'hidden') commitPending({ keepalive: true });
     });
     
     // Turning the phone can cross the breakpoint the calendar is drawn for.
@@ -2905,6 +2968,7 @@ function setupEventListeners() {
                 const select = e.target;
 
                 // 1. Create section via backend API so it persists in project note & tab view
+                await finishDeletions();
                 try {
                     const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(selectedProject)}/sections`, {
                         method: 'POST',
@@ -2958,6 +3022,7 @@ function setupEventListeners() {
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
         
+        await finishDeletions();
         // Ensure section exists in the project Markdown file
         if (section !== 'Default') {
             try {
@@ -3004,7 +3069,7 @@ function setupEventListeners() {
             return;
         }
         closeTaskModal();
-        if (added) commitCompletion(); // its Undo would be written over
+        if (added) commitPending(); // its Undo would be written over
         reportChanges(added ? addedMessage(taskPayload) : `Saved \u201c${title}\u201d`);
         await syncAllData();
     };
@@ -3044,6 +3109,7 @@ function setupEventListeners() {
         if (button.disabled) return;
         button.disabled = true;
         showFormError('project-form-error', '');
+        await finishDeletions();
         const result = await sendChange('/projects', { name });
         button.disabled = false;
         if (result.error) {
@@ -3168,6 +3234,7 @@ function setupEventListeners() {
     // Export Template Button click
     document.getElementById('btn-export-template').onclick = async () => {
         if (!state.activeProject) return;
+        await finishDeletions();
         
         try {
             const res = await fetch(`${API_BASE}/templates/export`, {

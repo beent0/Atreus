@@ -74,7 +74,8 @@ def test_sidebar_delete_button_works_with_an_apostrophe(page, anas):
     # The icon fonts are blocked here, so the button has no size to click on.
     item.locator(".btn-delete-project").dispatch_event("click")
     expect(item).to_have_count(0)
-    assert not anas.exists()
+    page.evaluate("commitPending()")  # instead of waiting out the Undo
+    eventually(page, lambda: not anas.exists())
 
 
 def test_task_buttons_work_with_an_apostrophe(page, anas):
@@ -83,6 +84,7 @@ def test_task_buttons_work_with_an_apostrophe(page, anas):
     task.get_by_title("More actions").dispatch_event("click")
     page.locator('#custom-context-menu [data-action="delete"]').click()
     expect(task).to_have_count(0)
+    page.evaluate("commitPending()")
     eventually(page, lambda: "ana001" not in anas.read_text())
 
 
@@ -94,7 +96,8 @@ def test_project_menu_works_with_an_apostrophe(page, anas):
     page.click("#btn-task-modal-cancel")
     project_menu(page, "Delete Project")
     expect(page.locator('.project-item[data-project="Ana\'s"]')).to_have_count(0)
-    assert not anas.exists()
+    page.evaluate("commitPending()")
+    eventually(page, lambda: not anas.exists())
 
 
 def test_task_menu_works_with_an_apostrophe(page, server, anas):
@@ -103,4 +106,5 @@ def test_task_menu_works_with_an_apostrophe(page, server, anas):
     page.locator('.project-item[data-project="Ana\'s"]').click()
     menu(page, "Call her", "Delete Task")
     expect(row(page, "Call her")).to_have_count(0)
+    page.evaluate("commitPending()")
     eventually(page, lambda: "ana001" not in anas.read_text())
