@@ -21,6 +21,8 @@ Built per request by `build_assistant_system_prompt`: today's date, projects wit
 | `COMPLETE_TASK` | id |
 | `CREATE_PROJECT` | name |
 
+`COMPLETE_TASK` on a recurring task creates its next occurrence ([[Task and Project Routes#Recurring tasks]]).
+
 Actions run without confirmation. A failing one is printed to the server log and the reply does not mention it. That includes a project name that would leave the vault ([[Markdown Storage#Project names]]).
 
 Related: [[Storage]]

@@ -1,24 +1,76 @@
+import calendar
+import errno
 import functools
+import secrets
+import stat
 import threading
 import os
 import random
 import string
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import List, Dict, Any, Tuple
 from backend.activity_db import get_setting, set_setting
 
 # The server answers requests in parallel threads, and each write reads a note and
 # writes it back, so writes take turns. Reentrant: some writes call others.
-_write_lock = threading.RLock()
+vault_lock = threading.RLock()
 
 
 def one_writer(write):
     @functools.wraps(write)
     def locked(*args, **kwargs):
-        with _write_lock:
+        with vault_lock:
             return write(*args, **kwargs)
     return locked
+
+
+def _keep_owner(fd: int, old: os.stat_result):
+    """Only root may give a file away, but a member of its group may keep the group."""
+    for owner in (old.st_uid, -1):
+        try:
+            os.chown(fd, owner, old.st_gid)
+            return
+        except (OSError, AttributeError):
+            pass
+
+def write_atomic(path: str, content, follow_link: bool = True):
+    """Replaces a file in one step, so a crash leaves the old content or the new, never a part.
+    Keeps its mode and, where allowed, its owner. A linked file is written through unless
+    `follow_link` is false, which replaces the link."""
+    target = os.path.realpath(path) if follow_link else path
+    try:
+        old = os.stat(target, follow_symlinks=follow_link)
+    except FileNotFoundError:
+        old = None
+    if old and stat.S_ISLNK(old.st_mode):
+        old = None
+    if old and not os.access(target, os.W_OK):
+        raise PermissionError(f"{path} is read-only")  # renaming over it would succeed
+    # Hidden and not .md, so neither the app nor Obsidian reads it as a note.
+    temporary = os.path.join(os.path.dirname(target), f".atreus-{secrets.token_hex(8)}.tmp")
+    binary = isinstance(content, bytes)
+    try:
+        with open(temporary, "xb" if binary else "x", encoding=None if binary else "utf-8") as f:
+            if old:
+                os.chmod(f.fileno(), stat.S_IMODE(old.st_mode))
+                _keep_owner(f.fileno(), old)
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.replace(temporary, target)
+        except OSError as e:
+            if e.errno not in (errno.EBUSY, errno.EXDEV):
+                raise
+            # A mount point, such as one file bound into a container, cannot be renamed over.
+            with open(target, "wb" if binary else "w", encoding=None if binary else "utf-8") as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+    finally:
+        if os.path.lexists(temporary):
+            os.remove(temporary)
 
 
 def generate_block_id() -> str:
@@ -33,8 +85,7 @@ def get_vault_path() -> str:
         # Create it rather than fall back: in Docker the fallback is lost with the container.
         if not os.path.exists(env_path):
             os.makedirs(env_path)
-            with open(os.path.join(env_path, "Inbox.md"), "w") as f:
-                f.write("# Inbox\n\n## Tasks\n")
+            write_atomic(os.path.join(env_path, "Inbox.md"), "# Inbox\n\n## Tasks\n")
         return env_path
         
     stored = get_setting("obsidian_vault_path")
@@ -45,12 +96,9 @@ def get_vault_path() -> str:
         if not os.path.exists(path):
             os.makedirs(path)
             # Create default files
-            with open(os.path.join(path, "Inbox.md"), "w") as f:
-                f.write("# Inbox\n\n## Tasks\n- [ ] Welcome to Atreus! 📅 2026-05-30 🔺 🔁 every day ^welcome\n  - This task is stored directly inside Obsidian!\n  - Double-click to edit.\n")
-            with open(os.path.join(path, "Work.md"), "w") as f:
-                f.write("# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing 📅 2026-06-01 ⭐ ^slide123\n- [ ] Code review for team pull request 🔵 ^code456\n")
-            with open(os.path.join(path, "Personal.md"), "w") as f:
-                f.write("# Personal\n\n## Health\n- [ ] Go for a 5km run 📅 2026-05-30 🔺 ^run789\n")
+            write_atomic(os.path.join(path, "Inbox.md"), "# Inbox\n\n## Tasks\n- [ ] Welcome to Atreus! 📅 2026-05-30 🔺 🔁 every day ^welcome\n  - This task is stored directly inside Obsidian!\n  - Double-click to edit.\n")
+            write_atomic(os.path.join(path, "Work.md"), "# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing 📅 2026-06-01 ⭐ ^slide123\n- [ ] Code review for team pull request 🔵 ^code456\n")
+            write_atomic(os.path.join(path, "Personal.md"), "# Personal\n\n## Health\n- [ ] Go for a 5km run 📅 2026-05-30 🔺 ^run789\n")
         # A stored folder that is only missing for now, such as an unmounted drive, is kept.
         if not stored:
             set_setting("obsidian_vault_path", path)
@@ -98,6 +146,7 @@ def _holds_only_notes(path: str) -> bool:
     return all(is_note(name) for _, _, names in _walk_visible(path, onerror=unreadable)
                for name in names)
 
+@one_writer
 def delete_notes(vault_path: str):
     """Deletes the notes, then every empty folder outside hidden folders."""
     folders = []
@@ -143,6 +192,7 @@ def project_file(name: str, base: str = None) -> str:
         raise InvalidProjectName("Invalid project name")
     return path
 
+@one_writer
 def ensure_block_ids_in_file(filepath: str) -> bool:
     """Reads a markdown file, adds a unique block ID to tasks without one, writes back."""
     if not os.path.exists(filepath):
@@ -177,8 +227,7 @@ def ensure_block_ids_in_file(filepath: str) -> bool:
                     modified = True
                     
     if modified:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+        write_atomic(filepath, "\n".join(lines) + "\n")
             
     return modified
 
@@ -284,6 +333,11 @@ def parse_markdown_file(filepath: str, project_name: str,
                     section_override = task_text[start+10:end].strip()
                     task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
                     
+            # A recurring task's past occurrence: its successor carries the rule.
+            repeated = "[repeated::" in task_text
+            if repeated:
+                task_text = re.sub(r"\s*\[repeated::[^\]]*\]", "", task_text).strip()
+
             # 3b. Parse Deadline (⏰ YYYY-MM-DD HH:MM or ⏰ HH:MM or 🚨 ...)
             deadline = None
             is_deadline = False
@@ -358,6 +412,7 @@ def parse_markdown_file(filepath: str, project_name: str,
                 "deadline": deadline,
                 "is_deadline": is_deadline or bool(deadline),
                 "recurring": recurring,
+                "repeated": repeated,
                 "completion_date": completion_date,
                 "labels": labels,
                 "project": project_name,
@@ -452,8 +507,7 @@ def create_project(project_name: str) -> bool:
     if os.path.exists(filepath):
         return False  # Already exists
         
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(f"# {project_name}\n\n## Tasks\n")
+    write_atomic(filepath, f"# {project_name}\n\n## Tasks\n")
     return True
 
 @one_writer
@@ -524,13 +578,132 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         comp_date = task.get("completion_date") or date.today().isoformat()
         comp = f" ✅ {comp_date}"
         
+    # History of a recurring task; a new rule starts a new series
+    past = " [repeated:: yes]" if task.get("repeated") and not task.get("recurring") else ""
+
     # Section override
     sec = ""
     section = section_name(task.get("section"))
     if section not in ("Default", "Tasks"):
         sec = f" [section:: {section}]"
         
-    return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{sec} ^{task['id']}"
+    return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}"
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+REPEAT_RULE = re.compile(rf"every\s+(day|week|month|{'|'.join(WEEKDAYS)})", re.IGNORECASE)
+
+def _add_months(day: date, months: int) -> date:
+    """The same day of a later month, or that month's last day."""
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
+
+def _moved(value: str, move) -> str:
+    """A date or `date time` with its date moved; anything else, such as a time, as it is."""
+    try:
+        return move(date.fromisoformat(value[:10])).isoformat() + value[10:]
+    except (TypeError, ValueError):
+        return value
+
+def _indent(line: str) -> int:
+    """How deep a line sits, a tab reaching the next fourth column as in Markdown."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip())
+
+def _is_checkbox(line: str) -> bool:
+    return re.match(r"\s*- \[.\]", line) is not None
+
+def drop_rules(lines: List[str]) -> List[str]:
+    """Subtasks left in a completed block, whose series now runs in the next occurrence."""
+    rule = r"\s*(?:🔁[^📅⏰🚨🔺⭐🔵✅#\[^]*|\[repeat::[^\]]*\])\s*"
+    return [re.sub(rule, " ", line).rstrip() if _is_checkbox(line) else line for line in lines]
+
+def plan_repeat(task: Dict[str, Any]):
+    """When a recurring task comes round again: (the date, a function that moves its dates there).
+    None if it does not repeat, or its rule or a date is not one the app knows."""
+    rule = REPEAT_RULE.fullmatch((task.get("recurring") or "").strip())
+    if not rule:
+        return None
+    unit = rule[1].lower()
+    deadline = re.match(r"\d{4}-\d{2}-\d{2}", task.get("deadline") or "")
+    today = date.today()
+    try:
+        due = date.fromisoformat(task["due_date"]) if task.get("due_date") else None
+        scheduled = due or (date.fromisoformat(deadline[0]) if deadline else today)
+
+        def step(day: date, times: int) -> date:
+            if unit == "month":
+                return _add_months(day, times)
+            if unit in WEEKDAYS:
+                first = (WEEKDAYS.index(unit) - day.weekday() - 1) % 7 + 1
+                return day + timedelta(days=first + 7 * (times - 1))
+            return day + timedelta(days=times * (7 if unit == "week" else 1))
+
+        # Counted from the scheduled date each time, so a month end is not lost on the way.
+        times = 1
+        while step(scheduled, times) <= today:
+            times += 1
+        following = step(scheduled, times)
+    except (ValueError, OverflowError):
+        return None
+    if unit in WEEKDAYS:  # other dates keep their distance from the scheduled one
+        return following, lambda day: day + (following - scheduled)
+    return following, lambda day: step(day, times)
+
+def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -> List[str]:
+    """A task's block again, as its next occurrence: unchecked, with new IDs and later dates.
+    `tasks` are the parsed tasks of its file."""
+    following, move = plan
+    by_id = {t["id"]: t for t in tasks}
+
+    def series(task):
+        return task["parent_id"], task["title"], task["recurring"]
+
+    running = {series(t) for t in tasks if t["recurring"] and not t["completed"]}
+    copied = []
+    skipped = None  # the indent of a past occurrence, whose block is left out
+    for i, line in enumerate(block):
+        if skipped is not None and (not line.strip() or _indent(line) > skipped):
+            continue
+        skipped = None
+        if not _is_checkbox(line):
+            copied.append(line)
+            continue
+        words = line.split()
+        task = by_id.get(words[-1][1:])
+        if i and task and (task["repeated"] or (task["completed"] and series(task) in running)):
+            skipped = _indent(line)
+            continue
+        if not task:  # a checkbox the parser does not read, such as a tab-indented one
+            line = re.sub(r"- \[.\]", "- [ ]", line, count=1)
+            line = re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", line)
+            copied.append(re.sub(r"\^[\w-]+\s*$", lambda _: f"^{generate_block_id()}", line))
+            continue
+        again = {**task, "id": generate_block_id(), "completed": False, "completion_date": None,
+                 "repeated": False, "indent_level": len(line) - len(line.lstrip(" ")),
+                 "section": None if i or task["parent_id"] else task["section"],
+                 "due_date": _moved(task["due_date"], move),
+                 "deadline": _moved(task["deadline"], move)}
+        if i == 0 and not task["due_date"] and not re.match(r"\d{4}-", task["deadline"] or ""):
+            again["due_date"] = following.isoformat()
+        copied.append(build_markdown_line(again))
+    return copied
+
+@one_writer
+def set_completed(task_id: str, completed: bool = None):
+    """Ticks or unticks a task, or flips it. Ticking a recurring one adds its next occurrence in
+    its place, which takes the rule with it, so ticking it again adds no other.
+    Returns (the task or None, the next occurrence's date or None)."""
+    task = next((t for t in get_all_tasks() if t["id"] == task_id), None)
+    if not task:
+        return None, None
+    completed = not task["completed"] if completed is None else completed
+    plan = plan_repeat(task) if completed and not task["completed"] else None
+    task["completed"] = completed
+    task["completion_date"] = date.today().isoformat() if completed else None
+    if plan:
+        task["recurring"], task["repeated"] = None, True
+    save_task(task, repeat=plan)
+    return task, plan[0].isoformat() if plan else None
 
 def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     """Finds a task's start and end index (inclusive of its subtasks/comments) in file lines."""
@@ -547,8 +720,7 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
         return -1, -1
         
     # Determine the indentation level of the task line
-    task_line = lines[task_idx]
-    task_indent = len(task_line) - len(task_line.lstrip(" "))
+    task_indent = _indent(lines[task_idx])
     
     # Find any trailing lines that are comments or subtasks
     end_idx = task_idx
@@ -557,7 +729,7 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
         if not next_line.strip():
             # Skip empty lines, but continue if there is indented content below them
             continue
-        next_indent = len(next_line) - len(next_line.lstrip(" "))
+        next_indent = _indent(next_line)
         if next_indent > task_indent:
             end_idx = j
         else:
@@ -566,13 +738,20 @@ def find_task_in_lines(lines: List[str], task_id: str) -> Tuple[int, int]:
     return task_idx, end_idx
 
 @one_writer
-def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
-    """Saves a task back to its markdown file, supporting project and section changes."""
+def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> bool:
+    """Saves a task back to its markdown file, supporting project and section changes.
+    `repeat`, from `plan_repeat`, puts the next occurrence above it in the same write."""
     project = task["project"]
     task_id = task["id"]
     # Checked before a move takes the task out of its old project.
     filepath = project_file(project)
     
+    # The file knows a past occurrence; a client's copy of the task does not.
+    source = old_project or project
+    if not repeat and os.path.exists(project_file(source)):
+        task["repeated"] = any(t["id"] == task_id and t["repeated"]
+                               for t in parse_markdown_file(project_file(source), source))
+
     # Handle project move
     if old_project and old_project != project:
         # 1. Remove from old project
@@ -588,7 +767,8 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     if not os.path.exists(filepath):
         create_project(project)
         
-    saved = next((t for t in parse_markdown_file(filepath, project) if t["id"] == task_id), None)
+    parsed = parse_markdown_file(filepath, project)
+    saved = next((t for t in parsed if t["id"] == task_id), None)
     with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
         
@@ -635,10 +815,12 @@ def save_task(task: Dict[str, Any], old_project: str = None) -> bool:
     # Replace lines between start_idx and end_idx
     # Format: [new_task_line] + [new_comments] + [existing_subtasks]
     replacement_lines = [new_task_line] + new_comment_lines + existing_subtask_lines
+    if repeat:
+        replacement_lines = (next_occurrence_lines(lines[start_idx:end_idx + 1], parsed, repeat)
+                             + [new_task_line] + new_comment_lines + drop_rules(existing_subtask_lines))
     lines[start_idx:end_idx + 1] = replacement_lines
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True
 
@@ -647,7 +829,7 @@ def insert_under_heading(lines: List[str], heading_idx: int, new_lines: List[str
     placed above them, the task would adopt them, and deleting it would delete them."""
     at = heading_idx + 1
     for i in range(at, len(lines)):
-        if lines[i].startswith(" ") and lines[i].strip():
+        if lines[i][:1].isspace() and lines[i].strip():
             at = i + 1
         elif lines[i].strip():
             break
@@ -702,15 +884,16 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
         lines.append("")
         lines.extend(insert_lines)
         
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
 
 def subtask_lines(children: List[str]) -> List[str]:
     """A task's child lines without its own comments, which are written from the task itself."""
     first = next((i for i, line in enumerate(children) if line.lstrip().startswith("- [")), len(children))
-    return children[first:]
+    # The parser does not read tab-indented notes as comments, so they are kept here.
+    return [line for line in children[:first] if line.startswith("\t")] + children[first:]
 
-def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
+def remove_task_from_file(project: str, task_id: str,
+                          replacement: List[str] = ()) -> Tuple[bool, List[str]]:
     """Removes a task (and its children) from a markdown file.
     Returns (success, its subtask lines, indented as under a top-level task)."""
     filepath = project_file(project)
@@ -733,10 +916,9 @@ def remove_task_from_file(project: str, task_id: str) -> Tuple[bool, List[str]]:
                    for line in subtask_lines(lines[start_idx+1:end_idx+1])]
     
     # Remove task block
-    del lines[start_idx:end_idx+1]
+    lines[start_idx:end_idx+1] = replacement
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True, child_lines
 
@@ -796,8 +978,7 @@ def create_section(project_name: str, section_name: str) -> bool:
     lines.append(f"## {section_name}")
     lines.append("")
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True
 
@@ -829,8 +1010,7 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
         lines = [line.replace(f"[section:: {old_name}]", f"[section:: {new_name}]") for line in lines]
                 
     if modified:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+        write_atomic(filepath, "\n".join(lines) + "\n")
         return True
     return False
 
@@ -870,14 +1050,15 @@ def delete_section(project_name: str, section_name: str) -> bool:
         
     del lines[start_idx:end_idx]
     
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(filepath, "\n".join(lines) + "\n")
         
     return True
 
 @one_writer
-def archive_task(project: str, task_id: str) -> bool:
-    """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md."""
+def archive_task(project: str, task_id: str):
+    """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md.
+    A recurring task still open leaves its next occurrence behind.
+    Returns False if there is no such task, else {"next_due": date or None}."""
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
     filepath = project_file(project)
@@ -894,6 +1075,16 @@ def archive_task(project: str, task_id: str) -> bool:
     if not task:
         return False
         
+    successor, next_due = [], None
+    plan = None if task["completed"] else plan_repeat(task)
+    if plan:
+        with open(filepath, "r", encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        start_idx, end_idx = find_task_in_lines(lines, task_id)
+        successor = next_occurrence_lines(lines[start_idx:end_idx + 1], tasks, plan)
+        next_due = plan[0].isoformat()
+        task["recurring"], task["repeated"] = None, True
+
     # Force it to be completed
     task["completed"] = True
     task["indent_level"] = 0  # archived on its own line, not under whatever is there
@@ -901,17 +1092,19 @@ def archive_task(project: str, task_id: str) -> bool:
         task["completion_date"] = date.today().isoformat()
         
     # 2. Remove task from the project file
-    removed, comments_and_subtasks = remove_task_from_file(project, task_id)
+    removed, comments_and_subtasks = remove_task_from_file(project, task_id, successor)
     if not removed:
         return False
         
+    if plan:
+        comments_and_subtasks = drop_rules(comments_and_subtasks)
+
     # 3. Add task to the Archive/{ProjectName}.md file!
     os.makedirs(os.path.dirname(archive_filepath), exist_ok=True)
     
     # Create the archive project file with a header if it doesn't exist
     if not os.path.exists(archive_filepath):
-        with open(archive_filepath, "w", encoding="utf-8") as f:
-            f.write(f"# Archive - {project}\n\n## Tasks\n")
+        write_atomic(archive_filepath, f"# Archive - {project}\n\n## Tasks\n")
             
     # Read the archive file
     with open(archive_filepath, "r", encoding="utf-8") as f:
@@ -948,10 +1141,9 @@ def archive_task(project: str, task_id: str) -> bool:
         lines.append("")
         lines.extend(insert_lines)
         
-    with open(archive_filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_atomic(archive_filepath, "\n".join(lines) + "\n")
         
-    return True
+    return {"next_due": next_due}
 
 def get_archived_tasks() -> List[Dict[str, Any]]:
     """Scans all Markdown files in the Archive/ subdirectory of the vault and aggregates completed tasks."""

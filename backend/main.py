@@ -4,7 +4,6 @@ import requests
 import re
 import zipfile
 import asyncio
-import shutil
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
@@ -19,7 +18,8 @@ from backend.vault_parser import (
     archive_task, get_archived_tasks, unarchive_task,
     InvalidProjectName, check_project_name, project_file,
     check_vault_dir, delete_notes, is_note,
-    outlasts_the_notes
+    outlasts_the_notes, one_writer, vault_lock, write_atomic,
+    set_completed
 )
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, 
@@ -195,12 +195,13 @@ def list_tasks():
 def upsert_task(task: TaskModel):
     require_project_name(task.project)
     try:
-        # Determine if it's a new task or edit
-        existing_tasks = get_all_tasks()
-        existing = next((t for t in existing_tasks if t["id"] == task.id), None)
-        
-        # Save to Markdown
-        success = save_task(task.dict(), old_project=existing["project"] if existing else None)
+        with vault_lock:
+            # Determine if it's a new task or edit
+            existing_tasks = get_all_tasks()
+            existing = next((t for t in existing_tasks if t["id"] == task.id), None)
+
+            # Save to Markdown
+            success = save_task(task.dict(), old_project=existing["project"] if existing else None)
         if not success:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
             
@@ -223,21 +224,15 @@ def upsert_task(task: TaskModel):
 @app.post("/api/tasks/{task_id}/toggle")
 def toggle_task(task_id: str):
     try:
-        existing_tasks = get_all_tasks()
-        task = next((t for t in existing_tasks if t["id"] == task_id), None)
+        task, next_due = set_completed(task_id)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
-            
-        task["completed"] = not task["completed"]
-        task["completion_date"] = date.today().isoformat() if task["completed"] else None
-        
-        save_task(task)
         
         action = "completed" if task["completed"] else "uncompleted"
         log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
         
         trigger_broadcast_sync()
-        return {"status": "success", "task": task}
+        return {"status": "success", "task": task, "next_due": next_due}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -270,11 +265,11 @@ def list_archive():
 @app.post("/api/tasks/{project:path}/{task_id}/archive", dependencies=IN_VAULT)
 def archive_task_endpoint(project: str, task_id: str):
     try:
-        success = archive_task(project, task_id)
-        if not success:
+        archived = archive_task(project, task_id)
+        if not archived:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
         trigger_broadcast_sync()
-        return {"status": "success"}
+        return {"status": "success", **archived}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -440,6 +435,7 @@ def save_settings(settings: SettingsModel):
 
 # ----------------- Backups Endpoints -----------------
 
+@one_writer
 def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`."""
     vault_path = get_vault_path()
@@ -539,15 +535,25 @@ def check_restorable(zip_path: str, vault_path: str):
         raise HTTPException(status_code=400,
                             detail=f"The backup has a file where a folder is, or the reverse: {sorted(conflicts)[0]}")
 
+def extract_atomic(zipf: zipfile.ZipFile, name: str, vault_path: str):
+    """Extracts one entry, already checked to stay inside the vault. A link is replaced."""
+    target = os.path.join(vault_path, name)
+    if name.endswith("/"):
+        os.makedirs(target, exist_ok=True)
+        return
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    write_atomic(target, zipf.read(name), follow_link=os.path.isdir(target))
+
 def put_notes_back(vault_path: str, snapshot_path: str):
     """Returns the notes to how the snapshot has them, dropping any extracted since."""
     delete_notes(vault_path)
     with zipfile.ZipFile(snapshot_path) as zipf:
         for name in zipf.namelist():
             if is_note(name):
-                zipf.extract(name, vault_path)
+                extract_atomic(zipf, name, vault_path)
 
 @app.post("/api/backups/restore")
+@one_writer
 def restore_backup(data: Dict[str, str]):
     filename = data.get("filename")
     if not filename:
@@ -586,10 +592,7 @@ def restore_backup(data: Dict[str, str]):
         # 2. Extract ZIP, replacing linked files rather than writing through them
         with zipfile.ZipFile(zip_path, 'r') as zipf:
             for name in zipf.namelist():
-                target = os.path.join(vault_path, name)
-                if os.path.islink(target) and not os.path.isdir(target):
-                    os.remove(target)
-            zipf.extractall(vault_path)
+                extract_atomic(zipf, name, vault_path)
 
         log_action("backup_restored", "", filename, "Backups")
         trigger_broadcast_sync()
@@ -637,13 +640,13 @@ def export_template(data: Dict[str, str]):
             cleaned = re.sub(r"\s*\^[a-zA-Z0-9]+$", "", line)
             # Reset checks from - [x] to - [ ]
             cleaned = re.sub(r"-\s*\[[xX]\]", "- [ ]", cleaned)
+            cleaned = re.sub(r"\s*\[repeated::[^\]]*\]", "", cleaned)
             # Remove completion date strings
             cleaned = re.sub(r"✅\s*\d{4}-\d{2}-\d{2}", "", cleaned)
             
             template_lines.append(cleaned)
             
-        with open(dest_file, "w", encoding="utf-8") as f:
-            f.write("\n".join(template_lines) + "\n")
+        write_atomic(dest_file, "\n".join(template_lines) + "\n")
             
         log_action("template_exported", "", f"{project_name}_template.md", "Templates")
         return {"status": "success"}
@@ -659,6 +662,7 @@ def list_templates():
     return [f.replace("_template.md", "") for f in os.listdir(templates_dir) if f.endswith("_template.md")]
 
 @app.post("/api/templates/import")
+@one_writer
 def import_template(data: Dict[str, str]):
     project_name = data.get("project_name")
     template_name = data.get("template_name")
@@ -677,7 +681,8 @@ def import_template(data: Dict[str, str]):
     dest_file = project_file(project_name)
     
     try:
-        shutil.copy(tmpl_file, dest_file)
+        with open(tmpl_file, "rb") as f:
+            write_atomic(dest_file, f.read())
         # Force block ID updates in the newly created project file
         from backend.vault_parser import ensure_block_ids_in_file
         ensure_block_ids_in_file(dest_file)
@@ -811,6 +816,7 @@ Be helpful, concise, and focused on maximum productivity. Your responses are ren
         prompt += f"\n\nADDITIONAL USER INSTRUCTIONS & PERSONA CONTROLS:\n{custom_inst}\n"
     return prompt
 
+@one_writer
 def parse_and_execute_assistant_actions(response_text: str) -> str:
     pattern = r"\[ACTION:\s*(\w+)\s*\|\s*([^\]]+)\]"
     actions = re.findall(pattern, response_text)
@@ -863,9 +869,7 @@ def parse_and_execute_assistant_actions(response_text: str) -> str:
                     existing_tasks = get_all_tasks()
                     task = next((t for t in existing_tasks if t["id"] == task_id), None)
                     if task and not task["completed"]:
-                        task["completed"] = True
-                        task["completion_date"] = date.today().isoformat()
-                        save_task(task)
+                        set_completed(task_id, True)
                         log_action("completed", task_id, task["title"], task["project"], {"priority": task["priority"]})
                         
             elif action_type == "CREATE_PROJECT":

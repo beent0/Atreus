@@ -34,7 +34,7 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | `⏰ 2026-12-25` or `🚨 …`, optionally with a time | hard deadline on that date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
 | `p1` to `p4` | priority |
-| `every day`, `week`, `month` or a weekday | recurrence (label only, see [[Task and Project Routes]]) |
+| `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
 | `today`, `tomorrow`, `in 3 days`, `in 2 weeks`, `next week` | due date |
 | weekday name, also `next friday`, `on friday` | due date |
 

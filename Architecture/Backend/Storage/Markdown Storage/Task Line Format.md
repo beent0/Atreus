@@ -20,6 +20,7 @@ sources:
 | `🔺` `⭐` `🔵` | priority 1, 2, 3 (none = 4) | `[priority:: n]` |
 | `🔁 rule` | recurrence | `[repeat:: …]` |
 | `✅ date` | completion date | |
+| `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if a new rule is added, and removed from exported templates | |
 | `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read | |
 | `^id` | task ID, last on the line | |
 
