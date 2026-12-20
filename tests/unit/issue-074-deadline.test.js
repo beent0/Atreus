@@ -8,7 +8,8 @@ const form = (due_date = null, due_time = null, is_deadline = true) => ({ due_da
 
 test('a date-only deadline with no due date is kept', () => {
     const task = { deadline: '2026-12-25', due_date: null, due_time: null };
-    assert.strictEqual(app.resolveDeadline(form(), task), '2026-12-25');
+    const shown = { ...form(), deadline_date: app.deadlineFormDate(task) };
+    assert.strictEqual(app.resolveDeadline(shown, task), '2026-12-25');
 });
 
 test('a deadline with its own date or time is kept', () => {
@@ -19,14 +20,15 @@ test('a deadline with its own date or time is kept', () => {
         { deadline: '2026-12-25 14:00', due_date: '2026-12-20' },
     ]) {
         const shown = form(task.due_date || null, app.deadlineFormTime(task) || null);
-        assert.strictEqual(app.resolveDeadline(shown, task), task.deadline);
+        const deadline_date = app.deadlineFormDate(task) || null;
+        assert.strictEqual(app.resolveDeadline({ ...shown, deadline_date }, task), task.deadline);
     }
 });
 
-test('a changed date or time replaces the deadline', () => {
-    const task = { deadline: '2026-12-25', due_date: null, due_time: null };
+test('a changed date or time replaces a deadline that follows the due date', () => {
+    const task = { deadline: '2026-12-25', due_date: '2026-12-25', due_time: null };
     assert.strictEqual(app.resolveDeadline(form('2026-12-28'), task), '2026-12-28');
-    assert.strictEqual(app.resolveDeadline(form(null, '09:00'), task), '09:00');
+    assert.strictEqual(app.resolveDeadline(form('2026-12-25', '09:00'), task), '2026-12-25 09:00');
     assert.strictEqual(app.resolveDeadline(form('2026-12-28', '09:00'), task), '2026-12-28 09:00');
 });
 

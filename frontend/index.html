@@ -542,7 +542,7 @@
                         </div>
                     </div>
 
-                    <div class="form-row" style="margin-top: 2px; margin-bottom: 6px;">
+                    <div class="form-row" style="margin-top: 2px; margin-bottom: 6px; flex-wrap: wrap;">
                         <div class="form-group-col" style="flex: 1;">
                             <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight: 500; cursor:pointer; user-select:none; color: var(--text-primary);">
                                 <input type="checkbox" id="task-input-is-deadline" style="cursor:pointer; width:16px; height:16px; accent-color: var(--war);">
@@ -551,6 +551,10 @@
                             <span class="input-tip" style="margin-top: 2px; font-size: 12px;">
                                 Turn this ON if this is a strict cutoff date/time (e.g. Uni project due at 23:59). Leave OFF for normal scheduled appointments (e.g. Doctor's appointment at 14:30).
                             </span>
+                        </div>
+                        <div class="form-group-col" id="task-deadline-date-group" style="flex: 1 1 100%;">
+                            <label for="task-input-deadline-date">Deadline date (empty: the due date)</label>
+                            <input type="date" id="task-input-deadline-date" class="form-control">
                         </div>
                     </div>
 

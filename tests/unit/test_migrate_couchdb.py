@@ -94,7 +94,7 @@ def reported(docs, data, word):
 @pytest.mark.parametrize("fields,word", [
     ({"priority": 0}, "priority"),
     ({"completed": True}, "completion_date"),
-    ({"due_date": "2026-03-04", "due_time": "09:00", "deadline": "2026-03-04 17:00"}, "due_time"),
+    ({"due_time": "09:00", "deadline": "2026-03-04 17:00"}, "due_time"),
     ({"title": None}, "title"),
     ({"title": "hi\n- [ ] ghost"}, "title"),
 ])

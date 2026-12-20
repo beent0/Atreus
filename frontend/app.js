@@ -2631,6 +2631,7 @@ async function openAddTaskModal(defaultDate = null) {
     const isDeadlineEl = document.getElementById('task-input-is-deadline');
     if (dueTimeEl) dueTimeEl.value = '';
     if (isDeadlineEl) isDeadlineEl.checked = false;
+    document.getElementById('task-input-deadline-date').value = '';
     
     document.getElementById('task-input-priority').value = '4';
     document.getElementById('task-input-recurring').value = '';
@@ -2738,15 +2739,38 @@ function deadlineFormTime(task) {
     return task.deadline.includes(':') ? task.deadline : '';
 }
 
+// The deadline date the edit form shows: empty when the deadline is on the due date.
+function deadlineFormDate(task) {
+    const [date] = (task.deadline || '').split(' ');
+    return date.includes('-') && date !== task.due_date ? date : '';
+}
+
 // The deadline to save. `task` is the one being edited, null for a new task.
 function resolveDeadline(form, task) {
-    const { is_deadline, due_date, due_time } = form;
+    const { is_deadline, due_date, due_time, deadline_date = null } = form;
     if (!is_deadline) return null;
-    if (task && task.deadline
-        && due_date === (task.due_date || null)
-        && due_time === (deadlineFormTime(task) || null)) return task.deadline;
-    if (due_date && due_time) return `${due_date} ${due_time}`;
-    return due_time || due_date || '23:59';
+    const join = (date, time) => [date, time].filter(Boolean).join(' ') || '23:59';
+    if (!task || !task.deadline) return join(deadline_date || due_date, due_time);
+
+    const ownDate = deadlineFormDate(task);
+    const timeKept = due_time === (deadlineFormTime(task) || null);
+    if (timeKept && due_date === (task.due_date || null) && (deadline_date || '') === ownDate) return task.deadline;
+
+    const parts = task.deadline.split(' ');
+    const oldDate = parts[0].includes('-') ? parts.shift() : null;
+    const oldTime = parts[0] || null;
+    // The time field edits the deadline's time unless it shows a due time of its own.
+    const editsDeadline = !task.due_time || (!ownDate && task.due_time === oldTime);
+    // A time alone belongs to whichever day the task is due.
+    const date = deadline_date || (oldDate && (due_date || (!ownDate && oldDate)));
+    return join(date, !timeKept && editsDeadline ? due_time : oldTime);
+}
+
+// The due time to save. Editing a task, the time field may show the time of a
+// deadline on another day, which is not a due time.
+function resolveDueTime(form, task) {
+    const separate = form.is_deadline && task && !task.due_time && deadlineFormDate(task);
+    return separate ? null : form.due_time;
 }
 
 async function openEditTaskModal(taskId) {
@@ -2765,6 +2789,7 @@ async function openEditTaskModal(taskId) {
     
     if (dueTimeEl) dueTimeEl.value = deadlineFormTime(task);
     if (isDeadlineEl) isDeadlineEl.checked = Boolean(task.is_deadline || task.deadline);
+    document.getElementById('task-input-deadline-date').value = deadlineFormDate(task);
 
     document.getElementById('task-input-priority').value = task.priority;
     document.getElementById('task-input-recurring').value = task.recurring || '';
@@ -2971,7 +2996,9 @@ function setupEventListeners() {
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
         
-        const deadline = resolveDeadline({ is_deadline, due_date, due_time }, activeEditingTask);
+        const deadline_date = document.getElementById('task-input-deadline-date').value || null;
+        const timing = { is_deadline, due_date, due_time, deadline_date };
+        const deadline = resolveDeadline(timing, activeEditingTask);
 
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
@@ -3005,7 +3032,7 @@ function setupEventListeners() {
             completed,
             priority,
             due_date,
-            due_time,
+            due_time: resolveDueTime(timing, activeEditingTask),
             deadline,
             is_deadline,
             recurring,

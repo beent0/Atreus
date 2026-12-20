@@ -541,14 +541,6 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
     if task.get("labels"):
         tag_suffix = " " + " ".join(f"#{t}" for t in task["labels"])
         
-    # Date & Time
-    due = ""
-    if task.get("due_date"):
-        if task.get("due_time") and not (task.get("is_deadline") or task.get("deadline")):
-            due = f" 📅 {task['due_date']} {task['due_time']}"
-        else:
-            due = f" 📅 {task['due_date']}"
-        
     # Priority
     prio = ""
     p_val = task.get("priority", 4)
@@ -562,15 +554,19 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         rec = f" 🔁 {task['recurring']}"
         
     # Deadline
-    dead = ""
+    dead = dead_val = ""
     if task.get("is_deadline") or task.get("deadline"):
-        dead_val = task.get("deadline")
-        if not dead_val and task.get("due_time"):
-            dead_val = task["due_time"]
-        elif not dead_val and task.get("due_date"):
-            dead_val = task["due_date"]
+        dead_val = task.get("deadline") or task.get("due_time") or task.get("due_date") or ""
         if dead_val:
             dead = f" ⏰ {dead_val}"
+
+    # Date & Time. The time is left off when the deadline already says it for that day.
+    due = ""
+    if task.get("due_date"):
+        due = f" 📅 {task['due_date']}"
+        time = task.get("due_time")
+        if time and dead_val not in (time, f"{task['due_date']} {time}"):
+            due += f" {time}"
         
     # Completion
     comp = ""

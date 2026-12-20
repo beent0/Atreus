@@ -801,6 +801,10 @@ body {
     margin-bottom: 16px;
 }
 
+.form-row:not(:has(#task-input-is-deadline:checked)) #task-deadline-date-group {
+    display: none;
+}
+
 .input-tip {
     font-size: 12px;
     color: var(--text-muted);
