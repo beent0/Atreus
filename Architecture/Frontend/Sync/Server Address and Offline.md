@@ -15,7 +15,7 @@ sources:
 ## Service worker (`sw.js`)
 - `/api` and `/ws` are never cached.
 - Everything else is network-first, falling back to the cache offline.
-- Changes made offline are not queued.
+- Changes made offline are not queued. The exception is a completion cut off by the app closing ([[View Rules#Completing and Undo]]).
 - When changing assets, bump `CACHE_NAME` and the `?v=` query in both `sw.js` and `index.html`.
 
 Up: [[Sync]]
