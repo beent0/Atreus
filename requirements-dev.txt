@@ -1,4 +1,4 @@
 -r backend/requirements.txt
-pytest
-httpx
-playwright
+pytest==9.2.0
+httpx==0.29.0
+playwright==1.66.1
