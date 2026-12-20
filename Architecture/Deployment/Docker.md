@@ -32,6 +32,7 @@ Pushing a tag `vMAJOR.MINOR.PATCH` runs `.github/workflows/release.yml`:
 
 ## Watch out
 - The app has no login (see [[API]]).
+- A reverse proxy must keep the `Host` header, or its public origin must be in `ATREUS_ALLOWED_ORIGINS`, else saving fails with 403 ([[API#Origins]]).
 
 Related: [[Storage]], [[Backups and Templates]]
 
