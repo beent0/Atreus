@@ -2688,7 +2688,8 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     document.getElementById('task-input-title').focus();
 }
 
-let activeEditingTask = null;
+let activeEditingTask = null; // as it was when the form opened
+let draftComments = []; // the form's comments, written only on Save
 
 const TASK_FORM_FIELDS = {
     title: 'task-input-title',
@@ -2781,7 +2782,8 @@ async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
-    activeEditingTask = task;
+    activeEditingTask = structuredClone(task);
+    draftComments = [...(task.comments || [])];
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
@@ -2801,7 +2803,7 @@ async function openEditTaskModal(taskId) {
     
     // Show comments block
     document.getElementById('modal-comments-block').style.display = 'flex';
-    renderModalComments(task.comments || []);
+    renderModalComments();
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
@@ -2824,19 +2826,39 @@ async function openEditTaskModal(taskId) {
     document.getElementById('task-input-title').focus();
 }
 
-function renderModalComments(comments) {
+function renderModalComments() {
     const list = document.getElementById('modal-comments-list-items');
     list.innerHTML = '';
     
-    if (comments.length === 0) {
+    if (draftComments.length === 0) {
         list.innerHTML = '<div class="input-tip">No comments yet. Write a note below!</div>';
         return;
     }
     
-    comments.forEach(c => {
+    draftComments.forEach((comment, i) => {
         const div = document.createElement('div');
         div.className = 'comment-item';
-        div.textContent = c;
+        div.innerHTML = `
+            <span class="comment-text"></span>
+            <button type="button" class="btn-icon" title="Edit comment" aria-label="Edit comment">
+                <i class="fa-regular fa-pen-to-square"></i>
+            </button>
+            <button type="button" class="btn-icon" title="Delete comment" aria-label="Delete comment">
+                <i class="fa-regular fa-trash-can"></i>
+            </button>
+        `;
+        div.querySelector('.comment-text').textContent = comment;
+        const [edit, remove] = div.querySelectorAll('button');
+        edit.onclick = () => {
+            const text = prompt('Edit comment:', comment)?.trim();
+            if (!text) return;
+            draftComments[i] = text;
+            renderModalComments();
+        };
+        remove.onclick = () => {
+            draftComments.splice(i, 1);
+            renderModalComments();
+        };
         list.appendChild(div);
     });
 }
@@ -2854,7 +2876,8 @@ let taskFormAsOpened = '';
 function taskFormValues() {
     const extra = ['task-input-project', 'task-input-section', 'task-new-comment-input']
         .map(id => document.getElementById(id).value);
-    return JSON.stringify([readTaskForm(), ...extra]);
+    const comments = document.getElementById('task-input-id').value ? draftComments : [];
+    return JSON.stringify([readTaskForm(), comments, ...extra]);
 }
 
 // Closing by hand (Escape, backdrop, Cancel, Back) asks before it drops changes. Back has
@@ -3080,8 +3103,7 @@ function setupEventListeners() {
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
         
-        // Preserve comments if editing
-        const comments = activeEditingTask ? activeEditingTask.comments : [];
+        const comments = activeEditingTask ? [...draftComments] : [];
         const completed = activeEditingTask ? activeEditingTask.completed : false;
         
         const taskPayload = {
@@ -3120,11 +3142,8 @@ function setupEventListeners() {
         const input = document.getElementById('task-new-comment-input');
         const comment = input.value.trim();
         if (comment && activeEditingTask) {
-            if (!activeEditingTask.comments) activeEditingTask.comments = [];
-            activeEditingTask.comments.push(comment);
-            
-            // Re-render modal list
-            renderModalComments(activeEditingTask.comments);
+            draftComments.push(comment);
+            renderModalComments();
             input.value = '';
         }
     };

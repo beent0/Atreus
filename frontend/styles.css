@@ -1781,6 +1781,28 @@ body {
     border-bottom: 1px solid rgba(255, 255, 255, 0.03);
 }
 
+.modal-comments-list .comment-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.modal-comments-list .comment-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* The list scrolls rather than squashing its items. */
+.modal-comments-list .comment-item {
+    flex-shrink: 0;
+}
+
+.modal-comments-list .btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+}
+
 .modal-comments-list .comment-item:last-child {
     border-bottom: none;
     padding-bottom: 0;
