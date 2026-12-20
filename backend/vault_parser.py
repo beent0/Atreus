@@ -484,7 +484,7 @@ def get_all_tasks() -> List[Dict[str, Any]]:
     notes = []
     for root, _, files in _walk_visible(vault_path):
         # Exclude Archive directory
-        if "Archive" in root.split(os.sep):
+        if "Archive" in os.path.relpath(root, vault_path).split(os.sep):
             continue
         for f in files:
             if f.endswith(".md"):
@@ -515,7 +515,7 @@ def get_projects() -> List[Dict[str, Any]]:
     
     for root, _, files in _walk_visible(vault_path):
         # Exclude Archive directory
-        if "Archive" in root.split(os.sep):
+        if "Archive" in os.path.relpath(root, vault_path).split(os.sep):
             continue
             
         for f in files:
