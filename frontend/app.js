@@ -141,13 +141,14 @@ async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
     await fetchSettings();
-    await syncAllData();
+    const loaded = await syncAllData();
     setupWebSocket();
     renderSidebar();
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
-    const route = parseRoute(location.hash, state.projects);
+    // With nothing loaded there is no list to check the address against, so it is kept.
+    const route = parseRoute(location.hash, loaded ? state.projects : null);
     switchView(route.view, route.project, { history: 'replace' });
 
     // Auto-refresh when tab/window gains focus or becomes visible
@@ -216,34 +217,52 @@ function hideSyncBanner() {
 }
 
 // ================= API WRAPPERS =================
+let lastSync = 0;    // numbers each sync as it starts
+let newestSync = 0;  // answers to syncs up to this one are too old to apply
+let retriedUnsent = false;
+
+// False when the server could not be read.
 async function syncAllData() {
+    const sync = ++lastSync;
     try {
         const tasksRes = await fetch(`${API_BASE}/tasks`);
-        state.tasks = hideCompleting(await tasksRes.json());
+        const tasks = await tasksRes.json();
+        // A slow answer may still hold a task completed since it was asked for.
+        if (sync <= newestSync) return true;
+        state.tasks = hideCompleting(tasks);
+        newestSync = sync;
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = await projRes.json();
         
-        if (state.activeProject) {
-            try {
-                const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(state.activeProject)}/sections`);
-                state.activeProjectSections = await secRes.json();
-            } catch (secErr) {
-                console.error("Error fetching sections:", secErr);
-                state.activeProjectSections = ["Default"];
-            }
-        } else {
-            state.activeProjectSections = [];
-        }
+        const project = state.activeProject;
+        const sections = project ? await fetchSections(project) : [];
+        if (project === state.activeProject) state.activeProjectSections = sections;
         
         await fetchStats();
         
+        if (!retriedUnsent) {
+            retriedUnsent = true;
+            retryUnsentCompletions();
+        }
         renderSidebar();
         renderActiveView();
         renderDayStatus();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
+        return true;
     } catch (err) {
         console.error("Error syncing data:", err);
+        return false;
+    }
+}
+
+async function fetchSections(project) {
+    try {
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`);
+        return await res.json();
+    } catch (err) {
+        console.error("Error fetching sections:", err);
+        return ["Default"];
     }
 }
 
@@ -598,7 +617,7 @@ function parseRoute(hash, projects) {
     } catch {
         return inbox;
     }
-    return projects.some(p => p.name === project) ? { view, project } : inbox;
+    return !projects || projects.some(p => p.name === project) ? { view, project } : inbox;
 }
 
 let overlays = [];        // {name, hide}, the top one last
@@ -685,7 +704,10 @@ function closeDrawer() {
 }
 
 // ================= VIEW NAVIGATION =================
+let lastVisit = 0;
+
 async function switchView(viewName, project_name = null, { history: mode = 'push' } = {}) {
+    const visit = ++lastVisit;
     state.activeView = viewName;
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
@@ -697,17 +719,10 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
         viewportEl.setAttribute('data-active-view', viewName);
     }
     
-    if (project_name) {
-        try {
-            const secRes = await fetch(`${API_BASE}/projects/${encodeURIComponent(project_name)}/sections`);
-            state.activeProjectSections = await secRes.json();
-        } catch (secErr) {
-            console.error("Error fetching sections:", secErr);
-            state.activeProjectSections = ["Default"];
-        }
-    } else {
-        state.activeProjectSections = [];
-    }
+    const sections = project_name ? await fetchSections(project_name) : [];
+    // Another view was opened while this one loaded, and it must not be drawn over.
+    if (visit !== lastVisit) return;
+    state.activeProjectSections = sections;
     
     if (viewName === 'settings') {
         populateSettingsForm();
@@ -2346,6 +2361,45 @@ let toastUndo = null; // what the toast's Undo button does
 let committing = Promise.resolve(); // settles when every completion sent so far is on the server
 let saving = null; // the task change being saved
 
+// Completions sent and not answered are written down, so one lost as the app closed is sent
+// again at the next start.
+const UNSENT_KEY = 'atreus_unsent_completions';
+
+function unsentCompletions() {
+    try {
+        return JSON.parse(localStorage.getItem(UNSENT_KEY)) || [];
+    } catch {
+        return [];
+    }
+}
+
+function setUnsent(id, record = null) {
+    const list = unsentCompletions().filter(u => u.id !== id);
+    if (record) list.push(record);
+    try {
+        localStorage.setItem(UNSENT_KEY, JSON.stringify(list));
+    } catch (err) {
+        console.error("Could not record a completion:", err);
+    }
+}
+
+// Once per start. A task no longer open, or since moved to another day (as a recurring one
+// is by completing it), is left alone.
+function retryUnsentCompletions() {
+    for (const { id, due_date, archive } of unsentCompletions()) {
+        if ([...completing].some(entry => entry.task.id === id)) continue;
+        const task = state.tasks.find(t => t.id === id);
+        if (!task || task.completed || task.due_date !== due_date) {
+            setUnsent(id);
+            continue;
+        }
+        const entry = { task, archive };
+        completing.add(entry);
+        state.tasks = applyPendingCompletion(state.tasks, entry);
+        committing = Promise.all([committing, sendCompletion(entry, false, true)]);
+    }
+}
+
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
     return pending ? tasks.filter(t => t.id !== pending.task.id) : tasks;
@@ -2431,27 +2485,36 @@ function commitCompletion({ keepalive = false } = {}) {
     return sent;
 }
 
-async function sendCompletion(entry, keepalive) {
+async function sendCompletion(entry, keepalive, retry = false) {
+    const { id, project, title, due_date } = entry.task;
+    setUnsent(id, { id, due_date, archive: entry.archive });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
-    const { id, project, title } = entry.task;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
         : `${API_BASE}/tasks/${id}/toggle`;
     // Toggling a task that was completed elsewhere meanwhile would reopen it.
     let done = !entry.archive && entry.task.completed;
     let nextDue = null; // of a recurring task
+    let answered = true;
     try {
         if (!done) {
             const res = await fetch(url, { method: 'POST', keepalive });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
+            // A subtask goes with its parent: not found and no longer listed is no failure.
+            if (!res.ok) done = await isGone(id);
         }
     } catch (err) {
+        answered = false;
         console.error("Error completing/archiving task:", err);
     }
+    // Kept when nothing answered and the user may never see the message below.
+    if (done || answered || !(keepalive || retry || document.visibilityState === 'hidden')) setUnsent(id);
+    // A sync asked for before now may still list the task.
     if (done) {
+        newestSync = lastSync;
         completing.delete(entry);
         // The toast may be offering Undo for a later completion.
         if (nextDue && !pendingCompletion) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
@@ -2463,6 +2526,11 @@ async function sendCompletion(entry, keepalive) {
         else showToast(message);
     }
     await syncAllData();
+}
+
+async function isGone(id) {
+    const res = await fetch(`${API_BASE}/tasks`);
+    return res.ok && !(await res.json()).some(t => t.id === id);
 }
 
 // Where a new task went, which the view it was added from may not show.
