@@ -214,6 +214,7 @@
                                     <input type="text" id="filter-query-input" placeholder="e.g. today & p1, @work & overdue" class="form-control">
                                     <button class="btn btn-primary" id="btn-run-query">Run Query</button>
                                 </div>
+                                <p class="query-error" id="filter-query-error" role="alert" hidden>Parentheses are not supported. Write it without them: <code>&amp;</code> is read before <code>|</code>, so <code>p1 &amp; today | p2 &amp; today</code>.</p>
                             </div>
                             <div class="query-help">
                                 <strong>Syntax Help:</strong>

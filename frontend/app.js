@@ -1847,7 +1847,10 @@ function renderLabelsCloud() {
 
 function runFilterQuery() {
     const query = document.getElementById('filter-query-input').value.trim();
-    if (!query) return;
+    // Read without them, the answer would look right and be wrong: the query stays on screen instead.
+    const refused = /[()]/.test(query);
+    document.getElementById('filter-query-error').hidden = !refused;
+    if (!query || refused) return;
     
     const filtered = state.tasks.filter(t => evaluateTaskQuery(t, query));
     
@@ -3091,6 +3094,9 @@ function setupEventListeners() {
     
     // Filter desk buttons
     document.getElementById('btn-run-query').onclick = runFilterQuery;
+    document.getElementById('filter-query-input').oninput = () => {
+        document.getElementById('filter-query-error').hidden = true;
+    };
     document.getElementById('filter-query-input').onkeypress = (e) => {
         if (e.key === 'Enter') runFilterQuery();
     };

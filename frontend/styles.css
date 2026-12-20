@@ -2765,3 +2765,9 @@ body {
     color: var(--accent);
     font-weight: 600;
 }
+
+.query-error {
+    margin: 8px 0 0;
+    color: var(--war-text);
+    font-size: 13px;
+}
