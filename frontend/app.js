@@ -1435,11 +1435,8 @@ function todayGroupTitle(name, tasks) {
 }
 
 // ----------------- SECTION MANAGEMENT ACTIONS -----------------
-async function openAddTaskModalForSection(projectName, sectionName) {
-    openAddTaskModal();
-    // Prefill the project and section inputs!
-    document.getElementById('task-input-project').value = projectName;
-    await updateSectionsDropdownForProject(projectName, sectionName);
+function openAddTaskModalForSection(projectName, sectionName) {
+    return openAddTaskModal(null, projectName, sectionName);
 }
 
 async function triggerAddSection(projectName) {
@@ -2645,7 +2642,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     select.value = selectedSection || 'Default';
 }
 
-async function openAddTaskModal(defaultDate = null) {
+async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add New Task";
     document.getElementById('task-input-id').value = '';
@@ -2675,17 +2672,19 @@ async function openAddTaskModal(defaultDate = null) {
         const opt = document.createElement('option');
         opt.value = p.name;
         opt.textContent = p.name;
-        opt.selected = state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
+        opt.selected = project ? project === p.name
+            : state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
         projSelect.appendChild(opt);
     });
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
-    await updateSectionsDropdownForProject(currentProj, 'Default');
+    await updateSectionsDropdownForProject(currentProj, section);
     
     setMoreOptions();
     document.getElementById('task-modal').style.display = 'flex';
-    openOverlay('task', closeTaskModal);
+    taskFormAsOpened = taskFormValues();
+    openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
@@ -2820,7 +2819,8 @@ async function openEditTaskModal(taskId) {
     
     setMoreOptions(task);
     document.getElementById('task-modal').style.display = 'flex';
-    openOverlay('task', closeTaskModal);
+    taskFormAsOpened = taskFormValues();
+    openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
 }
 
@@ -2846,6 +2846,46 @@ function showFormError(id, message) {
     const el = document.getElementById(id);
     el.textContent = message;
     el.hidden = !message;
+}
+
+// What the task form holds, to tell whether closing it would lose something.
+let taskFormAsOpened = '';
+
+function taskFormValues() {
+    const extra = ['task-input-project', 'task-input-section', 'task-new-comment-input']
+        .map(id => document.getElementById(id).value);
+    return JSON.stringify([readTaskForm(), ...extra]);
+}
+
+// Closing by hand (Escape, backdrop, Cancel, Back) asks before it drops changes. Back has
+// taken the overlay off the stack by then, so a refusal puts it on again.
+function dismiss(name, changed, close) {
+    if (!changed || confirm('Discard your unsaved changes?')) close();
+    else openOverlay(name, () => dismiss(name, changed, close));
+}
+
+function dismissTaskModal() {
+    dismiss('task', taskFormValues() !== taskFormAsOpened, closeTaskModal);
+}
+
+function dismissProjectModal() {
+    dismiss('project', Boolean(document.getElementById('project-input-name').value.trim()), closeProjectModal);
+}
+
+// Escape and a press on the backdrop close the form they belong to.
+function setupDialogDismissal() {
+    const dialogs = { task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal] };
+    Object.values(dialogs).forEach(([id, dismissIt]) => {
+        const modal = document.getElementById(id);
+        let pressed = null; // a drag that ends on the backdrop is not a press on it
+        modal.addEventListener('mousedown', e => { pressed = e.target; });
+        modal.addEventListener('click', e => {
+            if (e.target === modal && pressed === modal) dismissIt();
+        });
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !e.isComposing) dialogs[overlays.at(-1)?.name]?.[1]();
+    });
 }
 
 function closeTaskModal() {
@@ -2935,8 +2975,9 @@ function setupEventListeners() {
     document.getElementById('fab-add').onclick = () => openAddTaskModal();
     
     // Modal cancel buttons
-    document.getElementById('btn-task-modal-close').onclick = closeTaskModal;
-    document.getElementById('btn-task-modal-cancel').onclick = closeTaskModal;
+    document.getElementById('btn-task-modal-close').onclick = dismissTaskModal;
+    document.getElementById('btn-task-modal-cancel').onclick = dismissTaskModal;
+    setupDialogDismissal();
     
     // Quick add input text parser hooks
     const titleInput = document.getElementById('task-input-title');
@@ -3093,12 +3134,12 @@ function setupEventListeners() {
         document.getElementById('project-input-name').value = '';
         showFormError('project-form-error', '');
         document.getElementById('project-modal').style.display = 'flex';
-        openOverlay('project', closeProjectModal);
+        openOverlay('project', dismissProjectModal);
         document.getElementById('project-input-name').focus();
     };
     
-    document.getElementById('btn-project-modal-close').onclick = closeProjectModal;
-    document.getElementById('btn-project-modal-cancel').onclick = closeProjectModal;
+    document.getElementById('btn-project-modal-close').onclick = dismissProjectModal;
+    document.getElementById('btn-project-modal-cancel').onclick = dismissProjectModal;
     
     document.getElementById('project-form').onsubmit = async (e) => {
         e.preventDefault();
