@@ -632,6 +632,7 @@ def export_template(data: Dict[str, str]):
     os.makedirs(templates_dir, exist_ok=True)
     
     dest_file = project_file(f"{project_name}_template", templates_dir)
+    os.makedirs(os.path.dirname(dest_file), exist_ok=True)
     
     # Strip completion markers and IDs to make it a fresh template
     try:
@@ -669,7 +670,9 @@ def list_templates():
     if not os.path.exists(templates_dir):
         return []
         
-    return [f.replace("_template.md", "") for f in os.listdir(templates_dir) if f.endswith("_template.md")]
+    suffix = "_template.md"
+    return sorted(os.path.relpath(os.path.join(root, f), templates_dir)[:-len(suffix)]
+                  for root, _, files in os.walk(templates_dir) for f in files if f.endswith(suffix))
 
 @app.post("/api/templates/import")
 @one_writer
@@ -691,6 +694,7 @@ def import_template(data: Dict[str, str]):
     dest_file = project_file(project_name)
     
     try:
+        os.makedirs(os.path.dirname(dest_file), exist_ok=True)
         with open(tmpl_file, "rb") as f:
             write_atomic(dest_file, f.read())
         # Force block ID updates in the newly created project file
