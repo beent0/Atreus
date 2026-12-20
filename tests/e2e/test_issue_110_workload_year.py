@@ -11,6 +11,7 @@ def workload(phone, server, now, *dates):
     phone.reload()
     phone.wait_for_function(f"state.tasks.filter(t => t.project === 'Work').length === {len(dates)}")
     phone.evaluate("switchView('workload')")
+    phone.select_option("#workload-range", "year")
     return phone.locator("#workload-bottlenecks-list")
 
 

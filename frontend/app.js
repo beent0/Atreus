@@ -3908,6 +3908,7 @@ function renderWorkloadMap() {
     // Re-populate projects filter dropdown
     const filterSelect = document.getElementById('workload-project-filter');
     const selectedProj = filterSelect ? filterSelect.value : 'all';
+    const wholeYear = document.getElementById('workload-range')?.value === 'year';
     
     // Fill container view skeleton
     container.innerHTML = `
@@ -3917,7 +3918,12 @@ function renderWorkloadMap() {
                     <h3 style="font-family:var(--font-heading); font-size:18px; margin:0 0 4px 0; color:var(--text-primary);">Overlapping Task Commitments</h3>
                     <p style="color:var(--text-secondary); font-size:13px; margin:0;">Identify calendar bottlenecks and dates with overlapping due dates/deadlines.</p>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <label for="workload-range" style="font-size:13px; color:var(--text-secondary); margin:0;">Show:</label>
+                    <select id="workload-range" class="form-control" style="width:150px; height:34px; padding: 4px 8px; cursor:pointer;">
+                        <option value="weeks">Next 8 weeks</option>
+                        <option value="year" ${wholeYear ? 'selected' : ''}>This year</option>
+                    </select>
                     <label for="workload-project-filter" style="font-size:13px; color:var(--text-secondary); margin:0; white-space:nowrap;">Filter by Project:</label>
                     <select id="workload-project-filter" class="form-control" style="width:180px; height:34px; padding: 4px 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); cursor:pointer;">
                         <option value="all">All Projects</option>
@@ -3972,10 +3978,10 @@ function renderWorkloadMap() {
         </div>
     `;
     
-    // Bind project filter select
-    document.getElementById('workload-project-filter').onchange = () => {
-        renderWorkloadMap();
-    };
+    // Bind the selects
+    for (const id of ['workload-range', 'workload-project-filter']) {
+        document.getElementById(id).onchange = () => renderWorkloadMap();
+    }
     
     // Filter active tasks
     const activeProjectName = document.getElementById('workload-project-filter').value;
@@ -3995,14 +4001,16 @@ function renderWorkloadMap() {
         return Math.round((d1 - d2) / (1000 * 60 * 60 * 24));
     }
 
-    // Heatmap grid calculations
-    const year = new Date().getFullYear();
-    const jan1 = new Date(year, 0, 1);
+    // Heatmap grid calculations: from the start of the current week to eight weeks past today,
+    // or the calendar year, which late on reaches into the next one for those weeks.
+    const today = new Date(`${getTodayISO()}T00:00`);
+    const year = today.getFullYear();
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
-    const startDayOffset = isMondayStart ? (jan1.getDay() + 6) % 7 : jan1.getDay();
-    const startDate = new Date(year, 0, 1 - startDayOffset);
-    // Late in the year the next eight weeks reach into the next one, so the grid does too.
-    const lastDay = [`${year}-12-31`, addDaysISO(56)].sort()[1];
+    const from = wholeYear ? new Date(year, 0, 1) : today;
+    const startDayOffset = isMondayStart ? (from.getDay() + 6) % 7 : from.getDay();
+    const startDate = new Date(from.getFullYear(), from.getMonth(), from.getDate() - startDayOffset);
+    const firstDay = toLocalISO(wholeYear ? from : startDate);
+    const lastDay = wholeYear ? [`${year}-12-31`, addDaysISO(56)].sort()[1] : addDaysISO(56);
     const columns = Math.ceil((getDaysDiff(lastDay, toLocalISO(startDate)) + 1) / 7);
     document.querySelector('.heatmap-wrapper').style.minWidth = `${columns * 22 + 54}px`;
     
@@ -4027,7 +4035,7 @@ function renderWorkloadMap() {
             currDate.setDate(startDate.getDate() + col * 7 + row);
             
             const iso = toLocalISO(currDate);
-            const isShown = currDate.getFullYear() >= year && iso <= lastDay;
+            const isShown = iso >= firstDay && iso <= lastDay;
             
             const square = document.createElement('div');
             square.className = 'heatmap-day';
@@ -4042,7 +4050,9 @@ function renderWorkloadMap() {
                 square.style.pointerEvents = 'none';
             } else {
                 // Month Label placement (first week of the month)
-                if (currDate.getDate() <= 7 && currDate.getMonth() !== lastMonth) {
+                // The first month shown is named too, unless the next name would run into it.
+                const startsMonth = currDate.getDate() <= (lastMonth === -1 ? 17 : 7);
+                if (startsMonth && currDate.getMonth() !== lastMonth) {
                     lastMonth = currDate.getMonth();
                     const monthSpan = document.createElement('span');
                     monthSpan.style.position = 'absolute';
@@ -4082,8 +4092,10 @@ function renderWorkloadMap() {
                     }
                 });
                 
-                // Flag bottlenecks (2 or more tasks due on same day)
-                if (count >= 2) {
+                // Flag bottlenecks (2 or more tasks due on same day). A past day's tasks are
+                // already under today when overdue ones carry over.
+                const carried = iso < getTodayISO() && state.settings?.carry_over_overdue !== false;
+                if (count >= 2 && !carried) {
                     bottlenecks[iso] = dueTasks;
                 }
                 
