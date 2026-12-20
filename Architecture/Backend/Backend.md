@@ -3,6 +3,7 @@ level: 2
 tags: [architecture]
 sources:
   - backend/main.py
+  - backend/origins.py
   - backend/requirements.txt
   - backend/vault_parser.py
   - backend/activity_db.py
@@ -16,6 +17,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | Module | Role |
 | --- | --- |
 | `backend/main.py` | Routes, WebSocket, vault watcher, backups, templates, assistant |
+| `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
 | `backend/vault_parser.py` | Task, project and section storage |
 | `backend/activity_db.py` | Settings and activity log |
 

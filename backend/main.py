@@ -7,10 +7,10 @@ import asyncio
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from backend.origins import ListedCORS, OriginGuard
 from backend.vault_parser import (
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
@@ -33,14 +33,8 @@ if os.environ.get("COUCHDB_URL"):
 
 app = FastAPI(title="Atreus (Obsidian Backend) API")
 
-# Enable CORS for local development
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(OriginGuard)
+app.add_middleware(ListedCORS, allow_methods=["*"], allow_headers=["*"])
 
 BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
 COUCH_EXPORT = "couchdb-export.json"  # backups made while CouchDB was supported
