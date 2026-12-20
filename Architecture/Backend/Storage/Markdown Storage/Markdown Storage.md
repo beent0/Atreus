@@ -18,8 +18,8 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `Work.md`, `Uni/Maths.md` | Project `Work`, `Uni/Maths` |
 | `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
 | Checkbox line | Task, see [[Task Line Format]] |
-| Indented checkbox | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
-| Other indented line | Comment on the task above. Tab-indented lines belong to the task's block when it moves, is deleted or copied, but are not read as comments or subtasks |
+| Indented checkbox (spaces or tabs, a tab reaching the next fourth column) | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
+| Other indented line | Comment on the task above. That includes `- [[link]]`: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
 | `Archive/{project}.md` | Archived tasks |\n| Hidden file or folder (`.trash/`) | Not read; a new project cannot have a name starting with a dot |\n| Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence never closed counts as ordinary text |
 
 ## Behaviour
@@ -28,6 +28,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 - Every request re-reads the files; there is no cache.
 - Writers take turns on one lock (`vault_lock`, `one_writer`). It covers each read-then-write, including reading that adds IDs, the task routes, the assistant's actions, template import, backups and restore. It is held within this process only, so it does not stop Obsidian or a sync tool.
 - Every vault file is written with `write_atomic`: a hidden `.atreus-*.tmp` beside it, then a rename over it, so a crash leaves the old content or the new. The file keeps its mode (and owner, where allowed), a linked note is written through, and a read-only file is refused. A file that cannot be renamed over (a single-file mount: `EBUSY`, `EXDEV`) is written in place, which is not atomic. Archiving and moving write two files one after the other, not as one step.
+- While a task's comments are unchanged, the lines under it are kept as written. Changed comments are rewritten as `- ` bullets above the subtasks, which flattens any nesting among them.
 - Changing a task's section or project moves its whole block, including children. A moved, archived, unarchived or newly added task is written unindented, so a subtask leaves its parent; its subtasks are re-indented under it (`remove_task_from_file`, `add_task_to_file`). It goes at the top of its section, after any indented lines that start it, so it does not adopt them (`insert_under_heading`).
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 

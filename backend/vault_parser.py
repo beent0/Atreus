@@ -235,31 +235,21 @@ def ensure_block_ids_in_file(filepath: str, taken: set = None) -> bool:
     for i, line in enumerate(lines):
         if i in fenced:
             continue
-        stripped = line.strip()
-        indent_level = len(line) - len(line.lstrip(" "))
-        marker_idx = line.find("- [")
-        
-        # Check if this is a checkbox line
-        if marker_idx != -1 and marker_idx == indent_level:
-            sub = line[marker_idx:marker_idx+5]
-            if len(sub) >= 5 and sub[4] == ']':
-                # Check for block ID (at the end of the line)
-                words = stripped.split()
+        if _is_checkbox(line):
+            # Check for block ID (at the end of the line)
+            words = line.split()
+            last_word = words[-1]
+            has_id = last_word.startswith("^") and len(last_word) > 1
+            
+            if has_id and last_word[1:] in taken:
+                line = line.rstrip()[:-len(last_word)].rstrip()
                 has_id = False
-                if words:
-                    last_word = words[-1]
-                    if last_word.startswith("^") and len(last_word) > 1 and " " not in last_word:
-                        has_id = True
-                
-                if has_id and last_word[1:] in taken:
-                    line = line.rstrip()[:-len(last_word)].rstrip()
-                    has_id = False
-                if has_id:
-                    taken.add(last_word[1:])
-                else:
-                    block_id = generate_block_id()
-                    lines[i] = f"{line} ^{block_id}"
-                    modified = True
+            if has_id:
+                taken.add(last_word[1:])
+            else:
+                block_id = generate_block_id()
+                lines[i] = f"{line} ^{block_id}"
+                modified = True
                     
     if modified:
         write_atomic(filepath, "\n".join(lines) + "\n")
@@ -287,7 +277,7 @@ def parse_markdown_file(filepath: str, project_name: str,
         if line_idx in fenced:
             continue
         stripped = line.strip()
-        indent_level = len(line) - len(line.lstrip(" "))
+        indent_level = _indent(line)
         
         # Parse H2/H3 as sections
         if line.startswith("## ") or line.startswith("### "):
@@ -297,15 +287,10 @@ def parse_markdown_file(filepath: str, project_name: str,
             continue
             
         # Parse tasks
-        marker_idx = line.find("- [")
-        is_checkbox = False
-        completed = False
-        
-        if marker_idx != -1 and marker_idx == indent_level:
-            sub = line[marker_idx:marker_idx+5]
-            if len(sub) >= 5 and sub[4] == ']':
-                is_checkbox = True
-                completed = sub[3].lower() in ['x', 'v'] # support standard x
+        is_checkbox = _is_checkbox(line)
+        if is_checkbox:
+            marker_idx = line.find("- [")
+            completed = line[marker_idx+3].lower() in ['x', 'v'] # support standard x
                 
         if is_checkbox:
             section_override = None
@@ -656,8 +641,15 @@ def _indent(line: str) -> int:
     line = line.expandtabs(4)
     return len(line) - len(line.lstrip())
 
+# Any other mark needs a space after it, or a link such as "- [a](url)" would be a task.
+CHECKBOX = re.compile(r"\s*- \[(?:[ xXvV]\]|.\](?=\s|$))")
+
 def _is_checkbox(line: str) -> bool:
-    return re.match(r"\s*- \[.\]", line) is not None
+    return CHECKBOX.match(line) is not None
+
+def _prefix(line: str) -> str:
+    """A line's indentation, spaces or tabs, to write it back as it was."""
+    return line[:len(line) - len(line.lstrip())]
 
 def drop_rules(lines: List[str]) -> List[str]:
     """Subtasks left in a completed block, whose series now runs in the next occurrence."""
@@ -723,19 +715,19 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
         if i and task and (task["repeated"] or (task["completed"] and series(task) in running)):
             skipped = _indent(line)
             continue
-        if not task:  # a checkbox the parser does not read, such as a tab-indented one
+        if not task:  # a checkbox the parser does not read
             line = re.sub(r"- \[.\]", "- [ ]", line, count=1)
             line = re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", line)
             copied.append(re.sub(r"\^[\w-]+\s*$", lambda _: f"^{generate_block_id()}", line))
             continue
         again = {**task, "id": generate_block_id(), "completed": False, "completion_date": None,
-                 "repeated": False, "indent_level": len(line) - len(line.lstrip(" ")),
+                 "repeated": False, "indent_level": 0,
                  "section": None if i or task["parent_id"] else task["section"],
                  "due_date": _moved(task["due_date"], move),
                  "deadline": _moved(task["deadline"], move)}
         if i == 0 and not task["due_date"] and not re.match(r"\d{4}-", task["deadline"] or ""):
             again["due_date"] = following.isoformat()
-        copied.append(build_markdown_line(again))
+        copied.append(_prefix(line) + build_markdown_line(again))
     return copied
 
 @one_writer
@@ -798,19 +790,22 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     
     # The file knows a past occurrence; a client's copy of the task does not.
     source = old_project or project
-    if not repeat and os.path.exists(project_file(source)):
-        task["repeated"] = any(t["id"] == task_id and t["repeated"]
-                               for t in parse_markdown_file(project_file(source), source))
+    saved = None
+    if os.path.exists(project_file(source)):
+        saved = next((t for t in parse_markdown_file(project_file(source), source)
+                      if t["id"] == task_id), None)
+    if not repeat and saved:
+        task["repeated"] = saved["repeated"]
 
     # Handle project move
     if old_project and old_project != project:
         # 1. Remove from old project
-        removed_task, comments_and_subtasks = remove_task_from_file(old_project, task_id)
+        removed_task, children = remove_task_from_file(old_project, task_id)
         if not removed_task:
             return False
             
         # 2. Add to new project under correct section
-        add_task_to_file(task, comments_and_subtasks)
+        add_task_to_file(task, child_lines(task, children, saved))
         return True
         
     # Standard edit / toggle within the same file
@@ -836,38 +831,26 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
             
     if not stays_in_place(current_section, task.get("section")):
         # Move section: remove lines first, then re-add
-        removed_task, comments_and_subtasks = remove_task_from_file(project, task_id)
-        add_task_to_file(task, comments_and_subtasks)
+        removed_task, children = remove_task_from_file(project, task_id)
+        add_task_to_file(task, child_lines(task, children, saved))
         return True
         
     # Rebuild the main task line
-    # Preserve original indent level
-    task["indent_level"] = len(current_line) - len(current_line.lstrip(" "))
+    # Preserve original indentation
+    prefix = _prefix(current_line)
+    task["indent_level"] = _indent(current_line)
     # A subtask takes its parent's section, so its line carries no tag
-    new_task_line = build_markdown_line({**task, "section": None} if saved and saved["parent_id"] else task)
+    line_fields = {**task, "indent_level": 0}
+    if saved and saved["parent_id"]:
+        line_fields["section"] = None
+    new_task_line = prefix + build_markdown_line(line_fields)
     
-    # Replace the task line
-    lines[start_idx] = new_task_line
-    
-    # Update comments in markdown if they changed
-    # We remove the old comments (which are non-checkbox lines indented below start_idx) and insert new ones
-    # For simplicity, let's keep the existing comments and subtasks in place.
-    # If the user changed the comments, we can rebuild the comments block
-    existing_subtask_lines = subtask_lines(lines[start_idx + 1:end_idx + 1])
-            
-    # Rebuild comments block
-    new_comment_lines = []
-    task_indent = task["indent_level"]
-    comment_indent = " " * (task_indent + 2)
-    for comm in task.get("comments", []):
-        new_comment_lines.append(f"{comment_indent}- {comm}")
-        
-    # Replace lines between start_idx and end_idx
-    # Format: [new_task_line] + [new_comments] + [existing_subtasks]
-    replacement_lines = [new_task_line] + new_comment_lines + existing_subtask_lines
+    children = lines[start_idx + 1:end_idx + 1]
+    written = child_lines(task, children, saved, prefix)
+    replacement_lines = [new_task_line] + written
     if repeat:
         replacement_lines = (next_occurrence_lines(lines[start_idx:end_idx + 1], parsed, repeat)
-                             + [new_task_line] + new_comment_lines + drop_rules(existing_subtask_lines))
+                             + [new_task_line] + drop_rules(written))
     lines[start_idx:end_idx + 1] = replacement_lines
     
     write_atomic(filepath, "\n".join(lines) + "\n")
@@ -886,8 +869,9 @@ def insert_under_heading(lines: List[str], heading_idx: int, new_lines: List[str
     lines[at:at] = [""] + new_lines
 
 @one_writer
-def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
-    """Appends a top-level task to a project file under its target section."""
+def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
+    """Appends a top-level task to a project file under its target section.
+    `children` are the lines that go under it, by default its comments."""
     task = {**task, "indent_level": 0}  # an old indent would attach it to the task above
     project = task["project"]
     section = section_name(task.get("section"))
@@ -902,17 +886,10 @@ def add_task_to_file(task: Dict[str, Any], extra_lines: List[str] = None):
     lines = content.splitlines()
     task_line = build_markdown_line(task)
     
-    # Assemble lines to insert: task line + comments if any + extra lines (like subtasks)
-    insert_lines = [task_line]
-    
-    # Add comments if any
-    for comment in task.get("comments", []):
-        insert_lines.append(f"  - {comment}")
+    if children is None:
+        children = child_lines(task, [])
+    insert_lines = [task_line] + children
         
-    if extra_lines:
-        insert_lines.extend(extra_lines)
-        
-    # Find section header index
     wanted = (section, "Tasks") if section == "Default" else (section,)
     section_idx = next((i for i, name in headings(lines) if name in wanted), -1)
             
@@ -935,15 +912,23 @@ def subtask_lines(children: List[str]) -> List[str]:
     """A task's child lines without its own comments, which are written from the task itself."""
     fenced = fenced_lines(children)
     first = next((i for i, line in enumerate(children)
-                  if i not in fenced and line.lstrip().startswith("- [")), len(children))
-    # The parser does not read code blocks or tab-indented notes as comments, so they are kept here.
-    return [line for i, line in enumerate(children[:first])
-            if i in fenced or line.startswith("\t")] + children[first:]
+                  if i not in fenced and _is_checkbox(line)), len(children))
+    # The parser does not read code blocks as comments, so they are kept here.
+    return [line for i, line in enumerate(children[:first]) if i in fenced] + children[first:]
+
+def child_lines(task: Dict[str, Any], children: List[str], saved: Dict[str, Any] = None,
+                prefix: str = "") -> List[str]:
+    """The lines under a task. While its comments are those in the file (`saved`), the
+    lines stay as written; changed comments are written anew, above the subtasks."""
+    comments = task.get("comments", [])
+    if saved and comments == saved["comments"]:
+        return children
+    return [f"{prefix}  - {comment}" for comment in comments] + subtask_lines(children)
 
 def remove_task_from_file(project: str, task_id: str,
                           replacement: List[str] = ()) -> Tuple[bool, List[str]]:
     """Removes a task (and its children) from a markdown file.
-    Returns (success, its subtask lines, indented as under a top-level task)."""
+    Returns (success, the lines under it, indented as under a top-level task)."""
     filepath = project_file(project)
     
     if not os.path.exists(filepath):
@@ -958,17 +943,22 @@ def remove_task_from_file(project: str, task_id: str,
     if start_idx == -1:
         return False, []
         
-    # Extract child lines (comments and subtasks)
-    indent = len(lines[start_idx]) - len(lines[start_idx].lstrip(" "))
-    child_lines = [line[min(indent, len(line) - len(line.lstrip(" "))):]
-                   for line in subtask_lines(lines[start_idx+1:end_idx+1])]
+    # Extract child lines (comments and subtasks), without the task's own indentation
+    prefix = _prefix(lines[start_idx])
+
+    def outdent(line):
+        if line.startswith(prefix):
+            return line[len(prefix):]
+        return " " * max(_indent(line) - _indent(prefix), 0) + line.lstrip()
+
+    children = [outdent(line) for line in lines[start_idx+1:end_idx+1]]
     
     # Remove task block
     lines[start_idx:end_idx+1] = replacement
     
     write_atomic(filepath, "\n".join(lines) + "\n")
         
-    return True, child_lines
+    return True, children
 
 @one_writer
 def delete_task(project: str, task_id: str) -> bool:
@@ -1116,12 +1106,12 @@ def archive_task(project: str, task_id: str):
         task["completion_date"] = date.today().isoformat()
         
     # 2. Remove task from the project file
-    removed, comments_and_subtasks = remove_task_from_file(project, task_id, successor)
+    removed, children = remove_task_from_file(project, task_id, successor)
     if not removed:
         return False
         
     if plan:
-        comments_and_subtasks = drop_rules(comments_and_subtasks)
+        children = drop_rules(children)
 
     # 3. Add task to the Archive/{ProjectName}.md file!
     os.makedirs(os.path.dirname(archive_filepath), exist_ok=True)
@@ -1137,15 +1127,7 @@ def archive_task(project: str, task_id: str):
     lines = content.splitlines()
     task_line = build_markdown_line(task)
     
-    # Assemble lines to insert: task line + comments + comments/subtasks from the original file
-    insert_lines = [task_line]
-    
-    # Add comments if any
-    for comment in task.get("comments", []):
-        insert_lines.append(f"  - {comment}")
-        
-    if comments_and_subtasks:
-        insert_lines.extend(comments_and_subtasks)
+    insert_lines = [task_line] + children
         
     # Find the "Tasks" header or append to the bottom
     section_idx = next((i for i, name in headings(lines) if name in ("Tasks", "Default")), -1)
@@ -1209,10 +1191,10 @@ def unarchive_task(project: str, task_id: str) -> bool:
     task["completion_date"] = None
     
     # 1. Remove task from the Archive file
-    removed, comments_and_subtasks = remove_task_from_file(f"Archive/{project}", task_id)
+    removed, children = remove_task_from_file(f"Archive/{project}", task_id)
     if not removed:
         return False
         
-    add_task_to_file(task, comments_and_subtasks)
+    add_task_to_file(task, children)
     
     return True
