@@ -923,6 +923,28 @@ def remove_task_from_file(project: str, task_id: str,
     return True, child_lines
 
 @one_writer
+def duplicate_task(project: str, task_id: str):
+    """Copies a task's block, subtasks and all, below it under new IDs.
+    Returns the copy's ID, or None if there is no such task."""
+    filepath = project_file(project)
+    if not os.path.exists(filepath):
+        return None
+    ensure_block_ids_in_file(filepath)
+    with open(filepath, "r", encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    start_idx, end_idx = find_task_in_lines(lines, task_id)
+    if start_idx == -1:
+        return None
+
+    copy_id = generate_block_id()
+    copied = [re.sub(r"\^[\w-]+\s*$", lambda _: f"^{generate_block_id()}", line) if _is_checkbox(line) else line
+              for line in lines[start_idx:end_idx + 1]]
+    copied[0] = re.sub(r"\^[\w-]+$", f"^{copy_id}", copied[0])
+    lines[end_idx + 1:end_idx + 1] = copied
+    write_atomic(filepath, "\n".join(lines) + "\n")
+    return copy_id
+
+@one_writer
 def delete_task(project: str, task_id: str) -> bool:
     """Completely deletes a task and its comments/subtasks from a project."""
     success, _ = remove_task_from_file(project, task_id)

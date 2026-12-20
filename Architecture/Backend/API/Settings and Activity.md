@@ -14,6 +14,9 @@ sources:
 | `GET /api/stats?today=` | `completed_count`: the number of archived tasks; `completed_today`: those completed on `today` (the server's date if not sent), for the Today header ([[Views]]) |
 | `GET /api/activity` | Latest 50 actions |
 
+## Activity log
+Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchived`, `project_created`, `project_deleted`, `section_created`, `section_renamed`, `section_deleted`, `backup_created`, `backup_restored`, `template_exported` and `template_imported`. The app words each one in `describeActivity`; one it does not know is shown by its name.
+
 ## Settings
 `obsidian_vault_path`, `daily_goal`, `weekly_goal`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
@@ -30,7 +33,7 @@ With `OBSIDIAN_VAULT_PATH` set, a posted `obsidian_vault_path` is ignored and th
 Restore runs the same check ([[Backups and Templates#Restore]]).
 
 ## Where they live
-`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`).
+`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`). Backups hold a copy ([[Backups and Templates]]).
 
 The server address used by the client is not one of these: it is kept in the browser (see [[Sync]]).
 
