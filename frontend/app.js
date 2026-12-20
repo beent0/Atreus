@@ -2859,6 +2859,35 @@ async function triggerRestoreBackup(filename) {
     }
 }
 
+// ================= KEYBOARD SHORTCUTS =================
+// `g` then a letter goes to a view. The navigation buttons name their keys in index.html.
+const GO_KEYS = {
+    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', m: 'matrix', w: 'workload',
+    f: 'filters', a: 'analytics', b: 'backups', s: 'settings',
+};
+const GO_WAIT_MS = 1500;
+let goPressedAt = 0;
+
+async function handleShortcut(e) {
+    // Not while typing or under a dialog, and never over the browser's own keys.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || overlays.length
+            || e.target.closest('input, textarea, select, [contenteditable]')) return;
+    const going = Date.now() - goPressedAt < GO_WAIT_MS;
+    goPressedAt = 0;
+    if (going && GO_KEYS[e.key]) {
+        switchView(GO_KEYS[e.key]);
+    } else if (e.key === 'g') {
+        goPressedAt = Date.now();
+    } else if (e.key === 'n') {
+        e.preventDefault(); // or the letter lands in the title
+        openAddTaskModal();
+    } else if (e.key === '/') {
+        e.preventDefault();
+        await switchView('filters');
+        document.getElementById('filter-query-input').focus();
+    }
+}
+
 // ================= EVENT LISTENERS SETUP =================
 function setupEventListeners() {
     // Sidebar navigation
@@ -2890,6 +2919,7 @@ function setupEventListeners() {
     });
     
     setupRescheduleSheet();
+    document.addEventListener('keydown', handleShortcut);
     
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();

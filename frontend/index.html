@@ -39,7 +39,7 @@
             </div>
 
             <!-- Quick Add Button -->
-            <button class="btn btn-quick-add" id="sidebar-quick-add-btn">
+            <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
                 <i class="fa-solid fa-plus"></i> Add Task
             </button>
 
@@ -47,39 +47,39 @@
             <nav class="sidebar-nav">
                 <ul class="nav-list">
                     <li>
-                        <button type="button" class="nav-item active" data-view="inbox" id="nav-inbox">
+                        <button type="button" class="nav-item active" data-view="inbox" id="nav-inbox" aria-keyshortcuts="g i" title="Shortcut: g i">
                             <i class="fa-solid fa-inbox"></i>
                             <span>Inbox</span>
                             <span class="badge count-badge" id="badge-inbox-count">0</span>
                         </button>
                     </li>
                     <li>
-                        <button type="button" class="nav-item" data-view="today" id="nav-today">
+                        <button type="button" class="nav-item" data-view="today" id="nav-today" aria-keyshortcuts="g t" title="Shortcut: g t">
                             <i class="fa-solid fa-calendar-day"></i>
                             <span>Today</span>
                             <span class="badge count-badge" id="badge-today-count">0</span>
                         </button>
                     </li>
                     <li>
-                        <button type="button" class="nav-item" data-view="upcoming" id="nav-upcoming">
+                        <button type="button" class="nav-item" data-view="upcoming" id="nav-upcoming" aria-keyshortcuts="g u" title="Shortcut: g u">
                             <i class="fa-solid fa-calendar-days"></i>
                             <span>Upcoming</span>
                         </button>
                     </li>
                     <li>
-                        <button type="button" class="nav-item" data-view="calendar" id="nav-calendar">
+                        <button type="button" class="nav-item" data-view="calendar" id="nav-calendar" aria-keyshortcuts="g c" title="Shortcut: g c">
                             <i class="fa-solid fa-calendar-week"></i>
                             <span>Calendar</span>
                         </button>
                     </li>
                     <li>
-                        <button type="button" class="nav-item" data-view="matrix" id="nav-matrix">
+                        <button type="button" class="nav-item" data-view="matrix" id="nav-matrix" aria-keyshortcuts="g m" title="Shortcut: g m">
                             <i class="fa-solid fa-table-cells-large icon-matrix"></i>
                             <span>Priority Matrix</span>
                         </button>
                     </li>
                     <li>
-                        <button type="button" class="nav-item" data-view="workload" id="nav-workload">
+                        <button type="button" class="nav-item" data-view="workload" id="nav-workload" aria-keyshortcuts="g w" title="Shortcut: g w">
                             <i class="fa-solid fa-calendar-check"></i>
                             <span>Workload</span>
                         </button>
@@ -105,7 +105,7 @@
             <div class="sidebar-footer" style="padding: 16px; border-top: 1px solid var(--border-color);">
                 <ul class="nav-list" style="margin: 0; padding: 0; list-style: none;">
                     <li>
-                        <button type="button" class="nav-item" data-view="settings" id="nav-settings">
+                        <button type="button" class="nav-item" data-view="settings" id="nav-settings" aria-keyshortcuts="g s" title="Shortcut: g s">
                             <i class="fa-solid fa-gear"></i>
                             <span>Settings</span>
                         </button>
@@ -119,19 +119,19 @@
                         <!-- Popover Menu -->
                         <ul class="view-more-popover" id="view-more-popover" style="display: none; position: absolute; bottom: calc(100% + 8px); left: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); box-shadow: var(--shadow-premium); min-width: 190px; padding: 6px 0; margin: 0; list-style: none; z-index: 1000;">
                             <li>
-                                <button type="button" class="nav-item" data-view="filters" id="nav-filters" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
+                                <button type="button" class="nav-item" data-view="filters" id="nav-filters" aria-keyshortcuts="g f" title="Shortcut: g f" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
                                     <i class="fa-solid fa-tags"></i>
                                     <span>Filters & Tags</span>
                                 </button>
                             </li>
                             <li>
-                                <button type="button" class="nav-item" data-view="analytics" id="nav-analytics" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
+                                <button type="button" class="nav-item" data-view="analytics" id="nav-analytics" aria-keyshortcuts="g a" title="Shortcut: g a" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
                                     <i class="fa-solid fa-box-archive"></i>
                                     <span>Archive & Activity</span>
                                 </button>
                             </li>
                             <li>
-                                <button type="button" class="nav-item" data-view="backups" id="nav-backups" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
+                                <button type="button" class="nav-item" data-view="backups" id="nav-backups" aria-keyshortcuts="g b" title="Shortcut: g b" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
                                     <i class="fa-solid fa-database"></i>
                                     <span>Backups</span>
                                 </button>
