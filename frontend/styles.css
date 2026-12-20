@@ -234,6 +234,9 @@ body {
     color: var(--text-secondary);
 }
 
+/* A count of zero is left out, not drawn as an empty pill. */
+.badge:empty { display: none; }
+
 /* Sidebar Projects List */
 .sidebar-section {
     padding: 0 16px;
