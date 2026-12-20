@@ -33,7 +33,7 @@ The edit form shows one date (`due_date`) and one time (`due_time`, else the tim
 Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
 
 ## Saving
-Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. The toast says how it went (`sayChange`, `reportChanges`). The task and project forms show a refusal above their buttons and stay open, and Save is off until the server has answered.
+Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. The toast says how it went (`sayChange`, `reportChanges`). The task and project forms show a refusal above their buttons and stay open, and Save is off until the server has answered. Until then the form cannot be dismissed either (Cancel, the close button, `Escape`, the backdrop, Back), and a save waits 20 s at most (`SAVE_TIMEOUT_MS`). The task form is read in full before the first wait, and a late answer closes only the form it was sent from (`forms`).
 
 ## Layout and colour
 - The sidebar, main header and sync banner never shrink; only `.viewport` takes the leftover space and scrolls.

@@ -218,11 +218,17 @@ function hideSyncBanner() {
 
 // ================= API WRAPPERS =================
 // Sends a change. The server's reply, or `{error}` saying why nothing was changed.
+// A form cannot be closed while it saves, so no save may wait for ever.
+const SAVE_TIMEOUT_MS = 20000;
+
 // `keepalive` lets the request outlive a page that is closing.
 async function sendChange(path, body, method = 'POST', keepalive = false) {
     try {
-        const res = await fetch(`${API_BASE}${path}`, body === undefined ? { method, keepalive }
-            : { method, keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const options = { method, keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) };
+        if (body !== undefined) {
+            Object.assign(options, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        }
+        const res = await fetch(`${API_BASE}${path}`, options);
         const result = await res.json().catch(() => ({}));
         if (res.ok && result.status === 'success') return result;
         // The server wraps some refusals as "400: …".
@@ -2643,6 +2649,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 }
 
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
+    newForm('task');
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add New Task";
     document.getElementById('task-input-id').value = '';
@@ -2782,6 +2789,7 @@ async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     
+    newForm('task');
     activeEditingTask = structuredClone(task);
     draftComments = [...(task.comments || [])];
     
@@ -2870,6 +2878,34 @@ function showFormError(id, message) {
     el.hidden = !message;
 }
 
+// Each opening of a form is a new instance. A save closes only the one it was sent from, and
+// that one cannot be dismissed until the server has answered.
+const forms = { task: { opened: 0, saving: null }, project: { opened: 0, saving: null } };
+
+function isSaving(name) {
+    return forms[name].saving === forms[name].opened;
+}
+
+function newForm(name) {
+    forms[name].opened++;
+    document.querySelector(`#${name}-form [type="submit"]`).disabled = false;
+}
+
+// Marks the open form as saving. The answer says whether it is still the one on screen.
+function startSaving(name) {
+    const instance = forms[name].opened;
+    const button = document.querySelector(`#${name}-form [type="submit"]`);
+    forms[name].saving = instance;
+    button.disabled = true;
+    showFormError(`${name}-form-error`, '');
+    return () => {
+        if (forms[name].opened !== instance) return false;
+        forms[name].saving = null;
+        button.disabled = false;
+        return true;
+    };
+}
+
 // What the task form holds, to tell whether closing it would lose something.
 let taskFormAsOpened = '';
 
@@ -2883,16 +2919,17 @@ function taskFormValues() {
 // Closing by hand (Escape, backdrop, Cancel, Back) asks before it drops changes. Back has
 // taken the overlay off the stack by then, so a refusal puts it on again.
 function dismiss(name, changed, close) {
-    if (!changed || confirm('Discard your unsaved changes?')) close();
+    const saving = isSaving(name);
+    if (!saving && (!changed() || confirm('Discard your unsaved changes?'))) close();
     else openOverlay(name, () => dismiss(name, changed, close));
 }
 
 function dismissTaskModal() {
-    dismiss('task', taskFormValues() !== taskFormAsOpened, closeTaskModal);
+    dismiss('task', () => taskFormValues() !== taskFormAsOpened, closeTaskModal);
 }
 
 function dismissProjectModal() {
-    dismiss('project', Boolean(document.getElementById('project-input-name').value.trim()), closeProjectModal);
+    dismiss('project', () => Boolean(document.getElementById('project-input-name').value.trim()), closeProjectModal);
 }
 
 // Escape and a press on the backdrop close the form they belong to.
@@ -3082,13 +3119,10 @@ function setupEventListeners() {
     };
     
     // Task modal submit
-    const saveButton = document.getElementById('btn-task-modal-save');
     document.getElementById('task-form').onsubmit = async (e) => {
         e.preventDefault();
-        if (saveButton.disabled) return; // the last save is not answered yet
+        if (isSaving('task')) return; // the last save is not answered yet
         quickAddIntoForm(); // Enter submits without leaving the title
-        saveButton.disabled = true;
-        showFormError('task-form-error', '');
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
         const isNew = !document.getElementById('task-input-id').value;
@@ -3104,20 +3138,6 @@ function setupEventListeners() {
         const project = document.getElementById('task-input-project').value;
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
-        
-        await finishDeletions();
-        // Ensure section exists in the project Markdown file
-        if (section !== 'Default') {
-            try {
-                await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: section })
-                });
-            } catch (secErr) {
-                console.error("Error creating section on submit:", secErr);
-            }
-        }
         
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
@@ -3142,19 +3162,40 @@ function setupEventListeners() {
             indent_level: activeEditingTask ? activeEditingTask.indent_level : 0
         };
         
-        const added = !activeEditingTask; // closing the form forgets it
-        if (!added && !await mayOverwrite(activeEditingTask)) {
-            saveButton.disabled = false;
+        // Everything is read from the form by now: it may be gone after a wait.
+        const opened = activeEditingTask;
+        const added = !opened;
+        const finishSaving = startSaving('task');
+        
+        await finishDeletions();
+        // Ensure section exists in the project Markdown file
+        if (section !== 'Default') {
+            try {
+                await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: section }),
+                    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS)
+                });
+            } catch (secErr) {
+                console.error("Error creating section on submit:", secErr);
+            }
+        }
+        
+        if (opened && !await mayOverwrite(opened)) {
+            finishSaving();
             return;
         }
         const result = await sendChange('/tasks', taskPayload);
-        saveButton.disabled = false;
+        const stillOpen = finishSaving();
         if (result.error) {
-            showFormError('task-form-error', `The task was not saved: ${result.error}.`
-                + (result.error === 'the server did not answer' ? ' Check the server address in Settings.' : ''));
+            const message = `The task was not saved: ${result.error}.`
+                + (result.error === 'the server did not answer' ? ' Check the server address in Settings.' : '');
+            if (stillOpen) showFormError('task-form-error', message);
+            else reportChanges(null, message);
             return;
         }
-        closeTaskModal();
+        if (stillOpen) closeTaskModal();
         if (added) commitPending(); // its Undo would be written over
         reportChanges(added ? addedMessage(taskPayload) : `Saved \u201c${title}\u201d`);
         await syncAllData();
@@ -3174,6 +3215,7 @@ function setupEventListeners() {
     // Add Project Modal binds
     document.getElementById('add-project-btn').onclick = () => {
         document.getElementById('project-input-name').value = '';
+        newForm('project');
         showFormError('project-form-error', '');
         document.getElementById('project-modal').style.display = 'flex';
         openOverlay('project', dismissProjectModal);
@@ -3188,21 +3230,21 @@ function setupEventListeners() {
         const name = document.getElementById('project-input-name').value.trim();
         if (!name) return;
         
-        const button = e.target.querySelector('[type="submit"]');
-        if (button.disabled) return;
-        button.disabled = true;
-        showFormError('project-form-error', '');
+        if (isSaving('project')) return;
+        const finishSaving = startSaving('project');
         await finishDeletions();
         const result = await sendChange('/projects', { name });
-        button.disabled = false;
+        const stillOpen = finishSaving();
         if (result.error) {
-            showFormError('project-form-error', `The project was not created: ${result.error}.`);
+            const message = `The project was not created: ${result.error}.`;
+            if (stillOpen) showFormError('project-form-error', message);
+            else reportChanges(null, message);
             return;
         }
-        closeProjectModal();
+        if (stillOpen) closeProjectModal();
         reportChanges(`Created \u201c${name}\u201d`);
         await syncAllData();
-        switchView('project', name);
+        if (stillOpen) switchView('project', name);
     };
     
     // Filter desk buttons
