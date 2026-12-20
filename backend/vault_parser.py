@@ -326,12 +326,10 @@ def parse_markdown_file(filepath: str, project_name: str,
                     task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
                     
             # 3c. Parse Section Override (like [section:: In Progress] from archive files)
-            if "[section::" in task_text:
-                start = task_text.find("[section::")
-                end = task_text.find("]", start)
-                if end != -1:
-                    section_override = task_text[start+10:end].strip()
-                    task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
+            match = SECTION_TAG.search(task_text)
+            if match:
+                section_override = match[1].replace("\\]", "]").strip()
+                task_text = task_text[:match.start()].strip() + " " + task_text[match.end():].strip()
                     
             # A recurring task's past occurrence: its successor carries the rule.
             repeated = "[repeated::" in task_text
@@ -524,6 +522,13 @@ def section_name(value: str) -> str:
     """The section a value names; a blank one means Default."""
     return (value or "").strip() or "Default"
 
+# A "]" in the name is written "\]", so it does not end the tag.
+SECTION_TAG = re.compile(r"\[section::((?:\\\]|[^\]])*)\]")
+
+def section_tag(name: str) -> str:
+    escaped = name.replace("]", "\\]")
+    return f"[section:: {escaped}]"
+
 def stays_in_place(current: str, target: str) -> bool:
     """Whether saving with `target` leaves a task under its current heading.
     Default is written under `## Tasks`, but asking for Tasks still moves a task with no heading there."""
@@ -581,7 +586,7 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
     sec = ""
     section = section_name(task.get("section"))
     if section not in ("Default", "Tasks"):
-        sec = f" [section:: {section}]"
+        sec = f" {section_tag(section)}"
         
     return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}"
 
@@ -1003,7 +1008,9 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
                 
     # Task lines repeat their section, which would otherwise keep the old name
     if modified:
-        lines = [line.replace(f"[section:: {old_name}]", f"[section:: {new_name}]") for line in lines]
+        # Also the unescaped form, as written before "]" was escaped.
+        for old_tag in (section_tag(old_name), f"[section:: {old_name}]"):
+            lines = [line.replace(old_tag, section_tag(new_name)) for line in lines]
                 
     if modified:
         write_atomic(filepath, "\n".join(lines) + "\n")
