@@ -7,8 +7,9 @@ sources:
 
 # Input
 
-Two text mini-languages, both parsed in the browser:
+Two text mini-languages, both parsed in the browser, and the keys that reach them:
 - [[Quick Add Syntax]]: turns a typed title into task fields
 - [[Filter Syntax]]: selects tasks in Filters & Tags
+- [[Keyboard Shortcuts]]: add, search and change view
 
 Up: [[Frontend]]
