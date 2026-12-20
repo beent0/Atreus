@@ -193,8 +193,9 @@ def project_file(name: str, base: str = None) -> str:
     return path
 
 @one_writer
-def ensure_block_ids_in_file(filepath: str) -> bool:
-    """Reads a markdown file, adds a unique block ID to tasks without one, writes back."""
+def ensure_block_ids_in_file(filepath: str, taken: set = None) -> bool:
+    """Gives every task in a file its own block ID, and writes it back if any changed.
+    A copied line carries its ID along, so a later one, or one in `taken`, gets a new ID."""
     if not os.path.exists(filepath):
         return False
         
@@ -203,6 +204,7 @@ def ensure_block_ids_in_file(filepath: str) -> bool:
         
     lines = content.splitlines()
     modified = False
+    taken = set() if taken is None else taken
     
     for i, line in enumerate(lines):
         stripped = line.strip()
@@ -221,7 +223,12 @@ def ensure_block_ids_in_file(filepath: str) -> bool:
                     if last_word.startswith("^") and len(last_word) > 1 and " " not in last_word:
                         has_id = True
                 
-                if not has_id:
+                if has_id and last_word[1:] in taken:
+                    line = line.rstrip()[:-len(last_word)].rstrip()
+                    has_id = False
+                if has_id:
+                    taken.add(last_word[1:])
+                else:
                     block_id = generate_block_id()
                     lines[i] = f"{line} ^{block_id}"
                     modified = True
@@ -441,25 +448,33 @@ def get_all_tasks() -> List[Dict[str, Any]]:
     """Scans all Markdown files in the vault and aggregates tasks, excluding the Archive folder."""
     vault_path = get_vault_path()
     all_tasks = []
-    
+    taken, seen_files = set(), set()
+
+    notes = []
     for root, dirs, files in os.walk(vault_path):
         # Exclude Archive directory
         if "Archive" in root.split(os.sep):
             continue
-            
         for f in files:
             if f.endswith(".md"):
                 filepath = os.path.join(root, f)
                 # Compute project name relative to vault path
-                rel_path = os.path.relpath(filepath, vault_path)
-                project_name = os.path.splitext(rel_path)[0]
-                
-                try:
-                    tasks = parse_markdown_file(filepath, project_name)
-                    all_tasks.extend(tasks)
-                except Exception as e:
-                    print(f"Error parsing {filepath}: {e}")
-                    
+                project_name = os.path.splitext(os.path.relpath(filepath, vault_path))[0]
+                notes.append((project_name, filepath))
+
+    # In name order, so the same one of two copies keeps the ID each time.
+    for project_name, filepath in sorted(notes):
+        try:
+            found = os.stat(filepath)
+            # A second link to a note already read is not a copy of its tasks.
+            if (found.st_dev, found.st_ino) not in seen_files:
+                seen_files.add((found.st_dev, found.st_ino))
+                with vault_lock:
+                    ensure_block_ids_in_file(filepath, taken)
+            all_tasks.extend(parse_markdown_file(filepath, project_name))
+        except Exception as e:
+            print(f"Error parsing {filepath}: {e}")
+
     return all_tasks
 
 def get_projects() -> List[Dict[str, Any]]:

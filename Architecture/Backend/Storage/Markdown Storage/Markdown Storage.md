@@ -24,7 +24,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 
 ## Behaviour
 - A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place; a task with no heading saved as `Tasks` moves under it (`stays_in_place`).
-- **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one.
+- **Reading writes**: parsing a file first appends a `^blockid` to any task lacking one. A copied line brings its ID, so a later task in the same note with that ID gets a new one; listing all tasks does the same across notes, in name order. A second link to the same file is not a copy.
 - Every request re-reads the files; there is no cache.
 - Writers take turns on one lock (`vault_lock`, `one_writer`). It covers each read-then-write, including reading that adds IDs, the task routes, the assistant's actions, template import, backups and restore. It is held within this process only, so it does not stop Obsidian or a sync tool.
 - Every vault file is written with `write_atomic`: a hidden `.atreus-*.tmp` beside it, then a rename over it, so a crash leaves the old content or the new. The file keeps its mode (and owner, where allowed), a linked note is written through, and a read-only file is refused. A file that cannot be renamed over (a single-file mount: `EBUSY`, `EXDEV`) is written in place, which is not atomic. Archiving and moving write two files one after the other, not as one step.
