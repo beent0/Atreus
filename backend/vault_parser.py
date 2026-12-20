@@ -505,14 +505,45 @@ def block_id(task_id: str) -> str:
 def marked_id(task_id: str, project: str) -> str:
     return f"{task_id}~{zlib.crc32(project.encode()):08x}"
 
+class StaleTask(Exception):
+    """An ID that no longer says which task is meant: the app's copy is out of date."""
+    def __init__(self):
+        super().__init__("The task changed meanwhile")
+
+def own_id(task_id: str, project: str) -> str:
+    """The ID as written in `project`, refusing one marked for another note."""
+    plain = block_id(task_id)
+    if plain != task_id and marked_id(plain, project) != task_id:
+        raise StaleTask()
+    return plain
+
+def find_saved(tasks: List[Dict[str, Any]], task_id: str, project: str = None,
+               loaded_from: str = None):
+    """The task an ID from the app names, or None if no task has it. `loaded_from` is the
+    note the app read it from, and `project` where it says the task is, or is to go.
+    Raises StaleTask when the ID no longer says which task is meant."""
+    plain = block_id(task_id)
+    same = [t for t in tasks if block_id(t["id"]) == plain]
+    if plain != task_id:  # marked, so it names one note
+        for task in same:
+            if marked_id(plain, task["project"]) == task_id:
+                return task
+        raise StaleTask()
+    here = [t for t in same if t["project"] == (loaded_from or project)]
+    if here:
+        return here[0]
+    if not same:
+        return None
+    if loaded_from is None and len(same) == 1:
+        return same[0]
+    raise StaleTask()
+
 def find_task(tasks: List[Dict[str, Any]], task_id: str, project: str = None):
-    """The task an ID from the app names, or None. A plain ID that two notes now
-    share, as a client may still hold, is looked for in `project`."""
-    for task in tasks:
-        if task["id"] == task_id or marked_id(block_id(task["id"]), task["project"]) == task_id:
-            return task
-    return next((t for t in tasks
-                 if block_id(t["id"]) == task_id and t["project"] == project), None)
+    """`find_saved`, for where an unclear ID only means there is nothing to name."""
+    try:
+        return find_saved(tasks, task_id, project)
+    except StaleTask:
+        return None
 
 def _mark_shared_ids(tasks: List[Dict[str, Any]]):
     notes = {}
@@ -786,11 +817,11 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
     return copied
 
 @one_writer
-def set_completed(task_id: str, completed: bool = None):
+def set_completed(task_id: str, completed: bool = None, project: str = None):
     """Ticks or unticks a task, or flips it. Ticking a recurring one adds its next occurrence in
     its place, which takes the rule with it, so ticking it again adds no other.
     Returns (the task or None, the next occurrence's date or None)."""
-    task = find_task(get_all_tasks(), task_id)
+    task = find_saved(get_all_tasks(), task_id, project, project)
     if not task:
         return None, None
     completed = not task["completed"] if completed is None else completed
@@ -840,7 +871,7 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     """Saves a task back to its markdown file, supporting project and section changes.
     `repeat`, from `plan_repeat`, puts the next occurrence above it in the same write."""
     project = task["project"]
-    task_id = block_id(task["id"])
+    task_id = own_id(task["id"], old_project or project)
     task = {**task, "id": task_id}
     # Checked before a move takes the task out of its old project.
     filepath = project_file(project)
@@ -1039,6 +1070,7 @@ def remove_task_from_file(project: str, task_id: str,
 def duplicate_task(project: str, task_id: str):
     """Copies a task's block, subtasks and all, below it under new IDs.
     Returns the copy's ID, or None if there is no such task."""
+    task_id = own_id(task_id, project)
     filepath = project_file(project)
     if not os.path.exists(filepath):
         return None
@@ -1063,6 +1095,7 @@ def duplicate_task(project: str, task_id: str):
 @one_writer
 def delete_task(project: str, task_id: str) -> bool:
     """Completely deletes a task and its comments/subtasks from a project."""
+    task_id = own_id(task_id, project)
     success, _ = remove_task_from_file(project, task_id)
     return success
 
@@ -1173,7 +1206,7 @@ def archive_task(project: str, task_id: str):
     """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md.
     A recurring task still open leaves its next occurrence behind.
     Returns False if there is no such task, else {"next_due": date or None}."""
-    task_id = block_id(task_id)
+    task_id = own_id(task_id, project)
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
     filepath = project_file(project)
@@ -1274,7 +1307,7 @@ def get_archived_tasks() -> List[Dict[str, Any]]:
 @one_writer
 def unarchive_task(project: str, task_id: str) -> bool:
     """Moves a task (and its children/comments) from Archive/{ProjectName}.md back to {ProjectName}.md."""
-    task_id = block_id(task_id)
+    task_id = own_id(task_id, project)
     vault_path = get_vault_path()
     archive_dir = os.path.join(vault_path, "Archive")
     archive_filepath = project_file(project, archive_dir)

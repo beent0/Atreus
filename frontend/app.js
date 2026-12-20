@@ -225,11 +225,16 @@ function hideSyncBanner() {
     if (banner) banner.style.display = 'none';
 }
 
+// What a 409 means: the app's copy of a task no longer says which one is meant.
+const TASK_CHANGED = 'It changed meanwhile: close it, and open it again from the list.';
+
 // ================= API WRAPPERS =================
 async function syncAllData() {
     try {
         const tasksRes = await fetch(`${API_BASE}/tasks`);
-        state.tasks = hideCompleting(await tasksRes.json());
+        // A save says which note its task was read from, as two notes may share an ID.
+        const loaded = (await tasksRes.json()).map(t => ({ ...t, loaded_from: t.project }));
+        state.tasks = hideCompleting(loaded);
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = await projRes.json();
@@ -977,10 +982,8 @@ function renderSidebar() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(task)
                 });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
+                if (res.status === 409) alert(TASK_CHANGED);
+                await syncAllData();
             } catch (err) {
                 console.error(`Error moving task to project ${p.name} via drag-and-drop:`, err);
             }
@@ -1146,10 +1149,8 @@ function renderTasksList(taskList) {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(task)
                 });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
+                if (res.status === 409) alert(TASK_CHANGED);
+                await syncAllData();
             } catch (err) {
                 console.error("Error updating section on drop:", err);
             }
@@ -1580,10 +1581,8 @@ function renderUpcomingTimeline() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(task)
                 });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
+                if (res.status === 409) alert(TASK_CHANGED);
+                await syncAllData();
             } catch (err) {
                 console.error("Error updating due date on drop in timeline:", err);
             }
@@ -1770,10 +1769,8 @@ function renderCalendar() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(task)
                 });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
+                if (res.status === 409) alert(TASK_CHANGED);
+                await syncAllData();
             } catch (err) {
                 console.error("Error updating due date on drop in calendar:", err);
             }
@@ -2308,15 +2305,25 @@ let toastUndo = null; // what the toast's Undo button does
 let committing = Promise.resolve(); // settles when every completion sent so far is on the server
 let saving = null; // the task change being saved
 
+// Whether two copies are of one task. An ID shared by two notes carries a mark of its
+// note, which goes when the ID stops being shared.
+function sameTask(a, b) {
+    const plain = id => id.replace(/~[0-9a-f]{8}$/, '');
+    return a.project === b.project && plain(a.id) === plain(b.id);
+}
+
 // The tasks to show while a completion is waiting.
 function applyPendingCompletion(tasks, pending) {
-    return pending ? tasks.filter(t => t.id !== pending.task.id) : tasks;
+    return pending ? tasks.filter(t => !sameTask(t, pending.task)) : tasks;
 }
 
 // Every completion not yet on the server, kept up to date with where its task is now.
 function hideCompleting(tasks) {
     completing.forEach(entry => {
-        entry.task = tasks.find(t => t.id === entry.task.id) || entry.task;
+        // Failing that, the same ID and title elsewhere is the task moved.
+        entry.task = tasks.find(t => sameTask(t, entry.task))
+            || tasks.find(t => t.id === entry.task.id && t.title === entry.task.title)
+            || entry.task;
         tasks = applyPendingCompletion(tasks, entry);
     });
     return tasks;
@@ -2330,7 +2337,7 @@ function renderTasksChanged() {
 
 function restoreTask(entry) {
     completing.delete(entry);
-    if (!state.tasks.some(t => t.id === entry.task.id)) state.tasks.push(entry.task);
+    if (!state.tasks.some(t => sameTask(t, entry.task))) state.tasks.push(entry.task);
     renderTasksChanged();
 }
 
@@ -2342,11 +2349,10 @@ async function toggleTaskComplete(taskId) {
         return;
     }
     try {
-        const res = await fetch(`${API_BASE}/tasks/${taskId}/toggle`, { method: 'POST' });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
+        const url = `${API_BASE}/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}`;
+        const res = await fetch(url, { method: 'POST' });
+        if (res.status === 409) alert(TASK_CHANGED);
+        await syncAllData();
     } catch (err) {
         console.error("Error uncompleting task:", err);
     }
@@ -2399,7 +2405,7 @@ async function sendCompletion(entry, keepalive) {
     const { id, project, title } = entry.task;
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
-        : `${API_BASE}/tasks/${id}/toggle`;
+        : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}`;
     // Toggling a task that was completed elsewhere meanwhile would reopen it.
     let done = !entry.archive && entry.task.completed;
     let nextDue = null; // of a recurring task
@@ -2535,10 +2541,8 @@ async function triggerDeleteTask(project, taskId) {
     if (!confirm("Are you sure you want to permanently delete this task line from your Obsidian note?")) return;
     try {
         const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(project)}/${taskId}`, { method: 'DELETE' });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
+        if (res.status === 409) alert(TASK_CHANGED);
+        await syncAllData();
     } catch (err) {
         console.error(err);
     }
@@ -3044,7 +3048,8 @@ function setupEventListeners() {
             project,
             section,
             comments,
-            indent_level: activeEditingTask ? activeEditingTask.indent_level : 0
+            indent_level: activeEditingTask ? activeEditingTask.indent_level : 0,
+            loaded_from: activeEditingTask?.loaded_from
         };
         
         try {
@@ -3054,7 +3059,10 @@ function setupEventListeners() {
                 body: JSON.stringify(taskPayload)
             });
             const result = await res.json();
-            if (result.status === 'success') {
+            if (res.status === 409) {
+                alert(`The task was not saved. ${TASK_CHANGED}`);
+                await syncAllData();
+            } else if (result.status === 'success') {
                 const added = !activeEditingTask; // closing the form forgets it
                 closeTaskModal();
                 if (added) {
@@ -3304,10 +3312,8 @@ function setupEventListeners() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(task)
                 });
-                const result = await res.json();
-                if (result.status === 'success') {
-                    await syncAllData();
-                }
+                if (res.status === 409) alert(TASK_CHANGED);
+                await syncAllData();
             } catch (err) {
                 console.error("Error moving task to Inbox via drag-and-drop:", err);
             }
@@ -3512,10 +3518,8 @@ async function updateTaskSingleField(taskId, updates) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(taskPayload)
         });
-        const result = await res.json();
-        if (result.status === 'success') {
-            await syncAllData();
-        }
+        if (res.status === 409) alert(TASK_CHANGED);
+        await syncAllData();
     } catch (err) {
         console.error("Error updating task field:", err);
     }
