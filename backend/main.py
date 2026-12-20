@@ -866,7 +866,8 @@ Be helpful, concise, and focused on maximum productivity. Your responses are ren
 
 @one_writer
 def parse_and_execute_assistant_actions(response_text: str) -> str:
-    pattern = r"\[ACTION:\s*(\w+)\s*\|\s*([^\]]+)\]"
+    # A value may hold a pair of brackets, as in "Fix [bug] today".
+    pattern = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
     actions = re.findall(pattern, response_text)
     
     for action_type, params_str in actions:
