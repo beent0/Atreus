@@ -24,7 +24,7 @@ Deleting a task, section or project asks first, naming it and how many subtasks 
 ## Completing and Undo
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
 The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
-- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitCompletion` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
+- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
 - One completion can be undone at a time: a new one commits the one before.
 - Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done.
 - Hiding or leaving the page commits at once, with a `keepalive` request.
