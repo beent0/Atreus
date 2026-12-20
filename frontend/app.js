@@ -1669,6 +1669,12 @@ function renderTasksListIntoFlow(taskList, flowEl, impliedDate = null) {
 let calendarCurrentDate = new Date();
 let calendarSelectedDate = null; // the day listed under the grid on a phone
 
+// The day a task's hard deadline falls on, if it has one.
+function deadlineDay(task) {
+    if (!task.is_deadline && !task.deadline) return null;
+    return /^\d{4}-\d{2}-\d{2}/.exec(task.deadline || '')?.[0] || task.due_date;
+}
+
 function renderCalendar() {
     const gridEl = document.getElementById('calendar-grid-days');
     gridEl.innerHTML = '';
@@ -1736,6 +1742,13 @@ function renderCalendar() {
             count.className = 'cal-day-count';
             count.textContent = dayTasks.length;
             cell.appendChild(count);
+        }
+        if (state.tasks.some(t => !t.completed && deadlineDay(t) === dateStr)) {
+            const mark = document.createElement('span');
+            mark.className = 'cal-day-deadline';
+            mark.setAttribute('role', 'img');
+            mark.setAttribute('aria-label', 'Deadline');
+            cell.appendChild(mark);
         }
         
         dayTasks.forEach(task => {
@@ -1827,7 +1840,8 @@ function renderCalendarDayPanel() {
         .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     document.getElementById('cal-day-add').onclick = () => openAddTaskModal(date);
     
-    const tasks = state.tasks.filter(t => t.due_date === date);
+    // A deadline can fall after the day its task is due; the marked day lists it too.
+    const tasks = state.tasks.filter(t => t.due_date === date || (!t.completed && deadlineDay(t) === date));
     if (tasks.length === 0) {
         flowEl.innerHTML = '<div class="input-tip">No tasks on this day</div>';
     } else {
