@@ -639,8 +639,9 @@ def section_name(value: str) -> str:
     """The section a value names; a blank one means Default."""
     return (value or "").strip() or "Default"
 
-# A "]" in the name is written "\]", so it does not end the tag.
-SECTION_TAG = re.compile(r"\[section::((?:\\\]|[^\]])*)\]")
+# A "]" in the name is written "\]", so it does not end the tag. Older versions wrote it bare,
+# so a bracketed pair such as "[x]" in the name is read whole too.
+SECTION_TAG = re.compile(r"\[section::((?:\\\]|\[[^\[\]]*\]|[^\]])*)\]")
 
 def section_tag(name: str) -> str:
     escaped = name.replace("]", "\\]")
