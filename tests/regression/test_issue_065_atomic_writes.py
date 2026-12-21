@@ -103,14 +103,13 @@ def test_routes_take_their_turn(client, app_dirs, method, path, body):
     assert blocked_until_released(lambda: client.request(method, path, json=body))
 
 
-def test_importing_a_template_that_dies_keeps_the_project(client, app_dirs, monkeypatch):
-    (app_dirs.vault / "Inbox.md").write_text(NOTE)
+def test_importing_a_template_that_dies_leaves_no_half_written_project(client, app_dirs, monkeypatch):
     (app_dirs.root / "templates").mkdir()
     (app_dirs.root / "templates" / "Week_template.md").write_text("## Tasks\n- [ ] Plan\n")
     fail_writes(monkeypatch)
     assert client.post("/api/templates/import",
-                       json={"project_name": "Inbox", "template_name": "Week"}).status_code == 500
-    assert (app_dirs.vault / "Inbox.md").read_text() == NOTE
+                       json={"project_name": "Fresh", "template_name": "Week"}).status_code == 500
+    assert not (app_dirs.vault / "Fresh.md").exists()
 
 
 def test_a_restore_that_dies_writing_keeps_each_file_whole(client, app_dirs, monkeypatch):
