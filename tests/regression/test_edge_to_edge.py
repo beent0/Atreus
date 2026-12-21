@@ -23,3 +23,15 @@ def test_the_system_bars_keep_light_icons_on_the_dark_app():
     bars = config["plugins"]["SystemBars"]
     assert bars["style"] == "DARK"
     assert bars["initialViewportFitValueHint"] == "cover"
+
+
+def test_the_phone_header_rules_that_use_important_also_add_the_inset():
+    """The phone rules set the header height and padding with !important, so the inset must beat them."""
+    css = (ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
+    phone_end = css[css.index("EDGE TO EDGE"):]
+    phone = phone_end[phone_end.index("@media (max-width: 576px)"):]
+    for rule in ("calc(64px + var(--inset-top)) !important",
+                 "calc(236px + var(--inset-top)) !important",
+                 "calc(172px + var(--inset-top)) !important"):
+        assert rule in phone
+    assert "padding: var(--inset-top) 16px 0 !important" in phone

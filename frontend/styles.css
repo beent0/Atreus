@@ -2892,3 +2892,21 @@ body {
 @media (max-width: 992px) {
     .undo-toast { bottom: calc(88px + var(--inset-bottom)); }
 }
+
+/* On phones the header height and padding are set with !important above, so the inset needs it too. */
+@media (max-width: 576px) {
+    .main-header {
+        height: calc(64px + var(--inset-top)) !important;
+        padding: var(--inset-top) 16px 0 !important;
+    }
+    .main-header.signature {
+        height: calc(236px + var(--inset-top)) !important;
+        padding: var(--inset-top) 16px 0 !important;
+    }
+    .main-header.signature.compact {
+        height: calc(64px + var(--inset-top)) !important;
+    }
+}
+@media (max-width: 576px) and (max-height: 700px) {
+    .main-header.signature:not(.compact) { height: calc(172px + var(--inset-top)) !important; }
+}
