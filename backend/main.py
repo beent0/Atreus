@@ -764,6 +764,8 @@ def import_template(data: Dict[str, str]):
         raise HTTPException(status_code=404, detail="Template not found")
         
     dest_file = project_file(project_name)
+    if os.path.exists(dest_file):
+        raise HTTPException(status_code=409, detail=f"Project already exists: {project_name}")
     
     try:
         os.makedirs(os.path.dirname(dest_file), exist_ok=True)
