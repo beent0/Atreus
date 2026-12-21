@@ -3418,7 +3418,7 @@ function setupEventListeners() {
     };
     
     // Add Note comment button inside Edit modal
-    document.getElementById('btn-add-modal-comment').onclick = () => {
+    const addModalComment = () => {
         const input = document.getElementById('task-new-comment-input');
         const comment = input.value.trim();
         if (comment && activeEditingTask) {
@@ -3427,6 +3427,14 @@ function setupEventListeners() {
             input.value = '';
         }
     };
+    document.getElementById('btn-add-modal-comment').onclick = addModalComment;
+    // Enter adds the note; it must not submit the surrounding task form (#150)
+    document.getElementById('task-new-comment-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            addModalComment();
+        }
+    });
     
     // Add Project Modal binds
     document.getElementById('add-project-btn').onclick = () => {
