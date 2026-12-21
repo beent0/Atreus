@@ -2889,3 +2889,6 @@ body {
     .fab-add { bottom: calc(20px + var(--inset-bottom)); right: calc(20px + var(--inset-right)); }
 }
 .undo-toast { bottom: calc(24px + var(--inset-bottom)); }
+@media (max-width: 992px) {
+    .undo-toast { bottom: calc(88px + var(--inset-bottom)); }
+}

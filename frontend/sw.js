@@ -2,7 +2,7 @@ const CACHE_NAME = 'atreus-cache-v23';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=22',
+  './styles.css?v=23',
   './app.js?v=26',
   './manifest.json',
   './icons/icon-192.png',
