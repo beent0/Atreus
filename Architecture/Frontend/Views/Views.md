@@ -42,7 +42,7 @@ The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`
 Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the Reschedule sheet, the task menu, the assistant, the drawer or the View more popover. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
 ## Comments
-The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save.
+The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save. Enter in the new-comment box adds the note and does not submit the form (#150).
 
 ## Changes made elsewhere
 Saving an edit fetches the task again and compares it with how it was when the form opened (`mayOverwrite`). If Obsidian or another device changed it, completed it or deleted it, the app asks before writing over that; a refusal keeps the form open. Nothing is merged, and a change landing between the check and the write is not seen. Other changes (drag and drop, Reschedule, the task menu) do not check.
