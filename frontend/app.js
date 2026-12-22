@@ -4079,6 +4079,14 @@ const DATE_CHOICES = {
     'no-date': () => null,
 };
 
+// The day a choice means, as "Wed 04/03".
+function choiceDate(choice) {
+    const iso = DATE_CHOICES[choice]();
+    const [, month, day] = iso.split('-');
+    const weekday = new Date(`${iso}T00:00`).toLocaleDateString('en-US', { weekday: 'short' });
+    return `${weekday} ${day}/${month}`;
+}
+
 let reschedulingTaskId = null;
 
 function openRescheduleSheet(taskId) {
@@ -4086,7 +4094,11 @@ function openRescheduleSheet(taskId) {
     if (!task) return;
     reschedulingTaskId = taskId;
     document.getElementById('reschedule-task-title').textContent = task.title;
-    document.getElementById('reschedule-date').value = task.due_date || '';
+    document.getElementById('reschedule-date').value = getTodayISO();
+    document.querySelectorAll('#reschedule-sheet [data-date-choice]').forEach(button => {
+        const date = button.querySelector('.choice-date');
+        if (date) date.textContent = choiceDate(button.dataset.dateChoice);
+    });
     document.getElementById('reschedule-sheet').style.display = 'flex';
     openOverlay('reschedule', closeRescheduleSheet);
 }

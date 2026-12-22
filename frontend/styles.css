@@ -1901,6 +1901,8 @@ body {
     justify-content: center;
 }
 
+.choice-date { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+
 .reschedule-pick {
     display: flex;
     gap: 8px;
