@@ -38,5 +38,6 @@ test('an older version comes with a warning', () => {
     const [newer, older] = app.appsIn([release('v1.2.0'), release('v1.0.0')]);
     assert.match(app.installAdvice(older, 1001000), /uninstall Atreus/);
     assert.match(app.installAdvice(newer, 1001000), /over this one/);
+    assert.match(app.installAdvice(newer, 1, false), /uninstall Atreus/); // from build-apk.sh
     assert.doesNotMatch(app.installAdvice(older, null), /uninstall/);
 });

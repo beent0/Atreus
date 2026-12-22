@@ -4,7 +4,7 @@
 const RELEASES_URL = 'https://api.github.com/repos/beent0/Atreus/releases?per_page=50';
 const DOWNLOADS = 'https://github.com/beent0/Atreus/releases/download/';
 
-let installedApp = null; // { version, build }, or null in a browser
+let installedApp = null; // { build, released }, or null in a browser
 let releasedApps = [];
 
 // The number Android orders versions by. The same sum as scripts/release_version.py.
@@ -34,8 +34,12 @@ function describeApp(app, apps, build) {
 }
 
 // What Android will make of installing `app`.
-function installAdvice(app, build) {
+function installAdvice(app, build, signedByUs = true) {
     if (!build) return 'An app for Android. Open the downloaded file on the phone to install it.';
+    if (!signedByUs) {
+        return 'The app you have was built by hand, and Android will not install a released one over it. Download it, '
+            + 'uninstall Atreus, open the file, then enter the server address again. Your tasks are on the server and stay.';
+    }
     if (app.code === build) return 'This is the version you have.';
     if (app.code > build) return 'Open the downloaded file to install it over this one. Your settings stay.';
     return 'Older than the one you have, and Android will not install it over a newer one. Download it, '
@@ -70,7 +74,7 @@ function chooseVersion() {
     const link = document.getElementById('versions-download');
     link.href = app.url;
     link.lastChild.textContent = ` Download ${app.tag}`;
-    document.getElementById('versions-advice').textContent = installAdvice(app, installedApp?.build);
+    document.getElementById('versions-advice').textContent = installAdvice(app, installedApp?.build, installedApp?.released);
 }
 
 async function setupVersions() {
@@ -79,6 +83,7 @@ async function setupVersions() {
     // Only the Android app has this; in a browser the server decides the version.
     const info = await window.Capacitor?.Plugins?.App?.getInfo?.().catch(() => null);
     if (!info) return;
-    installedApp = { version: info.version, build: Number(info.build) };
+    // The release workflow names a version after its tag; one from build-apk.sh is signed with another key.
+    installedApp = { build: Number(info.build), released: versionCode(info.version) !== null };
     document.getElementById('versions-installed').textContent = `You have ${info.version}.`;
 }
