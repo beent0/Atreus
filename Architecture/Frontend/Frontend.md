@@ -2,6 +2,7 @@
 level: 2
 tags: [architecture]
 sources:
+  - frontend/datefields.js
   - frontend/index.html
   - frontend/styles.css
   - frontend/manifest.json
@@ -36,6 +37,8 @@ One global `state` object holds tasks, projects, settings and the active view. R
 Nothing loads from another host by itself: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know. The list of app versions comes from GitHub, when asked for.
 
 ## Task form
+Date and time fields read `dd/mm/yyyy` and a 24-hour clock in any browser language (`datefields.js`). The native input stays, hidden, and holds the ISO value the rest of the app reads and sets (its `value` property is wrapped so the text follows); the button beside the text box opens its picker. A value that is no date blocks the form with the format to use.
+
 The edit form shows the due date, one time (`due_time`, else the time in the deadline) and, while the deadline box is checked, a deadline date, empty when the deadline follows the due date (`deadlineFormDate`). Saving keeps the task's deadline as it is unless one of these or the box changes; a deadline on its own day stays there when the due date changes (`resolveDeadline`). The time of such a deadline is not saved as a due time when the task has none (`resolveDueTime`). A checked box with no deadline to keep takes the deadline date or due date and the time, or `23:59` when all are empty. How it is written: [[Task Line Format]]. The section field is hidden for Inbox but still holds the task's section, so an edit leaves it under its heading.
 
 Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
