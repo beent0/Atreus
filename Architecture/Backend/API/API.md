@@ -27,11 +27,12 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password set
 | Route | Purpose |
 | --- | --- |
 | `GET /api/auth/status` | `{required, signed_in}` |
-| `POST /api/auth/login` | `{password}` to `{token}` and an HttpOnly, SameSite=Lax cookie (Secure over https); 429 after 5 wrong ones in a minute from one address |
+| `POST /api/auth/login` | `{password}` to `{token}` and an HttpOnly, SameSite=Lax cookie (Secure over https); 429 after 5 wrong ones in a minute from one address, which holds off the right one too (behind a proxy whose forwarded address is not trusted, that is everyone) |
 | `POST /api/auth/logout` | Ends the session |
 
-- A session lasts 90 days. The settings database keeps only the token's hash and a mark of the password, so a new password signs every device out.
+- A session lasts 90 days. The settings database, which backups include, keeps only the token's hash and a mark of the password keyed by the token, so a new password signs every device out and a backup gives nothing to guess it against.
 - The web app on the server's own address uses the cookie. The Android app, on another origin, keeps the token (`atreus_token`), sends it as a bearer (`frontend/auth.js` wraps `fetch`) and offers it to the socket as a subprotocol, so that it is not written in an address.
+- Signing in again with a form open keeps the form; the app's sign-in screen can also drop the server address.
 - Over plain http the password and token cross the network as sent: use a VPN or TLS.
 
 ## Origins
