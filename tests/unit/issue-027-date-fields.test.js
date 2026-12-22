@@ -6,7 +6,7 @@ const loadApp = require('./load-app');
 const app = loadApp(); // 2026-03-04
 
 test('a day comes first, and the year may be left out or shortened', () => {
-    for (const typed of ['07/04/2026', '7.4.26', '07-04-2026', '07042026', '070426', '7/4', '0704']) {
+    for (const typed of ['07/04/2026', '7.4.26', '07-04-2026', '07042026', '070426', '7/4', '0704', '2026-04-07']) {
         assert.strictEqual(app.parseDateText(typed), '2026-04-07', typed);
     }
 });
