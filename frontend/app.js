@@ -908,7 +908,7 @@ function renderHeader() {
                 break;
             case 'filters':
                 titleEl.textContent = "Filters & Tags";
-                subtitleEl.textContent = "Advanced Query Desk";
+                subtitleEl.textContent = "Search your tasks";
                 break;
             case 'analytics':
                 titleEl.textContent = "Archive & Activity";
@@ -920,7 +920,7 @@ function renderHeader() {
                 break;
             case 'settings':
                 titleEl.textContent = "Preferences";
-                subtitleEl.textContent = "How Atreus works for you";
+                subtitleEl.textContent = "Settings and installing the app";
                 break;
             case 'workload':
                 titleEl.textContent = "Workload";
