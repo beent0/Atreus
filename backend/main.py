@@ -932,7 +932,7 @@ User's Tasks Database:
 {tasks_text}
 
 You can suggest scheduling changes, draft lists, and offer strategic scheduling advice.
-Crucially, you have AGENTIC CAPABILITIES. If you want to perform any file operations inside the user's Obsidian Vault, you can append special structured action tags at the VERY END of your response. The backend will parse and execute them immediately. You can output multiple action tags.
+Crucially, you have AGENTIC CAPABILITIES. If you want to perform any file operations inside the user's Obsidian Vault, you can append special structured action tags at the VERY END of your response. Each one is shown to the user as a proposal, and nothing changes until they approve it, so never say a change is already made. You can output multiple action tags.
 
 Available Action Syntax:
 1. To CREATE a task:
@@ -945,7 +945,7 @@ Available Action Syntax:
    [ACTION: CREATE_PROJECT | name: ProjectName]
 
 Example: If the user says "I am overwhelmed today, move my low priority tasks to tomorrow", identify tasks with P3 or P4 due today, and output:
-"I have rescheduled your low priority tasks to tomorrow to give you breathing room.
+"Here is a plan to move your low priority tasks to tomorrow and give you breathing room.
 [ACTION: EDIT_TASK | id: abc123 | due_date: {tomorrow_str}]
 [ACTION: EDIT_TASK | id: def456 | due_date: {tomorrow_str}]"
 
@@ -956,73 +956,156 @@ Be helpful, concise, and focused on maximum productivity. Your responses are ren
         prompt += f"\n\nADDITIONAL USER INSTRUCTIONS & PERSONA CONTROLS:\n{custom_inst}\n"
     return prompt
 
-@one_writer
-def parse_and_execute_assistant_actions(response_text: str) -> str:
-    # A value may hold a pair of brackets, as in "Fix [bug] today".
-    pattern = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
-    actions = re.findall(pattern, response_text)
-    
-    for action_type, params_str in actions:
+# A value may hold a pair of brackets, as in "Fix [bug] today".
+ACTION_PATTERN = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
+
+class ActionFailed(Exception):
+    """Why one of the assistant's actions could not be done, for the user to read."""
+
+def parse_assistant_actions(response_text: str):
+    """The reply without its action tags, and the changes they propose."""
+    actions = []
+    tasks = None
+    for action_type, params_str in re.findall(ACTION_PATTERN, response_text):
         params = {}
         for pair in params_str.split("|"):
             if ":" in pair:
                 k, v = pair.split(":", 1)
                 params[k.strip()] = v.strip()
-                
+        if tasks is None:
+            tasks = get_all_tasks()
+        actions.append({"type": action_type, "params": params,
+                        "summary": describe_action(action_type, params, tasks)})
+    return re.sub(ACTION_PATTERN, "", response_text).strip(), actions
+
+def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
+    """One line saying what an action would change."""
+    task = find_task(tasks, params["id"]) if params.get("id") else None
+    name = f"“{task['title']}”" if task else "a task that does not exist"
+    due = params.get("due_date")
+    if action_type == "CREATE_TASK":
+        text = f"Create “{params.get('title', '')}” in {params.get('project', 'Inbox')}"
+        if params.get("section") not in (None, "", "Default"):
+            text += f" / {params['section']}"
+        if due and due != "None":
+            text += f", due {due}"
+        if params.get("priority"):
+            text += f", priority {params['priority']}"
+        if params.get("recurring") not in (None, "", "None"):
+            text += f", {params['recurring']}"
+        return text
+    if action_type == "EDIT_TASK":
+        changes = []
+        if due:
+            changes.append("no date" if due == "None" else f"due {due}")
+        if "priority" in params:
+            changes.append(f"priority {params['priority']}")
+        if "title" in params:
+            changes.append(f"renamed “{params['title']}”")
+        if "project" in params:
+            changes.append(f"moved to {params['project']}")
+        return f"Change {name}: {', '.join(changes) or 'nothing'}"
+    if action_type == "COMPLETE_TASK":
+        return f"Complete {name}"
+    if action_type == "CREATE_PROJECT":
+        return f"Create the project {params.get('name', '')}"
+    return f"{action_type}, which Atreus cannot do"
+
+def action_priority(value: str) -> int:
+    if value not in ("1", "2", "3", "4"):
+        raise ActionFailed(f"the priority must be 1 to 4, not “{value}”")
+    return int(value)
+
+def action_date(value: str) -> Optional[str]:
+    if value in (None, "", "None"):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise ActionFailed(f"the date must be YYYY-MM-DD, not “{value}”")
+
+def action_task(params: Dict[str, str]):
+    task = find_task(get_all_tasks(), params["id"]) if params.get("id") else None
+    if not task:
+        raise ActionFailed("there is no such task")
+    return task
+
+def run_assistant_action(action_type: str, params: Dict[str, str]):
+    """Makes one change. Raises with the reason if it cannot."""
+    if action_type == "CREATE_TASK":
+        from backend.vault_parser import generate_block_id, add_task_to_file
+        if not params.get("title"):
+            raise ActionFailed("it has no title")
+        recurring = params.get("recurring")
+        new_task = {
+            "id": generate_block_id(),
+            "title": params["title"],
+            "completed": False,
+            "priority": action_priority(params.get("priority", "4")),
+            "due_date": action_date(params.get("due_date")),
+            "recurring": None if recurring in ("", "None") else recurring,
+            "labels": [],
+            "project": params.get("project", "Inbox"),
+            "section": params.get("section", "Default"),
+            "comments": [],
+            "indent_level": 0
+        }
+        add_task_to_file(new_task)
+        log_action("created", new_task["id"], new_task["title"], new_task["project"], {"priority": new_task["priority"]})
+
+    elif action_type == "EDIT_TASK":
+        task = action_task(params)
+        old_project = task["project"]
+        if "title" in params: task["title"] = params["title"]
+        if "due_date" in params: task["due_date"] = action_date(params["due_date"])
+        if "priority" in params: task["priority"] = action_priority(params["priority"])
+        if "project" in params: task["project"] = params["project"]
+        if not save_task(task, old_project=old_project):
+            raise ActionFailed("the task could not be saved")
+        log_action("edited", task["id"], task["title"], task["project"])
+
+    elif action_type == "COMPLETE_TASK":
+        task = action_task(params)
+        if task["completed"]:
+            raise ActionFailed("it is already completed")
+        set_completed(task["id"], True)
+        log_action("completed", task["id"], task["title"], task["project"], {"priority": task["priority"]})
+
+    elif action_type == "CREATE_PROJECT":
+        name = params.get("name")
+        if not name:
+            raise ActionFailed("it has no name")
+        require_visible_name(name)
+        if not create_project(name):
+            raise ActionFailed("that project already exists")
+        log_action("project_created", "", name, name)
+
+    else:
+        raise ActionFailed("Atreus cannot do this")
+
+class AssistantAction(BaseModel):
+    type: str
+    params: Dict[str, str]
+
+class AssistantActions(BaseModel):
+    actions: List[AssistantAction]
+
+@app.post("/api/assistant/actions")
+@one_writer
+def apply_assistant_actions(request: AssistantActions):
+    """Makes the changes the user approved. One that fails does not stop the rest."""
+    results = []
+    for action in request.actions:
         try:
-            if action_type == "CREATE_TASK":
-                from backend.vault_parser import generate_block_id, add_task_to_file
-                task_id = generate_block_id()
-                new_task = {
-                    "id": task_id,
-                    "title": params.get("title", "AI Task"),
-                    "completed": False,
-                    "priority": int(params.get("priority", 4)),
-                    "due_date": params.get("due_date") if params.get("due_date") != "None" else None,
-                    "recurring": params.get("recurring"),
-                    "labels": [],
-                    "project": params.get("project", "Inbox"),
-                    "section": params.get("section", "Default"),
-                    "comments": [],
-                    "indent_level": 0
-                }
-                add_task_to_file(new_task)
-                log_action("created", task_id, new_task["title"], new_task["project"], {"priority": new_task["priority"]})
-                
-            elif action_type == "EDIT_TASK":
-                task_id = params.get("id")
-                if task_id:
-                    existing_tasks = get_all_tasks()
-                    task = find_task(existing_tasks, task_id)
-                    if task:
-                        old_proj = task["project"]
-                        if "title" in params: task["title"] = params["title"]
-                        if "due_date" in params: task["due_date"] = params["due_date"] if params["due_date"] != "None" else None
-                        if "priority" in params: task["priority"] = int(params["priority"])
-                        if "project" in params: task["project"] = params["project"]
-                        
-                        save_task(task, old_project=old_proj)
-                        log_action("edited", task_id, task["title"], task["project"])
-                        
-            elif action_type == "COMPLETE_TASK":
-                task_id = params.get("id")
-                if task_id:
-                    existing_tasks = get_all_tasks()
-                    task = find_task(existing_tasks, task_id)
-                    if task and not task["completed"]:
-                        set_completed(task_id, True)
-                        log_action("completed", task_id, task["title"], task["project"], {"priority": task["priority"]})
-                        
-            elif action_type == "CREATE_PROJECT":
-                proj_name = params.get("name")
-                if proj_name:
-                    create_project(proj_name)
-                    log_action("project_created", "", proj_name, proj_name)
+            run_assistant_action(action.type, action.params)
+            results.append({"ok": True})
+        except HTTPException as e:
+            results.append({"ok": False, "error": str(e.detail)})
         except Exception as e:
-            print(f"Error executing AI action {action_type}: {e}")
-            
-    clean_text = re.sub(pattern, "", response_text).strip()
-    return clean_text
+            print(f"Error executing AI action {action.type}: {e}")
+            results.append({"ok": False, "error": str(e)})
+    trigger_broadcast_sync()
+    return {"status": "success", "results": results}
 
 @app.post("/api/assistant/chat")
 async def assistant_chat(request: ChatRequest):
@@ -1048,17 +1131,9 @@ async def assistant_chat(request: ChatRequest):
         response_data = await call_ollama_async(ollama_url, payload)
         raw_reply = response_data["message"]["content"]
         
-        # Execute agentic actions
-        clean_reply = parse_and_execute_assistant_actions(raw_reply)
-        
-        # Broadcast sync so UI updates in real-time if tasks were edited
-        for conn in list(active_connections):
-            try:
-                await conn.send_json({"type": "sync_tasks"})
-            except Exception:
-                active_connections.discard(conn)
-                
-        return {"response": clean_reply}
+        # Nothing is changed until the user approves it (/api/assistant/actions)
+        clean_reply, actions = parse_assistant_actions(raw_reply)
+        return {"response": clean_reply, "actions": actions}
     except Exception as e:
         err_str = str(e)
         # `response` is one line for the chat bubble; `error` is what the user can unfold.

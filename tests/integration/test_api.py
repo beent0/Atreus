@@ -108,7 +108,7 @@ def test_template_export_and_import(client, vault):
     assert task["id"] != "pack01"
 
 
-def test_assistant_runs_the_actions_in_the_reply(client, make_task, monkeypatch):
+def test_assistant_runs_the_approved_actions(client, make_task, monkeypatch):
     ok(client.post("/api/tasks", json=make_task()))
     reply = ("Done. [ACTION: CREATE_TASK | title: Stretch | project: Inbox | priority: 2] "
              "[ACTION: COMPLETE_TASK | id: task01]")
@@ -120,7 +120,9 @@ def test_assistant_runs_the_actions_in_the_reply(client, make_task, monkeypatch)
 
     monkeypatch.setattr(main, "call_ollama_sync", ollama)
     body = {"messages": [{"role": "user", "content": "help"}]}
-    assert ok(client.post("/api/assistant/chat", json=body)) == {"response": "Done."}
+    proposed = ok(client.post("/api/assistant/chat", json=body))
+    assert proposed["response"] == "Done."
+    ok(client.post("/api/assistant/actions", json={"actions": proposed["actions"]}))
     assert "Run" in sent["messages"][0]["content"]
     after = {t["title"]: t for t in tasks(client).values()}
     assert after["Stretch"]["priority"] == 2

@@ -3908,10 +3908,12 @@ async function handleSendAIChat() {
         }
         
         // 3. Append Assistant Response
-        appendAIChatBubble(result.response, 'system');
+        if (result.response) appendAIChatBubble(result.response, 'system');
         
         // Update history
-        aiMessagesHistory.push({ role: 'assistant', content: result.response });
+        const answer = { role: 'assistant', content: result.response };
+        aiMessagesHistory.push(answer);
+        if (result.actions?.length) appendAIActions(result.actions, answer);
         
         // Limit history size
         if (aiMessagesHistory.length > 10) {
@@ -3935,6 +3937,53 @@ function appendAIChatBubble(text, sender) {
     
     div.innerHTML = renderAssistantMarkdown(text);
     container.appendChild(div);
+}
+
+// The changes the assistant proposes, made only on Apply. The history entry is told what
+// became of them, so the assistant does not take a proposal for done.
+function appendAIActions(actions, answer) {
+    const said = answer.content;
+    const tell = outcome => { answer.content = `${said}\n(${outcome})`.trim(); };
+    tell(`Proposed, not yet applied: ${actions.map(a => a.summary).join('; ')}`);
+
+    const card = document.createElement('div');
+    card.className = 'ai-msg ai-msg-system ai-actions';
+    card.innerHTML = `<ul>${actions.map(a => `<li>${escapeHtml(a.summary)}</li>`).join('')}</ul>
+        <p role="status"></p>
+        <div class="ai-actions-buttons">
+            <button type="button" class="btn btn-primary-sm">Apply</button>
+            <button type="button" class="btn btn-secondary-sm">Dismiss</button>
+        </div>`;
+    const status = card.querySelector('[role="status"]');
+    const buttons = card.querySelector('.ai-actions-buttons');
+    const [apply, dismissAll] = buttons.children;
+
+    dismissAll.onclick = () => {
+        buttons.remove();
+        status.textContent = 'Dismissed. Nothing was changed.';
+        tell('The user dismissed the proposed changes');
+    };
+    apply.onclick = async () => {
+        apply.disabled = dismissAll.disabled = true;
+        status.textContent = '';
+        await finishDeletions();
+        const result = await sendChange('/assistant/actions',
+            { actions: actions.map(({ type, params }) => ({ type, params })) });
+        if (result.error) {
+            apply.disabled = dismissAll.disabled = false;
+            status.textContent = `Nothing is known to have changed: ${result.error}.`;
+            return;
+        }
+        buttons.remove();
+        const outcomes = result.results.map(r => r.ok ? 'Done' : `Failed: ${r.error}`);
+        card.querySelectorAll('li').forEach((item, i) => {
+            item.className = result.results[i].ok ? 'done' : 'failed';
+            item.append(` — ${outcomes[i]}`);
+        });
+        tell(`The user applied the changes: ${actions.map((a, i) => `${a.summary}: ${outcomes[i]}`).join('; ')}`);
+        await syncAllData();
+    };
+    document.getElementById('ai-chat-messages-container').appendChild(card);
 }
 
 // One line, with the rest folded away.

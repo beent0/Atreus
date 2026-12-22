@@ -42,7 +42,7 @@ def test_posting_an_empty_section_files_the_task_under_tasks(client, vault, make
 
 
 def test_the_assistant_creating_a_task_with_an_empty_section_writes_no_blank_heading(vault):
-    main.parse_and_execute_assistant_actions("[ACTION: CREATE_TASK | title: Stretch | section: ]")
+    main.run_assistant_action("CREATE_TASK", {"title": "Stretch", "section": ""})
 
     assert blank_headings(vault, "Inbox") == []
     assert "[section::" not in (vault / "Inbox.md").read_text(encoding="utf-8")
