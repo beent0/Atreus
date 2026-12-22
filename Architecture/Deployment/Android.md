@@ -11,6 +11,7 @@ sources:
   - package.json
   - .github/workflows/release.yml
   - scripts/android-release.gradle
+  - scripts/android_deep_link.py
   - scripts/release_version.py
 ---
 
@@ -23,6 +24,8 @@ It includes `@capacitor/app`, so the system Back button steps back through the a
 The app bundles the frontend, so set the server address in Settings ([[Server Address and Offline]]). Frontend changes need a rebuild of the APK.
 
 The server is usually plain `http` on the LAN or tailnet, so `capacitor.config.json` allows cleartext traffic and serves the app from `http://localhost` (an `https` page could not call an `http` server).
+
+`scripts/android_deep_link.py`, run after the sync by the release workflow and `build-apk.sh`, adds the intent filter for `atreus://signed-in`, where Google sign-in ends ([[API#Google]]).
 
 ## Status bar and camera cutout
 The app draws edge to edge. `index.html` sets `viewport-fit=cover`, so Capacitor's SystemBars plugin stops padding the webview and passes the real insets as `--safe-area-inset-*` variables (older WebViews report `env(safe-area-inset-*)` as 0, so those are the fallback). The end of `styles.css` turns them into `--inset-*` variables: the header gradient runs up under the status bar, and the drawer, floating buttons and toast stay clear of the cutout and gesture bar. `capacitor.config.json` keeps the bar icons light (`style: DARK`) for the dark app. The phone header rules in `styles.css` use `!important`, so the inset rules for phones do too. `tests/e2e/test_issue_157_status_bar.py` fakes a status bar the way Capacitor does and measures the header. The insets are 0 on the web, so nothing changes there.
