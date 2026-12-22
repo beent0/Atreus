@@ -470,7 +470,7 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
     title = title.replace(/(^|\s)([#@])(\S+)/gu, (match, before, mark, word) => {
         const tag = word.replace(/[.,;:!?)]+$/, '');
         const rest = before + word.slice(tag.length);
-        const named = mark === '#' && projectNamed(tag);
+        const named = mark === '#' && !/^\p{N}+$/u.test(tag) && projectNamed(tag);
         if (named) {
             if (project || keep.has('project')) return match;
             project = named;
@@ -2290,7 +2290,7 @@ function describeMove(task, updates) {
     if (updates.priority) parts.push(`priority ${updates.priority}`);
     if (updates.due_date) parts.push(`due ${formatDateFriendly(updates.due_date)}`);
     if (updates.labels) {
-        parts.push(...task.labels.filter(l => !updates.labels.includes(l)).map(l => `#${l} removed`));
+        parts.push(...task.labels.filter(l => !updates.labels.includes(l)).map(l => `@${l} removed`));
     }
     return `Changed \u201c${task.title}\u201d: ${parts.join(', ')}`;
 }
@@ -3016,6 +3016,8 @@ function quickAddIntoForm() {
     const result = applyQuickAdd(form, quickAddKept);
     if (!result) return;
     writeTaskForm(result);
+    // One project is read per task: a later edit leaves the choice alone
+    if (result.project !== form.project) quickAddKept.add('project');
     quickAddTitle = result.title;
     // Do not fold away a value the typed words just filled in.
     if (['due_time', 'is_deadline', 'recurring', 'labels'].some(field => result[field] !== form[field])) {

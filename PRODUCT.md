@@ -39,9 +39,9 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 
 **Views:** Inbox, Today, Upcoming, Calendar, Year, Priority Matrix, Workload, projects with sections, Filters & Tags, Archive & Activity, Backups, Settings.
 
-**Quick-add syntax:** `#tag`, `p1` to `p4`, `today`, `tomorrow`, weekday names, `in X days`, `every day` and similar, 24h or 12h times, and `deadline` or `cutoff`.
+**Quick-add syntax:** `#Project`, `@label`, `p1` to `p4`, `today`, `tomorrow`, weekday names, `in X days`, `every day` and similar, 24h or 12h times, and `deadline` or `cutoff`.
 
-**Filter syntax:** `today`, `tomorrow`, `overdue`, `p1` to `p4`, `@tag`, combined with `&`, `|` and `!`.
+**Filter syntax:** `today`, `tomorrow`, `overdue`, `p1` to `p4`, `@label`, `#project`, combined with `&`, `|` and `!`.
 
 **Terminology:**
 - A due date can be marked as a hard deadline, which is distinct from an ordinary due date.

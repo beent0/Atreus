@@ -12,3 +12,14 @@ def test_hash_files_the_task_in_that_project(page, server):
     task = page.locator("#view-tasks .task-item", has_text="Stretch")
     expect(task.locator(".task-title")).to_have_text("Stretch")
     expect(task).to_contain_text("body")
+
+
+def test_a_later_edit_does_not_read_a_second_project(page):
+    page.click("#sidebar-quick-add-btn")
+    title = page.locator("#task-input-title")
+    title.fill("Stretch #health #inbox")
+    title.blur()
+    title.fill("Stretch more #inbox")
+    title.blur()
+    expect(page.locator("#task-input-project")).to_have_value("Areas/Health")
+    expect(title).to_have_value("Stretch more #inbox")

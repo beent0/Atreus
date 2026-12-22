@@ -31,3 +31,8 @@ test('a second project, or one chosen by hand, stays in the title', () => {
 test('an address and a time after @ are not labels', () => {
     assert.deepStrictEqual(read('Mail a@b.com @ 5'), ['Mail a@b.com @ 5', null, []]);
 });
+
+test('a number is not a project', () => {
+    vm.runInContext(`state.projects.push({ name: 'Archive/2025' })`, app);
+    assert.deepStrictEqual(read('Report #2025'), ['Report #2025', null, []]);
+});
