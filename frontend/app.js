@@ -1063,13 +1063,16 @@ function renderSidebar() {
             </button>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span class="badge">${escapeHtml(p.active_count || '')}</span>
-                <button class="btn-delete-project" aria-label="Delete project ${escapeHtml(p.name)}">
-                    <i class="fa-regular fa-trash-can"></i>
+                <button type="button" class="btn-icon btn-project-menu" title="Actions for project ${escapeHtml(p.name)}" aria-label="Actions for project ${escapeHtml(p.name)}">
+                    <i class="fa-solid fa-ellipsis"></i>
                 </button>
             </div>
         `;
         
-        onClickOnly(li.querySelector('.btn-delete-project'), () => triggerDeleteProject(p.name));
+        li.querySelector('.btn-project-menu').onclick = (e) => {
+            e.stopPropagation();
+            showProjectContextMenu(e, p.name);
+        };
         
         // Register drop zone for project item
         li.addEventListener('dragover', (e) => {

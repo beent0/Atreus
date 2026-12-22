@@ -323,22 +323,13 @@ body {
     color: var(--accent);
 }
 
-.project-item .btn-delete-project {
+.project-item .btn-project-menu {
     opacity: 0;
-    color: var(--text-muted);
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    transition: var(--transition-fast);
 }
 
-.project-item:hover .btn-delete-project,
-.project-item:focus-within .btn-delete-project {
+.project-item:hover .btn-project-menu,
+.project-item:focus-within .btn-project-menu {
     opacity: 1;
-}
-
-.project-item .btn-delete-project:hover {
-    color: var(--war-text);
 }
 
 /* Sidebar Footer & Karma Widget */
@@ -2510,8 +2501,10 @@ body {
     .task-actions {
         opacity: 1 !important;
     }
-    .project-item .btn-delete-project {
+    .project-item .btn-project-menu {
         opacity: 1 !important;
+        width: 44px;
+        height: 44px;
     }
 
 
