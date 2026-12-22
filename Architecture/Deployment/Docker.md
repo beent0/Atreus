@@ -35,7 +35,7 @@ A tag `vMAJOR.MINOR.0-testing.N` (MINOR from 1, N from 1 to 99) is for trying a 
 `latest` is the tag released last, so do not tag an older version line. Merging to `main` publishes nothing. Each user updates their own machine with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main`, released or not, and rebuilds on the server. Setup guide: `ZIMAOS_SETUP.md`.
 
 ## Watch out
-- The app has no login (see [[API]]).
+- The app has no login unless `ATREUS_PASSWORD` is set (see [[API#Sign-in]]). Compose passes it through from the shell or a `.env` file.
 - A reverse proxy must keep the `Host` header, or its public origin must be in `ATREUS_ALLOWED_ORIGINS`, else saving fails with 403 ([[API#Origins]]).
 
 Related: [[Storage]], [[Backups and Templates]]
