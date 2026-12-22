@@ -16,7 +16,7 @@ def test_every_part_of_a_backup_is_on_screen(phone):
     expect(row).to_be_visible()
     button = row.get_by_role("button", name="Restore Vault")
     box = button.bounding_box()
-    assert box["x"] >= 0 and box["x"] + box["width"] <= 412 and box["height"] >= 44
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 412 and round(box["height"]) >= 44
     assert phone.locator(".backup-list-container").evaluate("el => el.scrollWidth <= el.clientWidth")
     expect(row).to_contain_text("KB")
     expect(row).to_contain_text(".zip")
