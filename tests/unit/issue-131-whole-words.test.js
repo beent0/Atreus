@@ -62,7 +62,7 @@ test('a field picked by hand keeps its value and the words stay', () => {
 test('the preview lists what will be read', () => {
     const preview = (title) => [...app.quickAddPreview({ title, due_date: '', labels: '' })];
     assert.deepStrictEqual(preview('Pay rent p1 #home at 9:30 deadline every month'),
-        ['09:30', 'Hard deadline', 'Priority 1', 'every month', '#home']);
+        ['09:30', 'Hard deadline', 'Priority 1', 'every month', '@home']);
     assert.deepStrictEqual(preview('Call at 9:30'), ['Wednesday 4 March', '09:30']);
     assert.deepStrictEqual(preview('Read USA Today'), ['Wednesday 4 March']);
     assert.deepStrictEqual(preview('Read "USA Today"'), []);

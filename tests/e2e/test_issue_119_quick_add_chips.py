@@ -17,9 +17,9 @@ def test_chips_write_into_the_title_and_the_preview_reads_them(phone):
     title(phone).fill("Water the plants")
     chip(phone, "Tomorrow").tap()
     chip(phone, "p1").tap()
-    chip(phone, "#").tap()
+    chip(phone, "@").tap()
     expect(title(phone)).to_be_focused()
-    expect(title(phone)).to_have_value("Water the plants tomorrow p1 #")
+    expect(title(phone)).to_have_value("Water the plants tomorrow p1 @")
     phone.keyboard.type("home")
     read = phone.locator("#task-quick-add-read")
     expect(read).to_contain_text("home")
@@ -62,9 +62,9 @@ def test_a_chip_overrides_a_field_set_by_hand(phone):
     expect(phone.locator("#task-quick-add-read")).to_contain_text("Priority 1")
 
 
-def test_a_hash_left_without_a_tag_is_not_saved(phone):
+def test_an_at_left_without_a_tag_is_not_saved(phone):
     phone.click("#fab-add")
     title(phone).fill("Water the roses")
-    chip(phone, "#").tap()
+    chip(phone, "@").tap()
     phone.keyboard.press("Enter")
     expect(row(phone, "Water the roses").locator(".task-title")).to_have_text("Water the roses")

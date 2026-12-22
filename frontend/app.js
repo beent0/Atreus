@@ -425,6 +425,18 @@ function unescapeQuickAdd(title) {
         .replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
 }
 
+// The project a # word names: its whole name, or a last part no other project shares.
+// Spaces in a name are typed as hyphens.
+function projectNamed(word) {
+    const typed = word.toLowerCase();
+    const names = state.projects.map(p => p.name);
+    const spelt = name => name.toLowerCase().replace(/\s+/g, '-');
+    const whole = names.find(name => spelt(name) === typed);
+    if (whole) return whole;
+    const ending = names.filter(name => spelt(name).split('/').pop() === typed);
+    return ending.length === 1 ? ending[0] : null;
+}
+
 // `keep` names the fields not to read: their words stay in the title.
 function parseNaturalLanguageTask(text, keep = new Set()) {
     let title = text;
@@ -452,12 +464,21 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         return match;
     };
 
-    // 1. Extract Tags (#word). A word that is not wholly a tag ("#R&D", "issue #123") stays in the title.
-    title = title.replace(/(^|\s)#(\S+)/gu, (match, before, word) => {
+    // 1. Extract the project (#name) and labels (@word). A # word that names no project is a
+    // label too, as that is how the file reads it. A word that is not wholly a tag stays.
+    let project = null;
+    title = title.replace(/(^|\s)([#@])(\S+)/gu, (match, before, mark, word) => {
         const tag = word.replace(/[.,;:!?)]+$/, '');
+        const rest = before + word.slice(tag.length);
+        const named = mark === '#' && !/^\p{N}+$/u.test(tag) && projectNamed(tag);
+        if (named) {
+            if (project || keep.has('project')) return match;
+            project = named;
+            return rest;
+        }
         if (!/^[\p{L}\p{M}\p{N}_\/-]+$/u.test(tag) || /^\p{N}+$/u.test(tag)) return match;
         labels.push(tag);
-        return before + word.slice(tag.length);
+        return rest;
     });
 
     // ISO dates after their marker, the date first. The form holds one date, so
@@ -540,7 +561,8 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         due_time,
         is_deadline,
         recurring,
-        labels
+        labels,
+        ...(project && { project }),
     };
 }
 
@@ -550,7 +572,7 @@ function applyQuickAdd(form, keep = new Set()) {
     const parsed = parseNaturalLanguageTask(form.title, keep);
     if (!/[^\s.,;:!?)]/.test(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
-    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'recurring']) {
+    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'recurring', 'project']) {
         if (parsed[field]) result[field] = parsed[field];
     }
     if (parsed.labels.length) {
@@ -575,7 +597,8 @@ function quickAddPreview(form, keep = new Set()) {
         parsed.is_deadline && 'Hard deadline',
         parsed.priority && `Priority ${parsed.priority}`,
         parsed.recurring,
-        ...parsed.labels.map(label => `#${label}`),
+        parsed.project && `#${parsed.project}`,
+        ...parsed.labels.map(label => `@${label}`),
     ].filter(Boolean);
 }
 
@@ -2267,7 +2290,7 @@ function describeMove(task, updates) {
     if (updates.priority) parts.push(`priority ${updates.priority}`);
     if (updates.due_date) parts.push(`due ${formatDateFriendly(updates.due_date)}`);
     if (updates.labels) {
-        parts.push(...task.labels.filter(l => !updates.labels.includes(l)).map(l => `#${l} removed`));
+        parts.push(...task.labels.filter(l => !updates.labels.includes(l)).map(l => `@${l} removed`));
     }
     return `Changed \u201c${task.title}\u201d: ${parts.join(', ')}`;
 }
@@ -2923,6 +2946,7 @@ const TASK_FORM_FIELDS = {
     is_deadline: 'task-input-is-deadline',
     recurring: 'task-input-recurring',
     labels: 'task-input-labels',
+    project: 'task-input-project',
 };
 
 function readTaskForm() {
@@ -2936,7 +2960,11 @@ function writeTaskForm(form) {
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         const input = document.getElementById(id);
         if (input.type === 'checkbox') input.checked = form[field];
-        else input.value = form[field] ?? '';
+        else if (input.value !== String(form[field] ?? '')) {
+            input.value = form[field] ?? '';
+            // The sections offered are those of the chosen project
+            if (field === 'project') updateSectionsDropdownForProject(input.value);
+        }
     }
 }
 
@@ -2963,8 +2991,8 @@ function tapChip(input, { word, field }) {
         chipWords.set(field, word);
         quickAddKept.delete(field); // a tap is the newer choice
     }
-    // Typing goes on as a new word, except right after the #
-    input.value = title && !title.endsWith('#') ? `${title} ` : title;
+    // Typing goes on as a new word, except right after the @
+    input.value = title && !title.endsWith('@') ? `${title} ` : title;
 }
 
 // Drawn while typing only. Redrawing on blur would move the button being tapped.
@@ -2988,6 +3016,8 @@ function quickAddIntoForm() {
     const result = applyQuickAdd(form, quickAddKept);
     if (!result) return;
     writeTaskForm(result);
+    // One project is read per task: a later edit leaves the choice alone
+    if (result.project !== form.project) quickAddKept.add('project');
     quickAddTitle = result.title;
     // Do not fold away a value the typed words just filled in.
     if (['due_time', 'is_deadline', 'recurring', 'labels'].some(field => result[field] !== form[field])) {
@@ -3541,7 +3571,7 @@ function setupEventListeners() {
         e.preventDefault();
         if (isSaving('task')) return; // the last save is not answered yet
         const typed = document.getElementById('task-input-title');
-        if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+#\s*$/, ''); // the # chip, left without a tag
+        if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+@\s*$/, ''); // the @ chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
