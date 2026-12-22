@@ -25,7 +25,7 @@ sources:
 
 Lists (Inbox, Today, project, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu.
 
-Rows show the date, time and deadline as chips (`dateTags`). A list headed by a day (Today's, a day in Upcoming, the phone calendar's day list) does not repeat that date. In Upcoming each day runs by time (`timeOfDay`) and Overdue by date, then time.
+Rows show the date, time and deadline as chips (`dateTags`). A row names its project only when it is not the Inbox (`projectTag`; the archive still names it). A list headed by a day (Today's, a day in Upcoming, the phone calendar's day list) does not repeat that date. In Upcoming each day runs by time (`timeOfDay`) and Overdue by date, then time.
 
 Inbox and project views end with a Completed group holding the completed tasks still in the file (`renderProjectTasks`), which can be unticked there. It takes no drops.
 
