@@ -2617,6 +2617,12 @@ body {
     .task-details {
         min-width: 0;
     }
+    /* The buttons are 44px already: no room is spent between them or before them */
+    .task-actions {
+        gap: 0;
+        margin-left: -4px;
+        margin-right: -6px;
+    }
     /* The diamond keeps its size; an invisible 44px square around it takes the tap. */
     .task-checkbox::after {
         content: '';
