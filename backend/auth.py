@@ -9,9 +9,9 @@ import hmac
 import os
 import secrets
 import time
-from http.cookies import SimpleCookie
 
 from starlette.datastructures import Headers
+from starlette.requests import cookie_parser
 from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketClose
 
@@ -33,7 +33,17 @@ def required() -> bool:
 
 
 def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
+    return hashlib.sha256(_bytes(value)).hexdigest()
+
+
+def _bytes(value: str) -> bytes:
+    return value.encode("utf-8", "surrogatepass")  # any string a request can hold
+
+
+def _mark(token: str) -> str:
+    """Ties a session to the password. Keyed by the token, which is not stored, so that the
+    database, and every backup of it, gives nothing to guess the password against."""
+    return hmac.new(_bytes(token), _bytes(password()), hashlib.sha256).hexdigest()
 
 
 def _sessions():
@@ -49,7 +59,7 @@ def check_password(given: str, address: str) -> str:
     failures[address] = recent
     if len(recent) >= TRIES:
         return "wait"
-    if hmac.compare_digest(given.encode(), password().encode()):
+    if hmac.compare_digest(_bytes(given), _bytes(password())):
         return "ok"
     recent.append(now)
     return "wrong"
@@ -60,7 +70,7 @@ def start_session() -> str:
     with _sessions() as db:
         db.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
         db.execute("INSERT INTO sessions VALUES (?, ?, ?)",
-                   (_digest(token), time.time() + LIFETIME, _digest(password())))
+                   (_digest(token), time.time() + LIFETIME, _mark(token)))
     return token
 
 
@@ -72,7 +82,7 @@ def end_session(token: str):
 def is_session(token: str) -> bool:
     with _sessions() as db:
         return db.execute("SELECT 1 FROM sessions WHERE token = ? AND expires > ? AND mark = ?",
-                          (_digest(token), time.time(), _digest(password()))).fetchone() is not None
+                          (_digest(token), time.time(), _mark(token))).fetchone() is not None
 
 
 def tokens(headers: Headers):
@@ -83,10 +93,10 @@ def tokens(headers: Headers):
     offered = [p.strip() for p in headers.get("sec-websocket-protocol", "").split(",")]
     if offered[0] == SOCKET_PROTOCOL and len(offered) > 1:
         yield offered[1]
-    cookie = SimpleCookie()
-    cookie.load(headers.get("cookie", ""))
-    if COOKIE in cookie:
-        yield cookie[COOKIE].value
+    # Other apps on this host send their cookies too, so the lenient parser is used
+    session = cookie_parser(headers.get("cookie", "")).get(COOKIE)
+    if session:
+        yield session
 
 
 def signed_in(headers: Headers) -> bool:
@@ -105,7 +115,11 @@ class LoginGuard:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] in ("http", "websocket") and is_guarded(scope["path"]) and not signed_in(Headers(scope=scope)):
+        # The path the router will match: without the prefix of a --root-path
+        path, root = scope.get("path", ""), scope.get("root_path", "")
+        if root and path.startswith(f"{root}/"):
+            path = path[len(root):]
+        if scope["type"] in ("http", "websocket") and is_guarded(path) and not signed_in(Headers(scope=scope)):
             if scope["type"] == "websocket":
                 refuse = WebSocketClose(code=1008)
             else:

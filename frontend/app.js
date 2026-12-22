@@ -2747,8 +2747,10 @@ async function sendCompletion(entry, keepalive) {
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
+            // Refused for want of a session: the server has not judged it, so it is kept as unsent
+            if (res.status === 401) answered = false;
             // A subtask goes with its parent: not found and no longer listed is no failure.
-            if (!res.ok) done = await isGone(id);
+            else if (!res.ok) done = await isGone(id);
         }
     } catch (err) {
         answered = false;

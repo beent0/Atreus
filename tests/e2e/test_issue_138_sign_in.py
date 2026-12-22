@@ -75,3 +75,25 @@ def test_an_app_at_another_address_signs_in_with_a_token(visit, locked):
     sign_in(page)
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     assert page.evaluate("localStorage.getItem('atreus_token')")
+
+
+def test_a_session_lost_mid_edit_keeps_what_was_typed(visit):
+    page = visit()
+    sign_in(page)
+    page.locator(".task-item", has_text="Water the plants").locator(".task-details").click()
+    page.fill("#task-input-title", "Water the roses")
+    page.context.clear_cookies()
+    page.click("#btn-task-modal-save")
+    sign_in(page)
+    expect(page.locator("#sign-in")).to_be_hidden()
+    expect(page.locator("#task-input-title")).to_have_value("Water the roses")
+
+
+def test_an_app_can_leave_a_server_whose_password_it_lacks(visit, locked):
+    other = locked.url.replace("127.0.0.1", "localhost")
+    page = visit(other)
+    page.evaluate("url => localStorage.setItem('atreus_server_url', url)", locked.url)
+    page.reload()
+    page.get_by_role("button", name="Use another server").click()
+    expect(page.locator("#sign-in")).to_be_visible()  # the page's own server, which asks too
+    assert page.evaluate("localStorage.getItem('atreus_server_url')") is None

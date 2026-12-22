@@ -90,3 +90,33 @@ def test_the_app_can_read_a_refusal_and_preflight(locked):
     preflight = locked.options("/api/tasks", headers={**headers, "Access-Control-Request-Method": "GET",
                                                      "Access-Control-Request-Headers": "authorization"})
     assert preflight.status_code == 200
+
+
+def test_a_root_path_does_not_open_a_way_round(locked):
+    from fastapi.testclient import TestClient
+    from backend import main
+    proxied = TestClient(main.app, root_path="/atreus")
+    assert proxied.get("/atreus/api/tasks").status_code == 401
+
+
+@pytest.mark.parametrize("other", ['x={"a":1}', "a(b)=1"])
+def test_another_apps_cookie_on_the_same_host_does_not_matter(locked, other):
+    token = sign_in(locked).json()["token"]
+    locked.cookies.clear()
+    cookie = f"{other}; atreus_session={token}"
+    assert locked.get("/api/tasks", headers={"Cookie": cookie}).status_code == 200
+
+
+def test_a_backup_cannot_be_used_to_guess_the_password(locked):
+    import hashlib
+    sign_in(locked)
+    sign_in(locked)
+    with activity_db.get_db() as db:
+        marks = [row["mark"] for row in db.execute("SELECT mark FROM sessions")]
+    assert len(set(marks)) == 2 and hashlib.sha256(SECRET.encode()).hexdigest() not in marks
+
+
+def test_an_unencodable_password_is_just_wrong(locked):
+    response = locked.post("/api/auth/login", content='{"password": "\\ud800"}',
+                           headers={"Content-Type": "application/json"})
+    assert response.status_code in (401, 422)

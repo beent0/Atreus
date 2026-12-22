@@ -34,6 +34,19 @@ function showSignIn() {
     document.getElementById('sign-in-password').focus();
 }
 
+function hideSignIn() {
+    document.getElementById('sign-in').hidden = true;
+    document.getElementById('sign-in-password').value = '';
+    for (const other of document.body.children) other.inert = false;
+}
+
+// The app's way out of a server whose password is not known: its own settings are covered
+function useAnotherServer() {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem('atreus_server_url');
+    location.reload();
+}
+
 async function signIn(event) {
     event.preventDefault();
     const error = document.getElementById('sign-in-error');
@@ -50,7 +63,12 @@ async function signIn(event) {
             return;
         }
         if (SERVER_URL) localStorage.setItem(TOKEN_KEY, result.token);
-        location.reload();
+        // Reloading would throw away what is typed in an open form
+        const typing = [...document.querySelectorAll('.modal-overlay')].some(m => m.style.display === 'flex');
+        if (!typing) return location.reload();
+        hideSignIn();
+        await fetchSettings();
+        await syncAllData();
     } catch (err) {
         console.error("Sign-in failed:", err);
         error.textContent = 'The server did not answer';
@@ -58,6 +76,9 @@ async function signIn(event) {
 }
 
 async function signOut() {
+    // What still waits for Undo is sent while there is a session to send it with
+    commitPending();
+    await committing;
     try {
         await fetch(`${API_BASE}/auth/logout`, { method: 'POST' });
     } catch (err) {
@@ -71,6 +92,9 @@ async function signOut() {
 document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('sign-in-form').addEventListener('submit', signIn);
     document.getElementById('btn-sign-out').addEventListener('click', signOut);
+    const another = document.getElementById('btn-another-server');
+    another.hidden = !SERVER_URL;
+    another.addEventListener('click', useAnotherServer);
     try {
         const status = await (await fetch(`${API_BASE}/auth/status`)).json();
         document.getElementById('btn-sign-out').hidden = !status.required;
