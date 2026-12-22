@@ -3286,3 +3286,9 @@ body {
     .backup-table td { border: none; padding: 2px 0; overflow-wrap: anywhere; }
     .backup-table .btn { min-height: 44px; margin-top: 6px; }
 }
+
+.app-install-card summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.app-install-card summary h3 { margin: 0; }
+.app-install-card summary::after { content: "\25B8"; color: var(--text-muted); }
+.app-install-card[open] summary::after { content: "\25BE"; }
+.app-install-card[open] summary { margin-bottom: 8px; }
