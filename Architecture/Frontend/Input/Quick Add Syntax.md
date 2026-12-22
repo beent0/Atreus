@@ -43,7 +43,7 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | `today`, `tomorrow`, `in 3 days`, `in 2 weeks`, `next week` | due date |
 | weekday name, also `next friday`, `on friday` | due date |
 
-`#` names a project and `@` a label, as in filter queries. `projectNamed` matches a whole name or a last part only one project has, ignoring case, with hyphens for spaces. Only the first project is read, and none once one is chosen by hand. A `#word` that names no project is a label, because that is how the task line reads it ([[Task Line Format]]).
+`#` names a project and `@` a label, as in filter queries. `projectNamed` matches a whole name or a last part only one project has, ignoring case, with hyphens for spaces. Only the first project is read, and none once one is chosen by hand; a second stays in the title, which the file then reads as a label. A `#word` that names no project is a label, because that is how the task line reads it ([[Task Line Format]]).
 
 In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
 
