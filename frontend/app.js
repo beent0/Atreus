@@ -2865,6 +2865,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     document.getElementById('task-modal-title').textContent = "Add Task";
     document.querySelector('.task-protip').hidden = false; // only a new title is read
     document.getElementById('task-quick-add-chips').hidden = false;
+    document.getElementById('task-open-actions').hidden = true;
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     quickAddTitle = null;
@@ -3092,7 +3093,19 @@ async function openEditTaskModal(taskId) {
     document.getElementById('task-modal').style.display = 'flex';
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
-    document.getElementById('task-input-title').focus();
+    document.getElementById('task-open-actions').hidden = false;
+    document.getElementById('btn-task-complete').textContent = task.completed ? 'Reopen' : 'Complete';
+    document.getElementById('btn-task-complete').onclick = () => leaveTaskFor(() => toggleTaskComplete(task.id));
+    document.getElementById('btn-task-delete').onclick = () => leaveTaskFor(() => triggerDeleteTask(task.project, task.id));
+    // A finger opens a task to look at it: focusing the title would raise the keyboard over it
+    const byFinger = window.matchMedia('(pointer: coarse)').matches;
+    document.getElementById(byFinger ? 'btn-task-modal-close' : 'task-input-title').focus();
+}
+
+// Closes the open task, asking first if that loses changes, and then acts on it
+function leaveTaskFor(act) {
+    dismissTaskModal();
+    if (!activeEditingTask) act();
 }
 
 function renderModalComments() {
