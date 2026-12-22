@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=27">
+    <link rel="stylesheet" href="styles.css?v=28">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -500,6 +500,22 @@
                         </div>
                     </div>
 
+                    <div class="card settings-card" id="versions-card">
+                        <h3><i class="fa-brands fa-android"></i> App Version</h3>
+                        <p class="card-desc" id="versions-installed">This is the web app, which is always your server's version. The Android app can be downloaded here.</p>
+                        <button type="button" class="btn btn-secondary" id="versions-check"><i class="fa-solid fa-rotate"></i> Show versions</button>
+                        <p class="input-tip" id="versions-status" role="status"></p>
+                        <div id="versions-choice" hidden>
+                            <div class="form-group-col">
+                                <label for="versions-select">Version</label>
+                                <select id="versions-select" class="form-control"></select>
+                                <span class="input-tip" id="versions-advice"></span>
+                            </div>
+                            <a class="btn btn-primary" id="versions-download"><i class="fa-solid fa-download"></i> Download</a>
+                        </div>
+                        <span class="input-tip">The list comes from GitHub. This changes the app only: your server keeps its version, and a new view can need a newer server.</span>
+                    </div>
+
                     <!-- Client App Installation Guide (Linux & Android integration) -->
                     <div class="card app-install-card">
                         <h3><i class="fa-solid fa-mobile-screen-button"></i> Homeserver Android & Linux Integration</h3>
@@ -855,7 +871,8 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=30"></script>
+    <script src="app.js?v=31"></script>
     <script src="year.js?v=2"></script>
+    <script src="versions.js?v=1"></script>
 </body>
 </html>
