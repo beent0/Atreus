@@ -30,7 +30,7 @@ def password() -> str:
 
 
 def required() -> bool:
-    return bool(password()) or google_auth.enabled()
+    return bool(password()) or google_auth.wanted()
 
 
 def _digest(value: str) -> str:

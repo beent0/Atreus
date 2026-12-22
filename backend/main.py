@@ -38,6 +38,8 @@ if os.environ.get("COUCHDB_URL"):
                      "`python -m backend.migrate_couchdb URL DATA_DIR`, then unset COUCHDB_URL.")
 
 app = FastAPI(title="Atreus (Obsidian Backend) API")
+if google_auth.wanted() and google_auth.missing():
+    print(f"Google sign-in is off and the server stays closed to it: set {', '.join(google_auth.missing())}")
 
 # The last added runs first: CORS, then the origin, then the login, so that a refusal can be read
 app.add_middleware(auth.LoginGuard)
@@ -548,18 +550,18 @@ def google_start(request: Request, moved: bool = False):
     # The state cookie must be on the address Google sends the browser back to
     if not moved and not google_auth.is_public_host(request.headers.get("host", "")):
         return RedirectResponse(f"{google_auth.public_url()}/api/auth/google/start?moved=1", status_code=303)
-    url, state = google_auth.begin()
+    url, kept = google_auth.begin()
     response = RedirectResponse(url, status_code=303)
-    response.set_cookie(STATE_COOKIE, state, max_age=google_auth.WAIT, httponly=True, samesite="lax",
+    response.set_cookie(STATE_COOKIE, kept, max_age=google_auth.WAIT, httponly=True, samesite="lax",
                         secure=google_auth.public_url().startswith("https:"))
     return response
 
 @app.get("/api/auth/google/callback")
 def google_callback(request: Request, code: str = "", state: str = ""):
     try:
-        if not google_auth.enabled() or not state or request.cookies.get(STATE_COOKIE) != state:
+        if not google_auth.enabled():
             raise google_auth.Refused("failed")
-        email = google_auth.finish(code, state)
+        email = google_auth.finish(code, state, request.cookies.get(STATE_COOKIE, ""))
     except google_auth.Refused as refused:
         return RedirectResponse(f"/?signin={refused.reason}", status_code=303)
     response = keep_session(RedirectResponse("/", status_code=303), auth.start_google_session(email),

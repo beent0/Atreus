@@ -32,6 +32,18 @@ function showSignIn() {
         if (other !== screen) other.inert = true;
     }
     document.getElementById('sign-in-password').focus();
+    // Asked again here: the ways in were not learned if the server was away at start
+    signInStatus().then(status => status && offerSignIn(status));
+}
+
+async function signInStatus() {
+    try {
+        const response = await fetch(`${API_BASE}/auth/status`);
+        return response.ok ? await response.json() : null;
+    } catch (err) {
+        console.error("Sign-in status unknown:", err); // offline, or an older server without one
+        return null;
+    }
 }
 
 const SIGN_IN_REFUSALS = {
@@ -47,6 +59,7 @@ function offerSignIn(status) {
     document.getElementById('sign-in-password').required = password;
     // The app's own way through the phone's browser is not here yet
     document.getElementById('btn-sign-in-google').hidden = !status.google || Boolean(SERVER_URL);
+    document.getElementById('sign-in-none').hidden = password || (status.google && !SERVER_URL);
     const refused = new URLSearchParams(location.search).get('signin');
     if (refused) {
         document.getElementById('sign-in-error').textContent = SIGN_IN_REFUSALS[refused] || SIGN_IN_REFUSALS.failed;
@@ -115,12 +128,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const another = document.getElementById('btn-another-server');
     another.hidden = !SERVER_URL;
     another.addEventListener('click', useAnotherServer);
-    try {
-        const status = await (await fetch(`${API_BASE}/auth/status`)).json();
-        document.getElementById('btn-sign-out').hidden = !status.required;
-        offerSignIn(status);
-        if (status.required && !status.signed_in) showSignIn();
-    } catch (err) {
-        console.error("Sign-in status unknown:", err); // offline, or an older server without one
-    }
+    const status = await signInStatus();
+    if (!status) return;
+    document.getElementById('btn-sign-out').hidden = !status.required;
+    offerSignIn(status);
+    if (status.required && !status.signed_in) showSignIn();
 });

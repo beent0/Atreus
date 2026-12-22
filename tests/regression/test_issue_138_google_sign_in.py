@@ -103,16 +103,33 @@ def test_anything_wrong_with_the_answer_is_refused(google, claims, why):
     assert google.get("/api/tasks").status_code == 401
 
 
-def test_an_answer_for_another_browser_or_used_twice_is_refused(google):
+def test_an_answer_for_another_browser_or_a_second_time_is_refused(google):
     state = start(google)["state"]
     cookies = dict(google.cookies)
     google.cookies.clear()
     assert come_back(google, state).headers["location"] == "/?signin=failed"
     google.cookies.update(cookies)
-    assert come_back(google, state).headers["location"] == "/"
+    response = come_back(google, state)
+    assert response.headers["location"] == "/"
+    cleared = [c for c in response.headers.get_list("set-cookie") if c.startswith('atreus_google=""')]
+    assert cleared and "max-age=0" in cleared[0].lower()  # and Google takes a code only once
+
+
+def test_the_cookie_cannot_be_made_up(google):
+    state = start(google)["state"]
+    google.cookies.set("atreus_google", f"{state}.verifier.{google.nonce}.9999999999.forged")
+    assert come_back(google, state).headers["location"] == "/?signin=failed"
+
+
+def test_others_starting_sign_ins_do_not_end_yours(google):
+    state = start(google)["state"]
+    cookies, nonce = dict(google.cookies), google.nonce
+    for _ in range(150):
+        start(google)
     google.cookies.clear()
     google.cookies.update(cookies)
-    assert come_back(google, state).headers["location"] == "/?signin=failed"
+    google.nonce = nonce
+    assert come_back(google, state).headers["location"] == "/"
 
 
 def test_a_visit_by_another_address_moves_to_the_public_one_once(google):
@@ -123,7 +140,16 @@ def test_a_visit_by_another_address_moves_to_the_public_one_once(google):
     assert again.headers["location"].startswith("https://accounts.google.com/")
 
 
-def test_without_all_four_settings_there_is_no_google(client, monkeypatch):
-    monkeypatch.setenv("ATREUS_GOOGLE_CLIENT_ID", "id-1")
+@pytest.mark.parametrize("name", ["ATREUS_GOOGLE_CLIENT_ID", "ATREUS_GOOGLE_CLIENT_SECRET",
+                                  "ATREUS_ALLOWED_EMAILS", "ATREUS_PUBLIC_URL"])
+def test_a_setting_left_out_keeps_the_server_closed(google, monkeypatch, name):
+    monkeypatch.setenv(name, "")
+    assert google.get("/api/tasks").status_code == 401
+    assert google.get("/api/auth/google/start").status_code == 404
+    assert google_auth.missing() == [name]
+
+
+def test_with_none_of_them_there_is_no_login(client, monkeypatch):
+    for name in google_auth.SETTINGS:
+        monkeypatch.delenv(name, raising=False)
     assert client.get("/api/auth/status").json()["required"] is False
-    assert client.get("/api/auth/google/start").status_code == 404
