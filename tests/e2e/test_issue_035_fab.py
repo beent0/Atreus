@@ -35,4 +35,5 @@ def test_desktop_keeps_its_buttons(page):
     expect(page.locator("#fab-add")).to_be_hidden()
     expect(page.locator("#header-ai-btn")).to_be_hidden()
     expect(page.locator("#ai-chat-toggle")).to_be_visible()
-    expect(page.locator("#header-quick-add-btn")).to_be_visible()
+    expect(page.locator("#sidebar-quick-add-btn")).to_be_visible()
+    expect(page.locator("#header-quick-add-btn")).to_be_hidden()  # one add button is enough (#128)

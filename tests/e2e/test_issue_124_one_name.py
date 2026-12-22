@@ -3,8 +3,8 @@ from playwright.sync_api import expect
 
 
 def test_adding_a_task_is_add_task(page):
-    expect(page.locator("#header-quick-add-btn")).to_have_text("Add Task", use_inner_text=True)
-    page.click("#header-quick-add-btn")
+    expect(page.locator("#sidebar-quick-add-btn")).to_have_text("Add Task", use_inner_text=True)
+    page.click("#sidebar-quick-add-btn")
     expect(page.locator("#task-modal-title")).to_have_text("Add Task")
 
 

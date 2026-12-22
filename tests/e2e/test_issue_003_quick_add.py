@@ -15,7 +15,7 @@ def saved_line(page, server, title):
 def form(request):
     """The app with the add form open, on each screen size."""
     page = request.getfixturevalue("phone" if request.param == "phone" else "page")
-    page.click("#fab-add" if request.param == "phone" else "#header-quick-add-btn")
+    page.click("#fab-add" if request.param == "phone" else "#sidebar-quick-add-btn")
     return page
 
 

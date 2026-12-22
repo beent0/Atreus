@@ -104,9 +104,9 @@ def test_a_row_just_ticked_keeps_its_tap_area(phone):
 
 def test_a_press_does_not_shrink_with_animations_off(page):
     choose(page, "off")
-    page.hover("#header-quick-add-btn")
+    page.hover("#sidebar-quick-add-btn")
     page.mouse.down()
-    assert page.evaluate("getComputedStyle(document.getElementById('header-quick-add-btn')).scale") == "none"
+    assert page.evaluate("getComputedStyle(document.getElementById('sidebar-quick-add-btn')).scale") == "none"
     page.mouse.up()
 
 

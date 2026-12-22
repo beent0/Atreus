@@ -32,7 +32,7 @@ def test_save_stays_on_screen_when_more_options_is_open(phone):
 
 
 def test_desktop_add_form_shows_every_field(page):
-    page.click("#header-quick-add-btn")
+    page.click("#sidebar-quick-add-btn")
     expect(page.locator("#task-input-recurring")).to_be_visible()
 
 
