@@ -1901,6 +1901,8 @@ body {
     justify-content: center;
 }
 
+.choice-date { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+
 .reschedule-pick {
     display: flex;
     gap: 8px;
@@ -3281,5 +3283,3 @@ body {
 @media (max-width: 992px) {
     .ai-actions-buttons .btn { min-height: 44px; }
 }
-
-.choice-date { font-size: 12px; font-weight: 400; color: var(--text-muted); }
