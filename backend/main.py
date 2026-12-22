@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from backend.origins import ListedCORS, OriginGuard
 from backend.vault_parser import (
+    plan_repeat,
     get_all_tasks, get_projects, save_task, delete_task, 
     create_project, delete_project, get_vault_path,
     get_project_sections, create_section, rename_section, delete_section, fenced_lines, is_hidden, find_task, block_id,
@@ -962,16 +963,25 @@ ACTION_PATTERN = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
 class ActionFailed(Exception):
     """Why one of the assistant's actions could not be done, for the user to read."""
 
+# What each action reads; anything else it would ignore
+ACTION_KEYS = {
+    "CREATE_TASK": {"title", "project", "due_date", "priority", "recurring", "section"},
+    "EDIT_TASK": {"id", "title", "project", "due_date", "priority"},
+    "COMPLETE_TASK": {"id"},
+    "CREATE_PROJECT": {"name"},
+}
+
+def action_params(params: Dict[str, str]) -> Dict[str, str]:
+    """Each value on one line, so it cannot add to a note; an empty one is not given."""
+    tidy = {" ".join(k.split()): " ".join(v.split()) for k, v in params.items()}
+    return {k: v for k, v in tidy.items() if v}
+
 def parse_assistant_actions(response_text: str):
     """The reply without its action tags, and the changes they propose."""
     actions = []
     tasks = None
     for action_type, params_str in re.findall(ACTION_PATTERN, response_text):
-        params = {}
-        for pair in params_str.split("|"):
-            if ":" in pair:
-                k, v = pair.split(":", 1)
-                params[k.strip()] = v.strip()
+        params = action_params(dict(pair.split(":", 1) for pair in params_str.split("|") if ":" in pair))
         if tasks is None:
             tasks = get_all_tasks()
         actions.append({"type": action_type, "params": params,
@@ -984,14 +994,17 @@ def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
     name = f"“{task['title']}”" if task else "a task that does not exist"
     due = params.get("due_date")
     if action_type == "CREATE_TASK":
-        text = f"Create “{params.get('title', '')}” in {params.get('project', 'Inbox')}"
-        if params.get("section") not in (None, "", "Default"):
-            text += f" / {params['section']}"
+        project = params.get("project", "Inbox")
+        text = f"Create “{params.get('title', '')}” in {project}"
+        if project != "Inbox" and all(p["name"] != project for p in get_projects()):
+            text += " (a new project)"
+        if params.get("section", "Default") != "Default":
+            text += f", section {params['section']}"
         if due and due != "None":
             text += f", due {due}"
         if params.get("priority"):
             text += f", priority {params['priority']}"
-        if params.get("recurring") not in (None, "", "None"):
+        if params.get("recurring", "None") != "None":
             text += f", {params['recurring']}"
         return text
     if action_type == "EDIT_TASK":
@@ -1006,7 +1019,7 @@ def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
             changes.append(f"moved to {params['project']}")
         return f"Change {name}: {', '.join(changes) or 'nothing'}"
     if action_type == "COMPLETE_TASK":
-        return f"Complete {name}"
+        return f"Complete {name}" + (", which then repeats" if task and plan_repeat(task) else "")
     if action_type == "CREATE_PROJECT":
         return f"Create the project {params.get('name', '')}"
     return f"{action_type}, which Atreus cannot do"
@@ -1017,7 +1030,7 @@ def action_priority(value: str) -> int:
     return int(value)
 
 def action_date(value: str) -> Optional[str]:
-    if value in (None, "", "None"):
+    if value in (None, "None"):
         return None
     try:
         return date.fromisoformat(value).isoformat()
@@ -1032,18 +1045,28 @@ def action_task(params: Dict[str, str]):
 
 def run_assistant_action(action_type: str, params: Dict[str, str]):
     """Makes one change. Raises with the reason if it cannot."""
+    if action_type not in ACTION_KEYS:
+        raise ActionFailed("Atreus cannot do this")
+    unknown = sorted(set(params) - ACTION_KEYS[action_type])
+    if unknown:
+        raise ActionFailed(f"Atreus cannot set {', '.join(unknown)} this way")
+    if params.get("project"):
+        require_visible_name(params["project"])
     if action_type == "CREATE_TASK":
         from backend.vault_parser import generate_block_id, add_task_to_file
         if not params.get("title"):
             raise ActionFailed("it has no title")
         recurring = params.get("recurring")
+        recurring = None if recurring == "None" else recurring
+        if recurring and not plan_repeat({"recurring": recurring}):
+            raise ActionFailed(f"Atreus does not know how to repeat “{recurring}”")
         new_task = {
             "id": generate_block_id(),
             "title": params["title"],
             "completed": False,
             "priority": action_priority(params.get("priority", "4")),
             "due_date": action_date(params.get("due_date")),
-            "recurring": None if recurring in ("", "None") else recurring,
+            "recurring": recurring,
             "labels": [],
             "project": params.get("project", "Inbox"),
             "section": params.get("section", "Default"),
@@ -1055,6 +1078,8 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
 
     elif action_type == "EDIT_TASK":
         task = action_task(params)
+        if set(params) == {"id"}:
+            raise ActionFailed("it changes nothing")
         old_project = task["project"]
         if "title" in params: task["title"] = params["title"]
         if "due_date" in params: task["due_date"] = action_date(params["due_date"])
@@ -1080,9 +1105,6 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
             raise ActionFailed("that project already exists")
         log_action("project_created", "", name, name)
 
-    else:
-        raise ActionFailed("Atreus cannot do this")
-
 class AssistantAction(BaseModel):
     type: str
     params: Dict[str, str]
@@ -1094,16 +1116,16 @@ class AssistantActions(BaseModel):
 @one_writer
 def apply_assistant_actions(request: AssistantActions):
     """Makes the changes the user approved. One that fails does not stop the rest."""
-    results = []
-    for action in request.actions:
+    results = [{"ok": True} for _ in request.actions]
+    # New projects first, as other actions may put tasks in them
+    for i, action in sorted(enumerate(request.actions), key=lambda a: a[1].type != "CREATE_PROJECT"):
         try:
-            run_assistant_action(action.type, action.params)
-            results.append({"ok": True})
+            run_assistant_action(action.type, action_params(action.params))
         except HTTPException as e:
-            results.append({"ok": False, "error": str(e.detail)})
+            results[i] = {"ok": False, "error": str(e.detail)}
         except Exception as e:
             print(f"Error executing AI action {action.type}: {e}")
-            results.append({"ok": False, "error": str(e)})
+            results[i] = {"ok": False, "error": str(e)}
     trigger_broadcast_sync()
     return {"status": "success", "results": results}
 

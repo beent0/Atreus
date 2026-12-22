@@ -3942,9 +3942,10 @@ function appendAIChatBubble(text, sender) {
 // The changes the assistant proposes, made only on Apply. The history entry is told what
 // became of them, so the assistant does not take a proposal for done.
 function appendAIActions(actions, answer) {
-    const said = answer.content;
-    const tell = outcome => { answer.content = `${said}\n(${outcome})`.trim(); };
-    tell(`Proposed, not yet applied: ${actions.map(a => a.summary).join('; ')}`);
+    const replyText = answer.content;
+    const record = outcome => { answer.content = `${replyText}\n(${outcome})`.trim(); };
+    record(`Proposed, not yet applied: ${actions.map(a => a.summary).join('; ')}`);
+    retireAIActions();
 
     const card = document.createElement('div');
     card.className = 'ai-msg ai-msg-system ai-actions';
@@ -3958,20 +3959,32 @@ function appendAIActions(actions, answer) {
     const buttons = card.querySelector('.ai-actions-buttons');
     const [apply, dismissAll] = buttons.children;
 
+    card.retire = () => {
+        if (apply.disabled || !buttons.isConnected) return;
+        buttons.remove();
+        status.textContent = 'Replaced by a newer proposal.';
+        record('Replaced by a newer proposal, not applied');
+    };
     dismissAll.onclick = () => {
         buttons.remove();
         status.textContent = 'Dismissed. Nothing was changed.';
-        tell('The user dismissed the proposed changes');
+        record('The user dismissed the proposed changes');
     };
     apply.onclick = async () => {
         apply.disabled = dismissAll.disabled = true;
         status.textContent = '';
-        await finishDeletions();
+        // Anything still waiting for Undo or for the server goes first, so it cannot undo this.
+        commitPending();
+        await committing;
+        await saving;
         const result = await sendChange('/assistant/actions',
             { actions: actions.map(({ type, params }) => ({ type, params })) });
         if (result.error) {
-            apply.disabled = dismissAll.disabled = false;
-            status.textContent = `Nothing is known to have changed: ${result.error}.`;
+            // Part or all of it may have run: offering Apply again could do it twice.
+            buttons.remove();
+            status.textContent = `Some changes may have been made: ${result.error}. Check your tasks before asking again.`;
+            record('The user applied the changes, but it is not known which were made');
+            await syncAllData();
             return;
         }
         buttons.remove();
@@ -3980,10 +3993,15 @@ function appendAIActions(actions, answer) {
             item.className = result.results[i].ok ? 'done' : 'failed';
             item.append(` — ${outcomes[i]}`);
         });
-        tell(`The user applied the changes: ${actions.map((a, i) => `${a.summary}: ${outcomes[i]}`).join('; ')}`);
+        record(`The user applied the changes: ${actions.map((a, i) => `${a.summary}: ${outcomes[i]}`).join('; ')}`);
         await syncAllData();
     };
     document.getElementById('ai-chat-messages-container').appendChild(card);
+}
+
+// Only the newest proposal can be applied: an older one may repeat it.
+function retireAIActions() {
+    document.querySelectorAll('.ai-actions').forEach(card => card.retire?.());
 }
 
 // One line, with the rest folded away.
