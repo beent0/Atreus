@@ -27,8 +27,8 @@ sources:
 
 - One day is written once. `->` is read as `→`. A span lasts at most 366 days.
 - A span is in the note of the year it starts in. `get_year` also reads the year before, for what runs over New Year.
-- A line it cannot read, a day that does not exist included, is left alone and not shown. So are checkboxes, other headings and lines indented under an item, which move with it.
-- Reading gives a line without a `^id` one, as for tasks. Nothing is created for a year with no plan.
+- A line it cannot read, a day that does not exist included, is left alone and not shown. So are checkboxes, other headings and lines indented under an item, which move and are deleted with it.
+- Reading gives a line without a `^id` one, as for tasks, and changes nothing else in it. Saving an item writes its whole line anew. Nothing is created for a year with no plan.
 - `save_item` refuses (400) what would not read back the same, such as a name holding `[category:: x]`. An item that is gone gives 404.
 - Moving an item to another year writes the new note first, so a crash leaves it twice rather than not at all.
 - Writes take `vault_lock` and `write_atomic` ([[Markdown Storage#Behaviour]]).

@@ -9,7 +9,7 @@ The view that shows all twelve months of one calendar year at once, for planning
 _Avoid_: Yearly planner, big calendar
 
 **Span**:
-A named stretch of one or more whole days in the Year, with a first day, a last day and a category. It is not a task: it is never ticked off and never overdue.
+A named stretch of one or more whole days in the Year, with a first and a last day, and usually a category. It is not a task: it is never ticked off and never overdue.
 _Avoid_: Event, block, entry, multi-day task
 
 **Category**:
