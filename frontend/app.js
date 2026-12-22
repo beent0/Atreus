@@ -1842,7 +1842,7 @@ function renderCalendar() {
         
         const expanded = dateStr === calendarExpandedDate;
         const capped = dayTasks.length > CAL_CHIPS && !expanded;
-        // Open tasks first, so the hidden ones are the completed
+        // Open tasks first, so completed ones are hidden before them
         const shown = [...dayTasks].sort((a, b) => a.completed - b.completed)
             .slice(0, capped ? CAL_CHIPS - 1 : undefined);
         shown.forEach(task => {

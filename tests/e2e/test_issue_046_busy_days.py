@@ -45,3 +45,11 @@ def test_more_shows_the_rest_without_adding_a_task(calendar):
     expect(calendar.locator("#task-form")).to_be_hidden()
     cell.get_by_role("button", name="Show less").click()
     expect(cell.locator(".cal-task-dot")).to_have_count(1)
+
+
+def test_the_row_grows_on_a_tablet_too(calendar):
+    calendar.set_viewport_size({"width": 700, "height": 900})
+    cell = day(calendar, "2026-03-10")
+    before = cell.bounding_box()["height"]
+    cell.get_by_role("button", name="+4 more").click()
+    assert cell.bounding_box()["height"] > before

@@ -2525,7 +2525,7 @@ body {
         padding: 12px !important;
     }
     .calendar-grid {
-        grid-auto-rows: 75px !important;
+        grid-auto-rows: minmax(75px, auto) !important;
         gap: 4px !important;
     }
     .calendar-grid-header {
