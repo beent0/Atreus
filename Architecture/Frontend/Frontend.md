@@ -8,6 +8,7 @@ sources:
   - frontend/app.js
   - frontend/year.js
   - frontend/motion.js
+  - frontend/versions.js
   - frontend/sw.js
   - frontend/fonts/
   - PRODUCT.md
@@ -23,13 +24,14 @@ Plain HTML, CSS and JavaScript with no build step.
 | `app.js` | All behaviour but the Year's |
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `motion.js` | Animations, and whether they play; loaded in the head |
+| `versions.js` | The App Version card in Settings ([[Android#Choosing a version]]) |
 | `styles.css` | Styles: the one theme, Winter light |
 | `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
 
 One global `state` object holds tasks, projects, settings and the active view. Rendering rebuilds the active view from `state`.
 
-Nothing loads from another host: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know.
+Nothing loads from another host by itself: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know. The list of app versions comes from GitHub, when asked for.
 
 ## Task form
 The edit form shows the due date, one time (`due_time`, else the time in the deadline) and, while the deadline box is checked, a deadline date, empty when the deadline follows the due date (`deadlineFormDate`). Saving keeps the task's deadline as it is unless one of these or the box changes; a deadline on its own day stays there when the due date changes (`resolveDeadline`). The time of such a deadline is not saved as a due time when the task has none (`resolveDueTime`). A checked box with no deadline to keep takes the deadline date or due date and the time, or `23:59` when all are empty. How it is written: [[Task Line Format]]. The section field is hidden for Inbox but still holds the task's section, so an edit leaves it under its heading.
