@@ -30,6 +30,8 @@ Pushing a tag `vMAJOR.MINOR.PATCH` runs `.github/workflows/release.yml`:
 2. The signed APK ([[Android]]). A missing signing secret or a tag that is not on `main` stops here, with nothing published.
 3. The image, pushed as `ghcr.io/beent0/atreus:<tag>` and `latest`, then a GitHub Release with the APK and generated notes.
 
+A tag `vMAJOR.MINOR.0-testing.N` (N from 1 to 99) is for trying a branch on a phone before it is merged. It may be on any branch and publishes only the signed APK, as a GitHub prerelease: no image, and `latest` stays. Its `versionCode` is just under that of the version it leads to ([[Android#Release]]).
+
 `latest` is the tag released last, so do not tag an older version line. Merging to `main` publishes nothing. Each user updates their own machine with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main`, released or not, and rebuilds on the server. Setup guide: `ZIMAOS_SETUP.md`.
 
 ## Watch out

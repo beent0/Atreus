@@ -6,6 +6,7 @@ sources:
   - frontend/styles.css
   - frontend/manifest.json
   - frontend/app.js
+  - frontend/year.js
   - frontend/sw.js
   - frontend/fonts/
   - PRODUCT.md
@@ -18,7 +19,8 @@ Plain HTML, CSS and JavaScript with no build step.
 | File | Role |
 | --- | --- |
 | `index.html` | All views and modals |
-| `app.js` | All behaviour |
+| `app.js` | All behaviour but the Year's |
+| `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `styles.css` | Styles: the one theme, Winter light |
 | `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
