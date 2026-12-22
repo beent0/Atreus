@@ -1,6 +1,8 @@
 """On a desktop, a full quadrant grows instead of hiding tasks (#123)."""
 from playwright.sync_api import expect
 
+from test_app import eventually
+
 
 def quadrants(page):
     return page.locator("#view-matrix .quadrant-tasks-flow")
@@ -18,7 +20,7 @@ def test_every_task_of_a_full_quadrant_shows(open_page, server):
     page.evaluate("switchView('matrix')")
     expect(page.locator("#view-matrix .task-item")).to_have_count(22)  # with the one in Areas/Health
 
-    assert max(hidden(page)) <= 0
+    eventually(page, lambda: max(hidden(page)) <= 0)  # a row may still be animating in
     last = page.locator("#view-matrix .task-item", has_text="Task number 19")
     last.scroll_into_view_if_needed()
     expect(last).to_be_in_viewport()
