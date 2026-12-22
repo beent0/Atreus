@@ -100,3 +100,13 @@ def test_sheet_closes_when_its_task_disappears(phone, server):
     (server.vault / "Inbox.md").write_text("## Tasks\n")
     phone.evaluate("syncAllData()")
     expect(phone.locator("#reschedule-sheet")).to_be_hidden()
+
+
+def test_each_choice_says_its_date_and_the_picker_starts_today(dated, server):
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants 📅 2026-01-20 ^plant1\n")
+    expect(row(dated, "Water the plants").locator(".date-tag")).to_contain_text("20")
+    open_sheet(dated)
+    choices = dated.locator("#reschedule-sheet [data-date-choice]")
+    expect(choices).to_have_text(["Today Wed 04/03", "Tomorrow Thu 05/03", "Next week Wed 11/03", "No date"],
+                                 use_inner_text=True)
+    expect(dated.locator("#reschedule-date")).to_have_value("2026-03-04")

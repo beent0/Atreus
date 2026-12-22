@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=31">
+    <link rel="stylesheet" href="styles.css?v=32">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -725,9 +725,9 @@
             <div class="reschedule-body">
                 <p class="reschedule-task" id="reschedule-task-title"></p>
                 <div class="reschedule-choices">
-                    <button type="button" class="btn btn-secondary" data-date-choice="today">Today</button>
-                    <button type="button" class="btn btn-secondary" data-date-choice="tomorrow">Tomorrow</button>
-                    <button type="button" class="btn btn-secondary" data-date-choice="next-week">Next week</button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="today">Today <span class="choice-date"></span></button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="tomorrow">Tomorrow <span class="choice-date"></span></button>
+                    <button type="button" class="btn btn-secondary" data-date-choice="next-week">Next week <span class="choice-date"></span></button>
                     <button type="button" class="btn btn-secondary" data-date-choice="no-date">No date</button>
                 </div>
                 <div class="reschedule-pick">
@@ -897,7 +897,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=34"></script>
+    <script src="app.js?v=35"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>
