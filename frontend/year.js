@@ -86,6 +86,10 @@ function formatRange(first, last) {
     return `${d1} ${MONTHS_SHORT[m1 - 1]} – ${d2} ${MONTHS_SHORT[m2 - 1]}`;
 }
 
+function describeDays(item) {
+    return formatRange(item.first, item.last) + (item.pencilled ? ', pencilled in' : '');
+}
+
 function deadlinesByDay(tasks) {
     const days = new Map();
     for (const task of tasks) {
@@ -118,7 +122,9 @@ function setCategoryHidden(name, hide) {
     if (hide) yearHidden.add(name);
     else yearHidden.delete(name);
     localStorage.setItem(YEAR_HIDDEN_KEY, JSON.stringify([...yearHidden]));
+    const focused = document.activeElement?.closest('.year-category')?.dataset.name;
     drawYear();
+    if (focused) [...document.querySelectorAll('.year-category')].find(b => b.dataset.name === focused)?.focus();
 }
 
 function renderYear() {
@@ -198,7 +204,7 @@ function drawYear() {
 
     document.getElementById('view-year').classList.toggle('month-open', Boolean(yearMonth));
     drawYearToolbar(today);
-    drawYearGoals(items.filter(i => i.year === yearShown));
+    drawYearFeats(items.filter(i => i.year === yearShown));
     const board = document.getElementById('year-board');
     board.innerHTML = '';
     board.className = phone && !yearMonth ? 'year-overview' : 'year-grid';
@@ -241,6 +247,7 @@ function drawYearToolbar(today) {
     for (const { name, color } of yearPlan?.categories || []) {
         const button = make('button', 'year-category');
         button.dataset.color = color;
+        button.dataset.name = name;
         button.setAttribute('aria-pressed', String(!yearHidden.has(name)));
         button.title = yearHidden.has(name) ? `Show ${name}` : `Hide ${name}`;
         button.append(make('span', 'year-swatch'), name);
@@ -250,19 +257,19 @@ function drawYearToolbar(today) {
 }
 
 // The Great Deed, a Raid for every two months and an Oath for every quarter, empty until named.
-function drawYearGoals(items) {
-    const box = document.getElementById('year-goals');
+function drawYearFeats(items) {
+    const box = document.getElementById('year-feats');
     box.innerHTML = '';
     if (yearPlan?.year !== yearShown) return; // empty places would look unplanned
     const group = (title, className, slots) => {
-        const section = make('section', `year-goal-group ${className}`);
+        const section = make('section', `year-feat-group ${className}`);
         const filled = slots.filter(slot => slot.items.length).length;
         const heading = make('h4', '', title);
         if (slots.length > 1) heading.appendChild(make('span', '', `${filled} of ${slots.length}`));
-        const row = make('div', 'year-goal-slots');
+        const row = make('div', 'year-feat-slots');
         for (const slot of slots) {
-            if (!slot.items.length) row.appendChild(goalButton(slot.label, null, slot.add));
-            slot.items.forEach(item => row.appendChild(goalButton(slot.label, item, () => openSpanForm({ item }))));
+            if (!slot.items.length) row.appendChild(featButton(slot.label, null, slot.add));
+            slot.items.forEach(item => row.appendChild(featButton(slot.label, item, () => openSpanForm({ item }))));
         }
         section.append(heading, row);
         box.appendChild(section);
@@ -281,17 +288,17 @@ function drawYearGoals(items) {
     })));
 }
 
-function goalButton(label, item, onclick) {
-    const button = make('button', `year-goal${item ? '' : ' empty'}`);
-    button.append(make('span', 'year-goal-label', label));
+function featButton(label, item, onclick) {
+    const button = make('button', `year-feat${item ? '' : ' empty'}`);
+    button.append(make('span', 'year-feat-label', label));
     if (item) {
         button.dataset.color = categoryColor(item.category);
-        button.append(make('span', 'year-goal-name', item.title));
+        button.append(make('span', 'year-feat-name', item.title));
         if (item.kind !== 'oath') {
-            button.append(make('span', 'year-goal-date', item.first ? formatRange(item.first, item.last) : 'no date yet'));
+            button.append(make('span', 'year-feat-date', item.first ? describeDays(item) : 'no date yet'));
         }
     } else {
-        button.append(make('span', 'year-goal-name', '+ Name it'));
+        button.append(make('span', 'year-feat-name', '+ Name it'));
     }
     button.onclick = onclick;
     return button;
@@ -410,6 +417,13 @@ function closeYearMonth() {
     if (state.activeView === 'year') drawYear();
 }
 
+// The Year opens on the current one again.
+function leaveYear() {
+    closeYearMonth();
+    yearShown = null;
+    yearPick = null;
+}
+
 function stepYear(by) {
     if (!yearMonth) {
         showYear(yearShown + by);
@@ -497,7 +511,7 @@ function openYearDays(first, last) {
         list.appendChild(button);
     };
     yearItems().filter(i => i.first && i.first <= last && i.last >= first && !yearHidden.has(i.category))
-        .forEach(item => add(item.title, formatRange(item.first, item.last), categoryColor(item.category),
+        .forEach(item => add(item.title, describeDays(item), categoryColor(item.category),
             () => openSpanForm({ item })));
     for (const [day, tasks] of [...deadlinesByDay(state.tasks)].sort()) {
         if (day < first || day > last) continue;
@@ -680,6 +694,9 @@ async function submitCategories(e) {
     else reportChanges('Saved the categories', error && `Could not save the categories: ${error}`);
     if (error) return;
     if (open) closeCategories();
+    const hidden = new Set(categories.filter(c => c.was && yearHidden.has(c.was)).map(c => c.name));
+    yearHidden = hidden;
+    localStorage.setItem(YEAR_HIDDEN_KEY, JSON.stringify([...hidden]));
     await refreshYear();
 }
 
@@ -707,9 +724,10 @@ function setupYear() {
     document.getElementById('categories-form').onsubmit = submitCategories;
     spanInput('kind').onchange = updateSpanForm;
     spanInput('first').onchange = () => {
-        // The last day follows, unless it is still after the first.
+        // The last day follows the first, unless it is still after it.
         const first = spanInput('first').value;
-        if (first && spanInput('last').value < first) spanInput('last').value = first;
+        if (!first) spanInput('last').value = '';
+        else if (spanInput('last').value < first) spanInput('last').value = first;
         updateSpanForm();
     };
     const sheet = document.getElementById('year-days-sheet');

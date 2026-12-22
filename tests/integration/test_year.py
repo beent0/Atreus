@@ -104,6 +104,48 @@ def test_a_span_moved_to_another_year_changes_note(client, vault, save):
     assert (moved["id"], moved["year"]) == (item["id"], 2028)
 
 
+def write(vault, text, year=2027):
+    (vault / "Year").mkdir(exist_ok=True)
+    note = vault / f"Year/{year}.md"
+    note.write_text(text)
+    return note
+
+
+def test_a_new_span_in_another_year_leaves_the_shown_one_alone(client, vault, save):
+    save(year=2026)
+    assert [f.name for f in (vault / "Year").iterdir()] == ["2027.md"]
+
+
+def test_an_id_is_all_that_reading_adds(client, vault):
+    lines = ["- 2027-01-05 Run daily [quarter:: 1]", "- 2027-02-01  Trip [pencilled:: maybe]"]
+    note = write(vault, f"## Oaths\n{lines[0]}\n\n## Spans\n{lines[1]}\n{lines[1]} ^same01\n{lines[1]} ^same01\n")
+    ids = [i["id"] for i in items(client)]
+    assert len(set(ids)) == 4
+    assert note.read_text() == (f"## Oaths\n{lines[0]} ^{ids[0]}\n\n## Spans\n{lines[1]} ^{ids[1]}\n"
+                                f"{lines[1]} ^same01\n{lines[1]} ^{ids[3]}\n")
+
+
+def test_empty_headings_stay(client, vault, save):
+    note = write(vault, "## Great Deed\n\n## Raids\n\n## Spans\n- 2027-05-01 Fair ^fair01\n")
+    save()
+    assert note.read_text().startswith("## Great Deed\n\n## Raids\n\n## Spans\n")
+    client.delete("/api/year/2027/items/fair01")
+    assert note.read_text().startswith("## Great Deed\n\n## Raids\n\n## Spans\n")
+
+
+def test_deleting_takes_all_of_the_notes_under_an_item(client, vault):
+    note = write(vault, "## Spans\n- 2027-05-01 Fair ^fair01\n  - one\n\n  two\n\nMine.\n")
+    client.delete("/api/year/2027/items/fair01")
+    assert note.read_text() == "## Spans\n\nMine.\n"
+
+
+def test_only_one_great_deed(client, save):
+    deed = save(kind="deed", title="Marathon", first=None, last=None)["item"]
+    save(expect=400, kind="deed", title="Ironman", first=None, last=None)
+    save(id=deed["id"], kind="deed", title="Ultra", first=None, last=None)
+    save(kind="deed", title="Ironman", first=None, last=None, year=2028)
+
+
 @pytest.mark.parametrize("fields", [
     {"title": "  "},
     {"first": None, "last": None},

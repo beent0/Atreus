@@ -82,6 +82,16 @@
     --prio-2: #e8b44a;
     --prio-3: #f4f1ea;
     --prio-4: #93a9b6;
+
+    /* Categories in the Year: dark ink on each passes 4.5:1 */
+    --cat-fjord: #6fa8dc;
+    --cat-pine: #7cc08f;
+    --cat-heather: #b79be0;
+    --cat-copper: #e0926a;
+    --cat-ice: #7fd3d6;
+    --cat-rose: #e58fb0;
+    --cat-moss: #b8c46a;
+    --cat-stone: #a9b4bd;
 }
 
 ::selection { background: var(--accent); color: var(--on-accent); }
@@ -2852,15 +2862,15 @@ body {
 
 
 /* ================= THE YEAR ================= */
-/* Category colours: dark ink on each passes 4.5:1. Gold and war red are left to what is live and what is urgent. */
-[data-color="fjord"] { --cat: #6fa8dc; }
-[data-color="pine"] { --cat: #7cc08f; }
-[data-color="heather"] { --cat: #b79be0; }
-[data-color="copper"] { --cat: #e0926a; }
-[data-color="ice"] { --cat: #7fd3d6; }
-[data-color="rose"] { --cat: #e58fb0; }
-[data-color="moss"] { --cat: #b8c46a; }
-[data-color="stone"] { --cat: #a9b4bd; }
+/* Category colours. Gold and war red are left to what is live and what is urgent. */
+[data-color="fjord"] { --cat: var(--cat-fjord); }
+[data-color="pine"] { --cat: var(--cat-pine); }
+[data-color="heather"] { --cat: var(--cat-heather); }
+[data-color="copper"] { --cat: var(--cat-copper); }
+[data-color="ice"] { --cat: var(--cat-ice); }
+[data-color="rose"] { --cat: var(--cat-rose); }
+[data-color="moss"] { --cat: var(--cat-moss); }
+[data-color="stone"] { --cat: var(--cat-stone); }
 [data-color="war"] { --cat: var(--war); }
 
 #view-year.active {
@@ -2924,14 +2934,14 @@ body {
     border-radius: var(--border-radius-md);
 }
 
-.year-goals {
+.year-feats {
     display: grid;
     grid-template-columns: 1.2fr 3fr 2fr;
     gap: 20px;
 }
-.year-goals:empty { display: none; }
-.year-goal-group { display: flex; flex-direction: column; min-width: 0; }
-.year-goal-group h4 {
+.year-feats:empty { display: none; }
+.year-feat-group { display: flex; flex-direction: column; min-width: 0; }
+.year-feat-group h4 {
     display: flex;
     justify-content: space-between;
     margin-bottom: 6px;
@@ -2939,11 +2949,11 @@ body {
     font-size: 17px;
     font-weight: 400;
 }
-.year-goal-group h4 span { color: var(--text-muted); font: 400 12px var(--font-body); align-self: end; }
-.year-goal-slots { display: grid; flex: 1; gap: 6px; }
-.raids .year-goal-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.oaths .year-goal-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.year-goal {
+.year-feat-group h4 span { color: var(--text-muted); font: 400 12px var(--font-body); align-self: end; }
+.year-feat-slots { display: grid; flex: 1; gap: 6px; }
+.raids .year-feat-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.oaths .year-feat-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.year-feat {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-content: center;
@@ -2958,15 +2968,15 @@ body {
     font: 400 13px var(--font-body);
     cursor: pointer;
 }
-.year-goal:hover { background: var(--bg-card-hover); }
-.year-goal.empty { background: none; border-style: dashed; border-color: var(--border-hover); color: var(--text-muted); }
-.year-goal-label { color: var(--text-muted); font-size: 12px; }
-.year-goal:not(.empty) .year-goal-label { color: var(--cat); }
-.year-goal-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.year-goal.empty .year-goal-name { font-weight: 400; }
-.year-goal-date { grid-column: 1 / -1; color: var(--text-secondary); font-size: 12px; }
-.deed .year-goal { grid-template-columns: minmax(0, 1fr); }
-.deed .year-goal:not(.empty) .year-goal-name { font: 400 19px var(--font-heading); white-space: normal; }
+.year-feat:hover { background: var(--bg-card-hover); }
+.year-feat.empty { background: none; border-style: dashed; border-color: var(--border-hover); color: var(--text-muted); }
+.year-feat-label { color: var(--text-muted); font-size: 12px; }
+.year-feat:not(.empty) .year-feat-label { color: var(--cat); }
+.year-feat-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.year-feat.empty .year-feat-name { font-weight: 400; }
+.year-feat-date { grid-column: 1 / -1; color: var(--text-secondary); font-size: 12px; }
+.deed .year-feat { grid-template-columns: minmax(0, 1fr); }
+.deed .year-feat:not(.empty) .year-feat-name { font: 400 19px var(--font-heading); white-space: normal; }
 
 .year-grid { display: flex; flex: 1; flex-direction: column; }
 .year-row { display: flex; flex: 1 0 auto; border-bottom: 1px solid var(--border-color); }
@@ -2990,7 +3000,7 @@ body {
 .year-weekdays .year-cells { grid-template-rows: 18px; }
 .year-day {
     grid-row: 1 / -1;
-    border-left: 1px solid rgba(35, 54, 68, 0.5);
+    border-left: 1px solid color-mix(in srgb, var(--border-color) 50%, transparent);
     text-align: center;
     cursor: pointer;
     user-select: none;
@@ -3081,25 +3091,26 @@ body {
 .year-month-tip { display: none; }
 
 @media (max-width: 992px) {
-    .year-goals { grid-template-columns: 1fr; gap: 14px; }
+    .year-feats { grid-template-columns: 1fr; gap: 14px; }
 }
 @media (max-width: 576px) {
     /* The overview first; what is still to be named is under it, clear of the Add button. */
     #view-year.active { padding-bottom: 88px; }
     #year-board { flex: none; }
-    .year-goals { order: 1; }
-    .month-open .year-goals, .month-open #year-add { display: none; }
+    .year-feats { order: 1; }
+    .month-open .year-feats, .month-open #year-add { display: none; }
     .month-open .year-month-tip { display: block; }
     .year-toolbar .btn-icon, .year-category { min-width: 44px; min-height: 44px; }
     .year-categories { order: 1; width: 100%; margin: 0; }
     #year-categories { flex: 1; }
     #year-add { margin-left: auto; min-height: 44px; }
     #year-back, #year-plan-next { min-height: 44px; }
-    .raids .year-goal-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .one-month .year-cells { grid-template-rows: 26px repeat(var(--lanes, 0), 24px) minmax(36px, 1fr); }
+    .raids .year-feat-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .one-month .year-cells { grid-template-rows: 26px repeat(var(--lanes, 0), 36px) minmax(24px, 1fr); }
     .one-month .year-weekdays .year-cells { grid-template-rows: 20px; }
     .one-month .year-day-number { font-size: 14px; line-height: 26px; }
-    .one-month .year-bar { height: 22px; }
+    .one-month .year-bar { height: 34px; font-size: 13px; }
+    .year-hint .btn { min-height: 44px; }
     .one-month .year-deadline { max-width: none; height: 26px; background: linear-gradient(225deg, var(--war-text) 9px, transparent 9.5px); }
 }
 

@@ -2,7 +2,7 @@
 
 A line under one of the headings below is one item:
     - 2027-02-12 → 2027-02-18 Ski trip [category:: Adventure] [pencilled:: yes] ^a1b2c3
-Everything else in the note is left as it is written.
+Everything else in the note is left as it is written, but one of these headings goes with its last item.
 """
 import json
 import os
@@ -23,7 +23,7 @@ DEFAULT_CATEGORIES = [{"name": "Uni", "color": "heather"}, {"name": "Work", "col
 MAX_DAYS = 366  # so that only the year before can reach into a year
 
 DAY = r"\d{4}-\d{2}-\d{2}"
-ITEM = re.compile(rf"- (?!\[.\] )(?:(?P<first>{DAY})(?: (?:→|->) (?P<last>{DAY}))? )?(?P<title>\S.*?)"
+ITEM = re.compile(rf"- +(?!\[.\] )(?:(?P<first>{DAY})(?: *(?:→|->) *(?P<last>{DAY}))? +)?(?P<title>\S.*?)"
                   r"(?P<fields>(?: \[(?:category|pencilled|months|quarter):: [^\]]*\])*)(?: \^(?P<id>[\w-]+))?\s*")
 FIELD = re.compile(r"\[(\w+):: ([^\]]*)\]")
 
@@ -123,14 +123,21 @@ def _write(path: str, lines: List[str]) -> None:
     write_atomic(path, "\n".join(lines).strip("\n") + "\n")
 
 
+def _headings(lines: List[str]) -> List[tuple]:
+    """(index, kind) of each heading; the kind is None for one that is not ours."""
+    fenced = fenced_lines(lines)
+    return [(i, KINDS.get(line.lstrip("#").strip().lower())) for i, line in enumerate(lines)
+            if i not in fenced and re.match(r"#{1,6} ", line)]
+
+
 def _scan(lines: List[str], year: int) -> List[Dict[str, Any]]:
     """The items in a note, each with the index of its line."""
-    fenced, kind, found = fenced_lines(lines), None, []
+    fenced, marks, kind, found = fenced_lines(lines), dict(_headings(lines)), None, []
     for index, line in enumerate(lines):
         if index in fenced:
             continue
-        if re.match(r"#{1,6} ", line):
-            kind = KINDS.get(line.lstrip("#").strip().lower())
+        if index in marks:
+            kind = marks[index]
         elif kind:
             item = parse_line(line, kind, year)
             if item:
@@ -146,8 +153,11 @@ def _load(year: int) -> List[Dict[str, Any]]:
     items, taken, changed = _scan(lines, year), set(), False
     for item in items:
         if not item["id"] or item["id"] in taken:
+            line = lines[item["line"]].rstrip()
+            if item["id"]:  # a copied line brought it along
+                line = line[:-len(item["id"]) - 1].rstrip()
             item["id"] = generate_block_id()
-            lines[item["line"]] = build_line(item)
+            lines[item["line"]] = f"{line} ^{item['id']}"
             changed = True
         taken.add(item["id"])
     if changed:
@@ -164,14 +174,16 @@ def get_year(year: int) -> List[Dict[str, Any]]:
     return [{key: value for key, value in item.items() if key != "line"} for item in items]
 
 
-def _take(lines: List[str], items: List[Dict[str, Any]], item_id: str) -> Optional[List[str]]:
+def _take(lines: List[str], items: List[Dict[str, Any]], item_id: str) -> List[str]:
     """Removes an item's line and the indented lines under it, and returns them."""
-    start = next((i["line"] for i in items if i["id"] == item_id), None)
-    if start is None:
-        return None
+    start = next(i["line"] for i in items if i["id"] == item_id)
     end = start + 1
-    while end < len(lines) and lines[end][:1] in (" ", "\t") and lines[end].strip():
-        end += 1
+    for index in range(start + 1, len(lines)):
+        if not lines[index].strip():
+            continue  # belongs to the item only if more of it follows
+        if lines[index][0] not in " \t":
+            break
+        end = index + 1
     block = lines[start:end]
     del lines[start:end]
     return block
@@ -181,9 +193,7 @@ def _put(lines: List[str], block: List[str], item: Dict[str, Any]) -> None:
     """Adds a block at the end of its heading, which is made if it is missing."""
     if not lines:
         lines.append(f"# {item['year']}")
-    fenced = fenced_lines(lines)
-    marks = [(i, KINDS.get(line.lstrip("#").strip().lower())) for i, line in enumerate(lines)
-             if i not in fenced and re.match(r"#{1,6} ", line)]
+    marks = _headings(lines)
     order = list(HEADINGS)
     heading = next((i for i, kind in marks if kind == item["kind"]), None)
     if heading is None:
@@ -215,48 +225,44 @@ def save_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         check_year(first.year)
     item = checked(item)
     known = _load(home) if item["id"] else []
-    if item["id"] and not any(i["id"] == item["id"] for i in known):
+    old = next((i for i in known if i["id"] == item["id"]), None)
+    if item["id"] and not old:
         return None
 
-    path, moved = year_file(item["year"]), item["year"] != home
+    path, moved = year_file(item["year"]), bool(old) and item["year"] != home
     lines = _read(path)
-    if not item["id"] or moved:
-        taken = {i["id"] for i in _scan(lines, item["year"])}
-        old_id = item["id"]
+    there = _scan(lines, item["year"])
+    if item["kind"] == "deed" and any(i["kind"] == "deed" and (moved or i["id"] != item["id"]) for i in there):
+        raise InvalidItem(f"{item['year']} already has its Great Deed")
+    if not old or moved:
+        taken = {i["id"] for i in there}
         while not item["id"] or item["id"] in taken:
             item["id"] = generate_block_id()
-    else:
-        old_id = item["id"]
     line = build_line(item)
     if parse_line(line, item["kind"], item["year"]) != item:
         raise InvalidItem("That name cannot be saved: leave out dates at its start and [field:: value]")
 
-    source = _read(year_file(home)) if moved else lines
-    index = next((i["line"] for i in known if i["id"] == old_id), None)
-    same_place = index is not None and not moved and next(
-        i["kind"] for i in known if i["id"] == old_id) == item["kind"]
-    if same_place:
-        lines[index] = line
-    else:
-        block = (_take(source, known, old_id) if old_id else None) or [""]
-        _drop_empty_heading(source)
-        _put(lines, [line, *block[1:]], item)
+    if old and not moved and old["kind"] == item["kind"]:
+        lines[old["line"]] = line
+        _write(path, lines)
+        return item
+    source, under = _read(year_file(home)) if moved else lines, []
+    if old:
+        under = _take(source, known, old["id"])[1:]
+        _drop_empty_heading(source, old["kind"])
+    _put(lines, [line, *under], item)
     _write(path, lines)  # before the old note, so a crash between them loses nothing
     if moved:
         _write(year_file(home), source)
     return item
 
 
-def _drop_empty_heading(lines: List[str]) -> None:
-    """Removes one of our headings once nothing is left under it."""
-    fenced = fenced_lines(lines)
-    for index, line in enumerate(lines):
-        if index in fenced or not re.match(r"## ", line) or line[3:].strip().lower() not in KINDS:
-            continue
-        end = index + 1
-        while end < len(lines) and not lines[end].strip():
-            end += 1
-        if end == len(lines) or re.match(r"#{1,2} ", lines[end]):
+def _drop_empty_heading(lines: List[str], kind: str) -> None:
+    """Removes the heading of `kind` if what was just taken from under it was the last."""
+    marks = _headings(lines)
+    for position, (index, found) in enumerate(marks):
+        end = marks[position + 1][0] if position + 1 < len(marks) else len(lines)
+        if found == kind and not any(line.strip() for line in lines[index + 1:end]):
             del lines[index:end]
             return
 
@@ -266,11 +272,13 @@ def delete_item(year: int, item_id: str) -> Optional[Dict[str, Any]]:
     """The deleted item, or None if there was none."""
     path, items = year_file(year), _load(year)
     lines = _read(path)
-    if _take(lines, items, item_id) is None:
+    item = next((i for i in items if i["id"] == item_id), None)
+    if not item:
         return None
-    _drop_empty_heading(lines)
+    _take(lines, items, item_id)
+    _drop_empty_heading(lines, item["kind"])
     _write(path, lines)
-    return next(i for i in items if i["id"] == item_id)
+    return item
 
 
 def get_categories() -> List[Dict[str, str]]:
@@ -303,7 +311,10 @@ def set_categories(categories: List[Dict[str, Optional[str]]]) -> List[Dict[str,
             items, lines = _load(year), _read(year_file(year))
             hit = [i for i in items if i["category"] in renamed]
             for item in hit:
-                lines[item["line"]] = build_line({**item, "category": renamed[item["category"]]})
+                line = lines[item["line"]]
+                fields = ITEM.fullmatch(line).start("fields")  # the name may hold the same text
+                lines[item["line"]] = line[:fields] + re.sub(
+                    r"\[category:: [^\]]*\]", lambda _: f"[category:: {renamed[item['category']]}]", line[fields:])
             if hit:
                 _write(year_file(year), lines)
     set_setting("year_categories", json.dumps(result))

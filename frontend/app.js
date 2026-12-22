@@ -808,7 +808,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
     closeDrawer();
-    if (viewName !== 'year') closeYearMonth();
+    if (viewName !== 'year') leaveYear();
     writeEntry(routeHash({ view: viewName, project: project_name }), mode);
     
     const viewportEl = document.getElementById('view-viewport');

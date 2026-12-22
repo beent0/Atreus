@@ -33,7 +33,7 @@ def note(server):
 def in_year(page):
     page.evaluate("switchView('year')")
     expect(page.locator("#year-title")).to_have_text("2027")
-    expect(page.locator(".year-goal", has_text="Hike")).to_be_attached()
+    expect(page.locator(".year-feat", has_text="Hike")).to_be_attached()
     return page
 
 
@@ -122,33 +122,59 @@ def test_delete_waits_for_undo(desk, note):
 
 
 def test_a_raid_is_named_first_and_dated_later(desk, note):
-    raids = desk.locator(".year-goal-group.raids")
+    raids = desk.locator(".year-feat-group.raids")
     expect(raids.locator("h4 span")).to_have_text("1 of 6")
-    raids.locator(".year-goal", has_text="Sep–Oct").click()
+    raids.locator(".year-feat", has_text="Sep–Oct").click()
     expect(desk.locator("#span-modal-title")).to_have_text("New Raid")
     desk.fill("#span-input-title", "Canoe")
     save(desk)
-    expect(raids.locator(".year-goal", has_text="Canoe")).to_contain_text("no date yet")
-    raids.locator(".year-goal", has_text="Canoe").click()
+    expect(raids.locator(".year-feat", has_text="Canoe")).to_contain_text("no date yet")
+    raids.locator(".year-feat", has_text="Canoe").click()
     desk.fill("#span-input-first", "2027-07-03")
     save(desk)
     # Its first day decides which months it fills.
-    expect(raids.locator(".year-goal", has_text="Canoe")).to_contain_text("Jul–Aug")
-    expect(raids.locator(".year-goal", has_text="Sep–Oct")).to_contain_text("Name it")
+    expect(raids.locator(".year-feat", has_text="Canoe")).to_contain_text("Jul–Aug")
+    expect(raids.locator(".year-feat", has_text="Sep–Oct")).to_contain_text("Name it")
     expect(bar(desk, "Canoe")).to_be_visible()
 
 
+def test_a_raid_can_lose_its_date(desk, note):
+    note.write_text(NOTE.replace("- Hike [months:: Mar-Apr]", "- 2027-03-06 → 2027-03-07 Hike"))
+    expect(bar(desk, "Hike")).to_be_visible()
+    bar(desk, "Hike").click()
+    desk.fill("#span-input-first", "")
+    save(desk)
+    expect(desk.locator(".year-feat", has_text="Hike")).to_contain_text("no date yet")
+
+
+def test_hiding_a_category_by_keyboard_keeps_the_focus(desk):
+    chip = desk.locator(".year-category", has_text="Adventure")
+    chip.focus()
+    desk.keyboard.press("Enter")
+    expect(chip).to_have_attribute("aria-pressed", "false")
+    expect(chip).to_be_focused()
+
+
+def test_a_renamed_category_stays_hidden(desk):
+    desk.locator(".year-category", has_text="Adventure").click()
+    desk.click("#year-edit-categories")
+    desk.locator(".year-category-row input").nth(3).fill("Travel")
+    desk.click("#categories-form [type=submit]")
+    expect(desk.locator(".year-category", has_text="Travel")).to_have_attribute("aria-pressed", "false")
+    expect(bar(desk, "Ski trip")).to_have_count(0)
+
+
 def test_one_great_deed(desk):
-    desk.locator(".deed .year-goal").click()
+    desk.locator(".deed .year-feat").click()
     desk.fill("#span-input-title", "Marathon")
     save(desk)
-    expect(desk.locator(".deed .year-goal")).to_contain_text("Marathon")
+    expect(desk.locator(".deed .year-feat")).to_contain_text("Marathon")
     day(desk, "2027-08-03").click()
     expect(desk.locator("#span-input-kind option[value=deed]")).to_be_disabled()
 
 
 def test_an_oath_becomes_a_repeating_task(desk, server):
-    desk.locator(".oaths .year-goal", has_text="Read").click()
+    desk.locator(".oaths .year-feat", has_text="Read").click()
     desk.click("#span-to-task")
     expect(desk.locator("#task-input-title")).to_have_value("Read")
     expect(desk.locator("#task-input-due")).to_have_value("2027-07-01")
@@ -210,6 +236,19 @@ def test_the_next_year_and_its_shortcut(open_page, server):
     expect(page.locator("#year-title")).to_have_text("2027")
     expect(page.locator("#year-plan-next")).to_be_hidden()
     assert not (server.vault / "Year").exists()
+
+
+def test_the_year_opens_on_the_current_one_again(desk):
+    desk.click("#year-next")
+    expect(desk.locator("#year-title")).to_have_text("2028")
+    desk.click("#nav-today")
+    desk.click("#nav-year")
+    expect(desk.locator("#year-title")).to_have_text("2027")
+
+
+def test_the_strip_says_what_is_pencilled_in(desk, note):
+    note.write_text(NOTE.replace("- Hike [months:: Mar-Apr]", "- 2027-03-06 Hike [pencilled:: yes]"))
+    expect(desk.locator(".year-feat", has_text="Hike")).to_contain_text("6 Mar, pencilled in")
 
 
 def test_the_phone_opens_a_month_and_back_closes_it(phone_year):
