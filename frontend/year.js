@@ -133,8 +133,17 @@ function renderYear() {
     refreshYear();
 }
 
-async function refreshYear() {
+let yearLatest = null; // the last question sent: { asked, answer }
+
+// Done when the newest question is answered, also one that a sync asked after this.
+function refreshYear() {
     const asked = ++yearAsked;
+    const answer = askYear(asked);
+    yearLatest = { asked, answer };
+    return answer;
+}
+
+async function askYear(asked) {
     let plan = null;
     try {
         const res = await fetch(`${API_BASE}/year/${yearShown}`, { signal: AbortSignal.timeout(8000) });
@@ -143,7 +152,10 @@ async function refreshYear() {
     } catch (err) {
         console.error("Error fetching the year:", err);
     }
-    if (asked !== yearAsked) return;
+    if (asked !== yearAsked) {
+        if (yearLatest.asked > asked) await yearLatest.answer;
+        return;
+    }
     yearFailed = !plan;
     if (plan) yearPlan = plan;
     if (state.activeView === 'year') drawYear();
@@ -159,6 +171,11 @@ function showYear(year, month = yearMonth) {
 function forgetYearItem(item) {
     yearAsked++;
     if (yearPlan) yearPlan.items = yearPlan.items.filter(i => i.id !== item.id || i.year !== item.year);
+}
+
+// What the server says it saved, for the time until the year is read again.
+function keepYearItem(item) {
+    if (yearPlan) yearPlan.items = [...yearPlan.items.filter(i => i.id !== item.id || i.year !== item.year), item];
 }
 
 function yearItems() {

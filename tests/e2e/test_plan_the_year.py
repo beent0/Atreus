@@ -158,3 +158,66 @@ def test_it_fits_a_phone(open_page):
     page.go_back()
     expect(page.locator("#plan-modal")).to_be_hidden()
     expect(page.locator("#year-title")).to_have_text("2027")
+
+
+def test_a_failed_reading_after_a_save_adds_nothing_twice(plan, server):
+    following(plan, "Raids")
+    field(plan, "Jan–Feb").fill("Snow camp")
+    plan.route("**/api/year/2027", lambda route: route.abort())
+    following(plan, "Oaths")
+    plan.click("#plan-back")
+    expect(field(plan, "Jan–Feb")).to_have_value("Snow camp")
+    field(plan, "Jan–Feb").fill("Snow hut")
+    following(plan, "Oaths")
+    plan.click("text=Finish")
+    expect(plan.locator("#undo-toast-text")).to_have_text("2027: no Great Deed yet, 1 of 6 Raids, 0 of 4 Oaths")
+    assert note(server).count("[months:: Jan-Feb]") == 1
+
+
+def test_a_sync_while_opening_does_not_stop_it(open_page):
+    page = open_page(now=NOW)
+    page.evaluate("switchView('year')")
+    expect(page.locator("#year-plan-next")).to_be_visible()
+    page.evaluate("""() => {
+        document.getElementById('year-plan-next').click();
+        refreshYear(); // as a sync does
+    }""")
+    expect(page.locator("#plan-modal")).to_be_visible()
+
+
+def test_a_new_deed_can_follow_a_deletion_at_once(open_page, server):
+    (server.vault / "Year").mkdir()
+    (server.vault / "Year/2027.md").write_text("## Great Deed\n- Ironman ^deed01\n")
+    page = open_page(now=NOW)
+    page.evaluate("switchView('year')")
+    page.click("#year-next")
+    page.click(".year-feat:has-text('Ironman')")
+    page.click("#span-delete")
+    page.click("text=Plan 2027")
+    field(page, "Great Deed").fill("Run a marathon")
+    following(page, "Raids")
+    assert "Run a marathon" in note(server) and "Ironman" not in note(server)
+
+
+def test_one_deleted_elsewhere_can_be_named_again(open_page, server):
+    (server.vault / "Year").mkdir()
+    path = server.vault / "Year/2027.md"
+    path.write_text("## Great Deed\n- Ironman ^deed01\n")
+    page = start(open_page(now=NOW))
+    path.write_text("")
+    field(page, "Great Deed").fill("Ultra")
+    page.click("#plan-form [type=submit]")
+    expect(page.locator("#plan-form-error")).to_contain_text("no longer there")
+    following(page, "Raids")
+    eventually(page, lambda: "- Ultra ^" in note(server))
+
+
+def test_a_day_without_a_name_is_not_dropped_in_silence(plan):
+    asked = []
+    plan.on("dialog", lambda d: asked.append(d.message))
+    field(plan, "First day, if you know it").fill("2027-10-10")
+    plan.click("#plan-form [type=submit]")
+    expect(plan.locator("#plan-title")).to_have_text("The Great Deed")
+    plan.click("#btn-plan-close")
+    expect(plan.locator("#plan-modal")).to_be_hidden()
+    assert len(asked) == 1

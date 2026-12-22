@@ -107,6 +107,9 @@ function planRow(box, slot, item, dated) {
         first.min = `${planning.year}-01-01`;
         first.max = `${planning.year}-12-31`;
         first.value = item?.first || '';
+        const needName = () => { name.required = Boolean(first.value) && !item; };
+        first.oninput = needName;
+        first.onchange = needName;
     }
     return { slot, item, name, first };
 }
@@ -131,11 +134,12 @@ function planChange({ slot, item, name, first }) {
 
 // Saves the step, then goes `by` steps on. A refusal stays on it.
 async function movePlan(by) {
-    if (!planning || isSaving('plan')) return;
+    if (!planning || isSaving('plan') || !document.getElementById('plan-form').reportValidity()) return;
     const changes = planRows.map(row => ({ row, body: planChange(row) })).filter(change => change.body);
     if (changes.length) {
         const stillOpen = startSaving('plan');
         let error = null;
+        await finishDeletions(); // one waiting for Undo still holds its place
         for (const { row, body } of changes) {
             const result = await sendChange('/year/items', body);
             error = result.error;
@@ -144,10 +148,14 @@ async function movePlan(by) {
                 break;
             }
             row.item = result.item; // so that another try changes it, and does not add it again
+            keepYearItem(result.item);
         }
         await refreshYear();
         stillOpen();
         if (error) {
+            // One deleted elsewhere is added as new by the next try.
+            planRows.filter(row => row.item && !yearFailed && !plannedItems().some(i => i.id === row.item.id))
+                .forEach(row => { row.item = null; });
             showFormError('plan-form-error', error);
             return;
         }
@@ -183,7 +191,7 @@ function closeYearPlan() {
 }
 
 function dismissYearPlan() {
-    dismiss('plan', () => planRows.some(planChange), closeYearPlan);
+    dismiss('plan', () => planRows.some(row => planChange(row) || (!row.item && row.first?.value)), closeYearPlan);
 }
 
 function setupYearPlan() {

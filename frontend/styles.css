@@ -3171,7 +3171,7 @@ body {
 .year-days-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 #plan-step { display: flex; flex-direction: column; gap: 12px; }
-#plan-title { font: 400 24px var(--font-heading); outline: none; }
+#plan-title { font: 400 22px var(--font-heading); outline: none; }
 #plan-ask { color: var(--text-secondary); font-size: 14px; line-height: 1.45; }
 #plan-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 #plan-back[hidden] { display: none; }
