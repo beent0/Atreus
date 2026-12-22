@@ -1,11 +1,12 @@
-const CACHE_NAME = 'atreus-cache-v30';
+const CACHE_NAME = 'atreus-cache-v31';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=27',
-  './app.js?v=30',
+  './styles.css?v=28',
+  './app.js?v=31',
   './year.js?v=2',
   './motion.js?v=1',
+  './versions.js?v=1',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -49,6 +50,9 @@ self.addEventListener('activate', (event) => {
 // Fetch Event - Network-First for App Shell so code changes apply immediately
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+
+  // Another host's answers are not part of the app.
+  if (url.origin !== self.location.origin) return;
 
   // Bypass cache for API calls and WebSockets
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/ws') || event.request.url.includes('/api/')) {

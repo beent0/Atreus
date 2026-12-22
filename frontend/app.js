@@ -3312,6 +3312,7 @@ function setupEventListeners() {
     const motion = document.getElementById('setting-motion');
     motion.value = motionChoice();
     motion.onchange = () => chooseMotion(motion.value);
+    setupVersions();
     
     setupDrawerSwipe();
     setupRescheduleSheet();
