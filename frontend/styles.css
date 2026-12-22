@@ -3365,5 +3365,8 @@ body {
 .sign-in .btn { justify-content: center; min-height: 44px; }
 .sign-in .form-error:empty { display: none; }
 .sign-in .btn[hidden] { display: none; }
+.sign-in-password { display: flex; flex-direction: column; gap: 10px; }
+.sign-in-password[hidden] { display: none; }
+.sign-in a.btn { display: flex; align-items: center; text-decoration: none; }
 #btn-sign-out { align-self: flex-start; }
 #btn-sign-out[hidden] { display: none; }

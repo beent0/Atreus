@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=47">
+    <link rel="stylesheet" href="styles.css?v=48">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -711,10 +711,13 @@
     <div class="sign-in" id="sign-in" hidden>
         <form id="sign-in-form" class="card">
             <h2>Sign in to Atreus</h2>
-            <label for="sign-in-password">Password</label>
-            <input type="password" id="sign-in-password" class="form-control" autocomplete="current-password" required>
+            <div class="sign-in-password" id="sign-in-with-password">
+                <label for="sign-in-password">Password</label>
+                <input type="password" id="sign-in-password" class="form-control" autocomplete="current-password" required>
+                <button type="submit" class="btn btn-primary">Sign in</button>
+            </div>
             <p class="form-error" id="sign-in-error" role="alert"></p>
-            <button type="submit" class="btn btn-primary">Sign in</button>
+            <a class="btn btn-secondary" id="btn-sign-in-google" href="/api/auth/google/start" hidden>Sign in with Google</a>
             <button type="button" class="btn btn-secondary" id="btn-another-server" hidden>Use another server</button>
         </form>
     </div>
@@ -928,7 +931,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="auth.js?v=2"></script>
+    <script src="auth.js?v=3"></script>
     <script src="app.js?v=49"></script>
     <script src="datefields.js?v=3"></script>
     <script src="year.js?v=3"></script>

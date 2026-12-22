@@ -34,6 +34,26 @@ function showSignIn() {
     document.getElementById('sign-in-password').focus();
 }
 
+const SIGN_IN_REFUSALS = {
+    'not-allowed': 'That Google address is not allowed here',
+    failed: 'Google sign-in did not finish. Try again.',
+};
+
+// Shows the ways in that this server takes, and why the last try failed
+function offerSignIn(status) {
+    // A server that asks for a password only says nothing of it
+    const password = status.password !== false;
+    document.getElementById('sign-in-with-password').hidden = !password;
+    document.getElementById('sign-in-password').required = password;
+    // The app's own way through the phone's browser is not here yet
+    document.getElementById('btn-sign-in-google').hidden = !status.google || Boolean(SERVER_URL);
+    const refused = new URLSearchParams(location.search).get('signin');
+    if (refused) {
+        document.getElementById('sign-in-error').textContent = SIGN_IN_REFUSALS[refused] || SIGN_IN_REFUSALS.failed;
+        history.replaceState(history.state, '', location.pathname + location.hash);
+    }
+}
+
 function hideSignIn() {
     document.getElementById('sign-in').hidden = true;
     document.getElementById('sign-in-password').value = '';
@@ -98,6 +118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         const status = await (await fetch(`${API_BASE}/auth/status`)).json();
         document.getElementById('btn-sign-out').hidden = !status.required;
+        offerSignIn(status);
         if (status.required && !status.signed_in) showSignIn();
     } catch (err) {
         console.error("Sign-in status unknown:", err); // offline, or an older server without one

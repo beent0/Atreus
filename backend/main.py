@@ -10,7 +10,7 @@ from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from backend.origins import ListedCORS, OriginGuard
@@ -26,7 +26,7 @@ from backend.vault_parser import (
     outlasts_the_notes, one_writer, vault_lock, write_atomic,
     set_completed, duplicate_task
 )
-from backend import auth, year_plan
+from backend import auth, google_auth, year_plan
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, copy_db,
     get_setting, set_setting
@@ -520,11 +520,12 @@ class LoginModel(BaseModel):
 
 @app.get("/api/auth/status")
 def login_status(request: Request):
-    return {"required": auth.required(), "signed_in": auth.signed_in(request.headers)}
+    return {"required": auth.required(), "signed_in": auth.signed_in(request.headers),
+            "password": bool(auth.password()), "google": google_auth.enabled()}
 
 @app.post("/api/auth/login")
 def login(given: LoginModel, request: Request):
-    if not auth.required():
+    if not auth.password():
         raise HTTPException(status_code=400, detail="This server asks for no password")
     outcome = auth.check_password(given.password, request.client.host if request.client else "")
     if outcome == "wait":
@@ -532,9 +533,38 @@ def login(given: LoginModel, request: Request):
     if outcome == "wrong":
         raise HTTPException(status_code=401, detail="Wrong password")
     token = auth.start_session()
-    response = JSONResponse({"token": token})
-    response.set_cookie(auth.COOKIE, token, max_age=auth.LIFETIME, httponly=True, samesite="lax",
-                        secure=request.url.scheme == "https")
+    return keep_session(JSONResponse({"token": token}), token, request.url.scheme == "https")
+
+def keep_session(response, token: str, secure: bool):
+    response.set_cookie(auth.COOKIE, token, max_age=auth.LIFETIME, httponly=True, samesite="lax", secure=secure)
+    return response
+
+STATE_COOKIE = "atreus_google"
+
+@app.get("/api/auth/google/start")
+def google_start(request: Request, moved: bool = False):
+    if not google_auth.enabled():
+        raise HTTPException(status_code=404, detail="Google sign-in is not set up")
+    # The state cookie must be on the address Google sends the browser back to
+    if not moved and not google_auth.is_public_host(request.headers.get("host", "")):
+        return RedirectResponse(f"{google_auth.public_url()}/api/auth/google/start?moved=1", status_code=303)
+    url, state = google_auth.begin()
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(STATE_COOKIE, state, max_age=google_auth.WAIT, httponly=True, samesite="lax",
+                        secure=google_auth.public_url().startswith("https:"))
+    return response
+
+@app.get("/api/auth/google/callback")
+def google_callback(request: Request, code: str = "", state: str = ""):
+    try:
+        if not google_auth.enabled() or not state or request.cookies.get(STATE_COOKIE) != state:
+            raise google_auth.Refused("failed")
+        email = google_auth.finish(code, state)
+    except google_auth.Refused as refused:
+        return RedirectResponse(f"/?signin={refused.reason}", status_code=303)
+    response = keep_session(RedirectResponse("/", status_code=303), auth.start_google_session(email),
+                            google_auth.public_url().startswith("https:"))
+    response.delete_cookie(STATE_COOKIE)
     return response
 
 @app.post("/api/auth/logout")
