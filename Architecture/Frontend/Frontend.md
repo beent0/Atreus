@@ -72,7 +72,7 @@ Motion never delays a change: a view is drawn first, and the animation runs over
 - The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button and the header's Quick Add.
 - The hamburger, the row and project menu buttons, the checkbox's hit area and the task menu entries are 44px.
 - A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.
-- At 600px and narrower the backup table is a card per backup, so Restore stays on screen.
+- At 576px and narrower the backup table is a card per backup, so Restore stays on screen.
 - The task menu's submenus open under their entry on a tap, not beside it on hover.
 - At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it, as does widening past 992px. Closed, it is `visibility: hidden`, so Tab skips it. Opening it focuses the Inbox entry, and closing it with the focus inside hands the focus back to the menu button.
 - The floating buttons and the chat panel stack below the scrim, and the drawer below the modals.
