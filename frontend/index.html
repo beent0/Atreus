@@ -558,11 +558,11 @@
                     <label for="task-input-title">Task Content</label>
                     <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries" required>
                     <div class="quick-add-chips" id="task-quick-add-chips" role="group" aria-label="Add to the title">
-                        <button type="button" data-word="today">Today</button>
-                        <button type="button" data-word="tomorrow">Tomorrow</button>
-                        <button type="button" data-word="p1">p1</button>
-                        <button type="button" data-word="every week">Weekly</button>
-                        <button type="button" data-word="#">#</button>
+                        <button type="button" data-word="today" data-field="due_date">Today</button>
+                        <button type="button" data-word="tomorrow" data-field="due_date">Tomorrow</button>
+                        <button type="button" data-word="p1" data-field="priority">p1</button>
+                        <button type="button" data-word="every week" data-field="recurring">Weekly</button>
+                        <button type="button" data-word="#" data-field="labels">#</button>
                     </div>
                     <div class="quick-add-preview" id="task-quick-add-preview" aria-live="polite" hidden>
                         <p>From the title: <strong id="task-quick-add-read"></strong></p>

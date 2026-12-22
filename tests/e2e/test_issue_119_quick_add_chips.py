@@ -35,3 +35,36 @@ def test_a_chip_is_big_enough_to_tap(phone):
 def test_editing_a_task_has_no_chips(phone):
     row(phone, "Water the plants").locator(".task-title").tap()
     expect(phone.locator("#task-quick-add-chips")).to_be_hidden()
+
+
+def test_typing_after_a_chip_starts_a_new_word(phone):
+    phone.click("#fab-add")
+    chip(phone, "Today").tap()
+    phone.keyboard.type("milk")
+    expect(title(phone)).to_have_value("today milk")
+
+
+def test_a_chip_replaces_its_kind_and_a_second_tap_takes_it_back(phone):
+    phone.click("#fab-add")
+    title(phone).fill("Water today's plants")
+    chip(phone, "Today").tap()
+    chip(phone, "Tomorrow").tap()
+    expect(title(phone)).to_have_value("Water today's plants tomorrow ")
+    chip(phone, "Tomorrow").tap()
+    expect(title(phone)).to_have_value("Water today's plants ")
+
+
+def test_a_chip_overrides_a_field_set_by_hand(phone):
+    phone.click("#fab-add")
+    title(phone).fill("Water the plants")
+    phone.select_option("#task-input-priority", "2")
+    chip(phone, "p1").tap()
+    expect(phone.locator("#task-quick-add-read")).to_contain_text("Priority 1")
+
+
+def test_a_hash_left_without_a_tag_is_not_saved(phone):
+    phone.click("#fab-add")
+    title(phone).fill("Water the roses")
+    chip(phone, "#").tap()
+    phone.keyboard.press("Enter")
+    expect(row(phone, "Water the roses").locator(".task-title")).to_have_text("Water the roses")
