@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=42">
+    <link rel="stylesheet" href="styles.css?v=43">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -652,6 +652,10 @@
 
                 <footer class="modal-footer">
                     <p class="form-error" id="task-form-error" role="alert" hidden></p>
+                    <div class="task-actions-open" id="task-open-actions" hidden>
+                        <button type="button" class="btn btn-secondary" id="btn-task-complete">Complete</button>
+                        <button type="button" class="btn btn-secondary" id="btn-task-delete">Delete</button>
+                    </div>
                     <button type="button" class="btn btn-secondary" id="btn-task-modal-cancel">Cancel</button>
                     <button type="submit" class="btn btn-primary" id="btn-task-modal-save">Save Task</button>
                 </footer>
@@ -893,7 +897,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=44"></script>
+    <script src="app.js?v=45"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>

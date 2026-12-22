@@ -118,13 +118,13 @@ def test_back_closes_stacked_overlays_one_at_a_time(phone):
 
 
 @pytest.mark.parametrize("opener,closer", [
-    (open_task, lambda page: page.click("#btn-task-modal-cancel")),
+    (open_task, lambda page: page.click("#btn-task-modal-close")),
     (open_reschedule, lambda page: page.click("#btn-reschedule-close")),
     (open_reschedule, lambda page: page.keyboard.press("Escape")),
     (open_menu, lambda page: page.keyboard.press("Escape")),
     (open_ai, lambda page: page.click("#ai-chat-close")),
     (open_drawer, lambda page: page.keyboard.press("Escape")),
-], ids=["cancel", "sheet-x", "sheet-escape", "menu-escape", "ai-x", "drawer-escape"])
+], ids=["task-x", "sheet-x", "sheet-escape", "menu-escape", "ai-x", "drawer-escape"])
 def test_closing_by_hand_leaves_no_dead_step(phone, opener, closer):
     go(phone, "today")
     go(phone, "inbox")
