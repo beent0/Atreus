@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=35">
+    <link rel="stylesheet" href="styles.css?v=36">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -573,7 +573,7 @@
                         <p>From the title: <strong id="task-quick-add-read"></strong></p>
                         <p class="input-tip">To keep a word as text, put it in "quotes".</p>
                     </div>
-                    <span class="input-tip task-protip">Protip: You can type emojis or text shortcuts directly (e.g. "tomorrow", "#work", "p1") and the system will parse it instantly!</span>
+                    <span class="input-tip task-protip">In the title you can write a date ("tomorrow"), a label ("#errand"), a priority ("p1") or a repeat ("every week").</span>
                 </div>
 
                 <div class="form-row">
@@ -621,9 +621,10 @@
                                 <input type="checkbox" id="task-input-is-deadline" style="cursor:pointer; width:16px; height:16px; accent-color: var(--war);">
                                 <span><strong>Hard Deadline / Cutoff</strong></span>
                             </label>
-                            <span class="input-tip" style="margin-top: 2px; font-size: 12px;">
-                                Turn this ON if this is a strict cutoff date/time (e.g. Uni project due at 23:59). Leave OFF for normal scheduled appointments (e.g. Doctor's appointment at 14:30).
-                            </span>
+                            <details class="task-explain">
+                                <summary>What is a hard deadline?</summary>
+                                <p class="input-tip">Turn this on for a strict cutoff, such as coursework due at 23:59. Leave it off for an appointment, such as the doctor at 14:30.</p>
+                            </details>
                         </div>
                         <div class="form-group-col" id="task-deadline-date-group" style="flex: 1 1 100%;">
                             <label for="task-input-deadline-date">Deadline date (empty: the due date)</label>
