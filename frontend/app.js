@@ -3107,7 +3107,7 @@ function showFormError(id, message) {
 
 // Each opening of a form is a new instance. A save closes only the one it was sent from, and
 // that one cannot be dismissed until the server has answered.
-const forms = Object.fromEntries(['task', 'project', 'span', 'categories', 'plan']
+const forms = Object.fromEntries(['task', 'project', 'span', 'categories', 'plan', 'template']
     .map(name => [name, { opened: 0, saving: null }]));
 
 function isSaving(name) {
@@ -3160,12 +3160,79 @@ function dismissProjectModal() {
     dismiss('project', () => Boolean(document.getElementById('project-input-name').value.trim()), closeProjectModal);
 }
 
+function dismissTemplateModal() {
+    dismiss('template', () => Boolean(document.getElementById('template-input-project').value.trim()), closeTemplateModal);
+}
+
+function closeTemplateModal() {
+    hideDialog('template-modal');
+    closeOverlay('template');
+}
+
+// Offers "Start from a template" in the new project form once one has been saved.
+let templateNames = [];
+
+async function offerTemplates() {
+    const button = document.getElementById('btn-from-template');
+    button.hidden = true;
+    try {
+        const res = await fetch(`${API_BASE}/templates`);
+        templateNames = res.ok ? await res.json() : [];
+    } catch (err) {
+        console.error("Error listing the templates:", err);
+        templateNames = [];
+    }
+    button.hidden = !templateNames.length;
+}
+
+function openTemplateModal() {
+    if (isSaving('project')) return; // that save still owns its form
+    const name = document.getElementById('project-input-name').value;
+    closeProjectModal();
+    document.getElementById('template-select-file')
+        .replaceChildren(...templateNames.map(template => new Option(template, template))); // keeps every space
+    document.getElementById('template-input-project').value = name;
+    newForm('template');
+    showFormError('template-form-error', '');
+    document.getElementById('template-modal').style.display = 'flex';
+    openOverlay('template', dismissTemplateModal);
+    document.getElementById('template-input-project').focus();
+}
+
+// Sends the form that makes a project, shows a refusal in it, and opens the new project.
+async function createProject(form, path, body, name, close) {
+    if (isSaving(form)) return;
+    const finishSaving = startSaving(form);
+    await finishDeletions();
+    const result = await sendChange(path, body);
+    const stillOpen = finishSaving();
+    if (result.error) {
+        const message = `The project was not created: ${result.error}.`;
+        if (stillOpen) showFormError(`${form}-form-error`, message);
+        else reportChanges(null, message);
+        return;
+    }
+    if (stillOpen) close();
+    reportChanges(`Created \u201c${name}\u201d`);
+    await syncAllData();
+    if (stillOpen) switchView('project', name);
+}
+
+async function createFromTemplate(e) {
+    e.preventDefault();
+    const template_name = document.getElementById('template-select-file').value;
+    const name = document.getElementById('template-input-project').value.trim();
+    if (!template_name || !name) return;
+    await createProject('template', '/templates/import', { template_name, project_name: name },
+        name, closeTemplateModal);
+}
+
 // Escape and a press on the backdrop close the form they belong to.
 function setupDialogDismissal() {
     const dialogs = {
         task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal],
         span: ['span-modal', dismissSpanForm], categories: ['categories-modal', dismissCategories],
-        plan: ['plan-modal', dismissYearPlan],
+        plan: ['plan-modal', dismissYearPlan], template: ['template-modal', dismissTemplateModal],
     };
     Object.values(dialogs).forEach(([id, dismissIt]) => {
         const modal = document.getElementById(id);
@@ -3518,7 +3585,12 @@ function setupEventListeners() {
         document.getElementById('project-modal').style.display = 'flex';
         openOverlay('project', dismissProjectModal);
         document.getElementById('project-input-name').focus();
+        offerTemplates();
     };
+    document.getElementById('btn-from-template').onclick = openTemplateModal;
+    document.getElementById('btn-template-modal-close').onclick = dismissTemplateModal;
+    document.getElementById('btn-template-modal-cancel').onclick = dismissTemplateModal;
+    document.getElementById('template-form').onsubmit = createFromTemplate;
     
     document.getElementById('btn-project-modal-close').onclick = dismissProjectModal;
     document.getElementById('btn-project-modal-cancel').onclick = dismissProjectModal;
@@ -3526,23 +3598,7 @@ function setupEventListeners() {
     document.getElementById('project-form').onsubmit = async (e) => {
         e.preventDefault();
         const name = document.getElementById('project-input-name').value.trim();
-        if (!name) return;
-        
-        if (isSaving('project')) return;
-        const finishSaving = startSaving('project');
-        await finishDeletions();
-        const result = await sendChange('/projects', { name });
-        const stillOpen = finishSaving();
-        if (result.error) {
-            const message = `The project was not created: ${result.error}.`;
-            if (stillOpen) showFormError('project-form-error', message);
-            else reportChanges(null, message);
-            return;
-        }
-        if (stillOpen) closeProjectModal();
-        reportChanges(`Created \u201c${name}\u201d`);
-        await syncAllData();
-        if (stillOpen) switchView('project', name);
+        if (name) await createProject('project', '/projects', { name }, name, closeProjectModal);
     };
     
     // Filter desk buttons
@@ -3737,9 +3793,6 @@ function setupEventListeners() {
         });
     }
     
-    // Add Template import binds (e.g. from template)
-    // Wait, let's create a template trigger in UI if they click a "New Project from Template" button.
-    // For simplicity, we can load templates when opening the Add Project modal, or let them do it easily.
     setupAIChatEventListeners();
     setupContextMenu();
 
