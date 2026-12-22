@@ -29,7 +29,7 @@ Rows show the date, time and deadline as chips (`dateTags`). A list headed by a 
 
 Inbox and project views end with a Completed group holding the completed tasks still in the file (`renderProjectTasks`), which can be unticked there. It takes no drops.
 
-Each project in the drawer ends in a menu button (`showProjectContextMenu`: open, add a task or a section, delete), also opened by a right click or long press. Deleting is only in that menu.
+Each project in the drawer ends in a menu button (`showProjectContextMenu`: open, add a task or a section, delete), also opened by a right click or long press. Deleting is only in that menu. Opened from the keyboard, a menu starts at its button with the first entry focused; its entries take Tab, Enter and Space, and Escape closes it alone and returns the focus.
 
 Reschedule (`openRescheduleSheet`) offers Today, Tomorrow, Next week, No date and a date picker. Each dated choice shows its day (`Wed 04/03`), and the picker starts on today. It is a bottom sheet on a phone and a small modal elsewhere. The menu's Custom... entry opens it too.
 
