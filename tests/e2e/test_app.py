@@ -56,7 +56,6 @@ def test_a_task_in_a_nested_project_can_be_completed(open_page, server):
 
 
 def test_backup_now_writes_a_zip(page, server):
-    page.click("#nav-view-more")
     page.click("#nav-backups")
     page.click("#btn-create-backup")
     eventually(page, lambda: list((server.data / "backups").glob("manual_*.zip")))

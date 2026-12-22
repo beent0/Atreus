@@ -47,7 +47,7 @@ Changes go through `sendChange`, which answers with the server's reply or with w
 - Navigation entries, project names included, are `<button>`s inside the list items. The focus ring is drawn inside them, as the sidebar clips.
 - `renderSidebar` rebuilds the project list at every sync and returns the focus to the entry that had it.
 - A button holding only an icon has an `aria-label` or a `title`; the project menu button in the drawer names its project.
-- `Escape` closes the View more popover.
+- Every view is listed in the drawer: the planning views on top, Filters, Archive, Backups and Settings at the foot.
 - Shortcuts: [[Keyboard Shortcuts]].
 - Animations stop with the system's reduced-motion setting, unless the user chose Always on: [[Frontend#Motion]].
 

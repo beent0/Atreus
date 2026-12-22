@@ -60,7 +60,6 @@ def test_matrix_sorts_by_urgency_and_importance(dated):
 
 
 def test_filter_query_lists_matches(dated):
-    dated.click("#nav-view-more")
     dated.click("#nav-filters")
     dated.fill("#filter-query-input", "@deep | p1")
     dated.click("#btn-run-query")

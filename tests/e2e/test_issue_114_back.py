@@ -80,18 +80,12 @@ def open_drawer(page):
     page.click("#sidebar-toggle")
 
 
-def open_view_more(page):
-    page.click("#sidebar-toggle")
-    page.click("#nav-view-more")
-
-
 @pytest.mark.parametrize("opener,selector", [
     (open_task, "#task-modal"),
     (open_reschedule, "#reschedule-sheet"),
     (open_menu, "#custom-context-menu"),
     (open_ai, "#ai-chat-panel"),
-    (open_view_more, "#view-more-popover"),
-], ids=["task", "reschedule", "menu", "ai", "view-more"])
+], ids=["task", "reschedule", "menu", "ai"])
 def test_back_closes_what_is_open(phone, opener, selector):
     go(phone, "today")
     go(phone, "inbox")
@@ -100,8 +94,6 @@ def test_back_closes_what_is_open(phone, opener, selector):
     phone.go_back()
     expect(phone.locator(selector)).to_be_hidden()
     expect(title(phone)).to_have_text("Inbox")
-    if selector == "#view-more-popover":
-        phone.go_back()  # the drawer under it
     expect(phone.locator("#app-sidebar")).not_to_have_class(ACTIVE)
     phone.go_back()
     expect(title(phone)).to_have_text("Today")

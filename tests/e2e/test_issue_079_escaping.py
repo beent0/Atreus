@@ -48,7 +48,6 @@ def test_the_activity_log_is_not_run_as_html(page, server):
     with sqlite3.connect(server.data / "activity.db") as db:
         db.execute("INSERT INTO activity_log (action, task_title, project) VALUES ('created', ?, ?)",
                    (PAYLOAD, PAYLOAD))
-    page.click("#nav-view-more")
     page.click("#nav-analytics")
     shows_as_text(page, page.locator("#stats-activity-timeline"))
 

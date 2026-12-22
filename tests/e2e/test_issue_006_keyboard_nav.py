@@ -23,16 +23,14 @@ def test_tab_reaches_the_navigation_and_shows_the_focus(page):
     expect(page.locator("#current-view-title")).to_have_text("Today")
 
 
-def test_a_project_and_view_more_open_from_the_keyboard(page):
+def test_a_project_and_a_view_open_from_the_keyboard(page):
     project = page.get_by_role("button", name="Areas/Health", exact=True)
     press_on(page, project)
     expect(page.locator("#current-view-title")).to_have_text("Areas/Health")
     assert focus_ring(project) == "solid"
 
-    press_on(page, page.locator("#nav-view-more"))
     press_on(page, page.locator("#nav-backups"))
     expect(page.locator("#current-view-title")).to_have_text("Backup Manager")
-    expect(page.locator("#view-more-popover")).to_be_hidden()
 
 
 def test_a_focused_project_shows_its_menu_button(page):
@@ -65,15 +63,5 @@ def test_widening_the_window_closes_the_drawer(open_page):
     page.click("#sidebar-toggle")
     page.set_viewport_size({"width": 1200, "height": 900})
     page.wait_for_function("!overlays.length")
-    page.keyboard.press("n")
-    expect(page.locator("#task-input-title")).to_be_focused()
-
-
-def test_escape_closes_view_more(page):
-    press_on(page, page.locator("#nav-view-more"))
-    page.keyboard.press("Tab")
-    page.keyboard.press("Escape")
-    expect(page.locator("#view-more-popover")).to_be_hidden()
-    expect(page.locator("#nav-view-more")).to_be_focused()
     page.keyboard.press("n")
     expect(page.locator("#task-input-title")).to_be_focused()
