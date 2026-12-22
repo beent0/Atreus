@@ -7,6 +7,7 @@ sources:
   - frontend/manifest.json
   - frontend/app.js
   - frontend/year.js
+  - frontend/motion.js
   - frontend/sw.js
   - frontend/fonts/
   - PRODUCT.md
@@ -21,6 +22,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `index.html` | All views and modals |
 | `app.js` | All behaviour but the Year's |
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
+| `motion.js` | Animations, and whether they play; loaded in the head |
 | `styles.css` | Styles: the one theme, Winter light |
 | `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
@@ -43,7 +45,16 @@ Changes go through `sendChange`, which answers with the server's reply or with w
 - A button holding only an icon has an `aria-label` or a `title`; the project delete button names its project.
 - `Escape` closes the View more popover.
 - Shortcuts: [[Keyboard Shortcuts]].
-- With the system's reduced-motion setting, `styles.css` drops every animation and transition.
+- Animations stop with the system's reduced-motion setting: [[Frontend#Motion]].
+
+## Motion
+`motion.js` sets `data-motion` on `<html>` from the Animations setting (`atreus_motion` in `localStorage`, so per device) and, when that follows the system, from `prefers-reduced-motion`. Off, `styles.css` drops every animation and transition and `motionOn` keeps the script's from playing. Android's "Remove animations" counts as reduced motion.
+
+Motion never delays a change: a view is drawn first, and the animation runs over the result.
+- **Rows** (`moveRows`): lists are rebuilt from scratch, so rows are matched by `data-task-id` before and after. They slide to their new place, a new one arrives, and one that is gone leaves as an inert copy (`.row-leaving`). A completed one is ticked and struck through first. More than five rows gone is another list, and nothing moves.
+- **Views** (`enterView`): the header's ridge is drawn and the first rows settle.
+- **The Year**: new spans grow (`growBars`), and a month opens from its tile (`zoomBoard`).
+- **Dialogs** close through `hideDialog`, which takes the focus out at once, and CSS then fades them. A fading dialog takes no presses.
 
 ## Layout and colour
 - The sidebar, main header and sync banner never shrink; only `.viewport` takes the leftover space and scrolls.
