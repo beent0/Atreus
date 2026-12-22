@@ -35,10 +35,10 @@ def test_a_project_and_view_more_open_from_the_keyboard(page):
     expect(page.locator("#view-more-popover")).to_be_hidden()
 
 
-def test_a_focused_project_shows_its_delete_button(page):
-    delete = page.locator('.project-item[data-project="Areas/Health"] .btn-delete-project')
-    delete.focus()
-    expect(delete).to_have_css("opacity", "1")
+def test_a_focused_project_shows_its_menu_button(page):
+    menu = page.locator('.project-item[data-project="Areas/Health"] .btn-project-menu')
+    menu.focus()
+    expect(menu).to_have_css("opacity", "1")
 
 
 def test_a_sync_keeps_the_focus_on_the_project(page):

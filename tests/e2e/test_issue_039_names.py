@@ -18,7 +18,7 @@ def test_no_control_is_left_without_a_name(page):
 
 
 def test_buttons_say_what_they_act_on(page):
-    expect(page.get_by_role("button", name="Delete project Areas/Health")).to_be_attached()
+    expect(page.get_by_role("button", name="Actions for project Areas/Health")).to_be_attached()
     page.click("#nav-calendar")
     expect(page.get_by_role("button", name="Previous month")).to_be_visible()
     expect(page.get_by_role("button", name="Next month")).to_be_visible()

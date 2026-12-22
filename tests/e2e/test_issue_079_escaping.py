@@ -69,10 +69,11 @@ def project_menu(page, entry):
     expect(page.locator("#custom-context-menu")).to_be_hidden()
 
 
-def test_sidebar_delete_button_works_with_an_apostrophe(page, anas):
+def test_sidebar_menu_button_works_with_an_apostrophe(page, anas):
     item = page.locator('.project-item[data-project="Ana\'s"]')
     # The icon fonts are blocked here, so the button has no size to click on.
-    item.locator(".btn-delete-project").dispatch_event("click")
+    item.locator(".btn-project-menu").dispatch_event("click")
+    page.locator('#custom-context-menu [data-action="delete"]').click()
     expect(item).to_have_count(0)
     page.evaluate("commitPending()")  # instead of waiting out the Undo
     eventually(page, lambda: not anas.exists())
