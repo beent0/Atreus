@@ -3277,3 +3277,4 @@ body {
     .sidebar > * { flex-shrink: 0; }
     .sidebar-section { overflow: visible; }
 }
+.task-meta:not(:has(*)) { display: none; }

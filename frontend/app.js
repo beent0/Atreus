@@ -2089,7 +2089,9 @@ async function renderAnalytics() {
             }
             // Project tag
             tagsHtml += `
-                ${projectTag(task)}
+                <span class="task-tag project-tag">
+                    <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
+                </span>
             `;
             // Section tag if exists
             if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
