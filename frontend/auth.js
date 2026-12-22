@@ -1,0 +1,81 @@
+// Sign-in (#138). A browser on the server's own address keeps the session in a cookie it cannot
+// read. The Android app, on another origin, keeps the token and sends it with each request.
+
+const TOKEN_KEY = 'atreus_token';
+const plainFetch = window.fetch.bind(window);
+
+function sessionToken() {
+    return localStorage.getItem(TOKEN_KEY) || '';
+}
+
+// What the sync socket offers, so that the token is not written in the address
+function socketProtocols() {
+    return sessionToken() ? ['atreus', sessionToken()] : undefined;
+}
+
+// Every request to the app's own API carries the token, and a refusal asks who this is
+window.fetch = async (input, options = {}) => {
+    const ours = String(input).startsWith(`${API_BASE}/`);
+    if (ours && sessionToken()) {
+        options = { ...options, headers: { ...options.headers, Authorization: `Bearer ${sessionToken()}` } };
+    }
+    const response = await plainFetch(input, options);
+    if (ours && response.status === 401 && !String(input).startsWith(`${API_BASE}/auth/`)) showSignIn();
+    return response;
+};
+
+function showSignIn() {
+    const screen = document.getElementById('sign-in');
+    if (!screen.hidden) return;
+    screen.hidden = false;
+    for (const other of document.body.children) {
+        if (other !== screen) other.inert = true;
+    }
+    document.getElementById('sign-in-password').focus();
+}
+
+async function signIn(event) {
+    event.preventDefault();
+    const error = document.getElementById('sign-in-error');
+    error.textContent = '';
+    try {
+        const response = await fetch(`${API_BASE}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: document.getElementById('sign-in-password').value }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            error.textContent = result.detail;
+            return;
+        }
+        if (SERVER_URL) localStorage.setItem(TOKEN_KEY, result.token);
+        location.reload();
+    } catch (err) {
+        console.error("Sign-in failed:", err);
+        error.textContent = 'The server did not answer';
+    }
+}
+
+async function signOut() {
+    try {
+        await fetch(`${API_BASE}/auth/logout`, { method: 'POST' });
+    } catch (err) {
+        console.error("Sign-out failed:", err);
+        return alert('Not signed out: the server did not answer.');
+    }
+    localStorage.removeItem(TOKEN_KEY);
+    location.reload();
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    document.getElementById('sign-in-form').addEventListener('submit', signIn);
+    document.getElementById('btn-sign-out').addEventListener('click', signOut);
+    try {
+        const status = await (await fetch(`${API_BASE}/auth/status`)).json();
+        document.getElementById('btn-sign-out').hidden = !status.required;
+        if (status.required && !status.signed_in) showSignIn();
+    } catch (err) {
+        console.error("Sign-in status unknown:", err); // offline, or an older server without one
+    }
+});

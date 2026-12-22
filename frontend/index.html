@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=45">
+    <link rel="stylesheet" href="styles.css?v=46">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -502,6 +502,7 @@
                             </select>
                             <span class="input-tip">Takes effect at once, on this device only. Android's "Remove animations" turns them off unless you choose Always on.</span>
                         </div>
+                        <button type="button" class="btn btn-secondary" id="btn-sign-out" hidden>Sign out</button>
                     </div>
 
                     <div class="card settings-card" id="versions-card">
@@ -704,6 +705,17 @@
                 </footer>
             </form>
         </div>
+    </div>
+
+    <!-- Sign-in, over everything (auth.js) -->
+    <div class="sign-in" id="sign-in" hidden>
+        <form id="sign-in-form" class="card">
+            <h2>Sign in to Atreus</h2>
+            <label for="sign-in-password">Password</label>
+            <input type="password" id="sign-in-password" class="form-control" autocomplete="current-password" required>
+            <p class="form-error" id="sign-in-error" role="alert"></p>
+            <button type="submit" class="btn btn-primary">Sign in</button>
+        </form>
     </div>
 
     <!-- 3. TEMPLATE IMPORT/EXPORT SELECTOR MODAL -->
@@ -915,7 +927,8 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=47"></script>
+    <script src="auth.js?v=1"></script>
+    <script src="app.js?v=48"></script>
     <script src="datefields.js?v=3"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=2"></script>

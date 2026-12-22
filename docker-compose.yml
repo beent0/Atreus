@@ -11,6 +11,8 @@ services:
       - ATREUS_DB_PATH=/data/activity.db
       # Your timezone, such as Europe/Lisbon: completion dates and repeats use the server's day.
       - TZ=${TZ:-UTC}
+      # Set to require a password. Empty leaves Atreus open to anyone who can reach it.
+      - ATREUS_PASSWORD=${ATREUS_PASSWORD:-}
     volumes:
       # Everything worth keeping lives in ./data and survives updates.
       - ./data:/data
