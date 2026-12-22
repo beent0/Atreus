@@ -2770,7 +2770,7 @@ async function triggerUnarchiveTask(project, taskId) {
 
 const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function triggerDeleteTask(project, taskId) {
+function triggerDeleteTask(project, taskId, confirmed = () => {}) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     // Plain IDs within the note: an ID's mark may go or come while the delete waits.
@@ -2784,6 +2784,7 @@ function triggerDeleteTask(project, taskId) {
     const name = `\u201c${task.title}\u201d`;
     const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
     if (!confirm(`Delete ${name}${under}?`)) return;
+    confirmed();
     deleteWithUndo({
         url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name,
         covers: t => t.project === task.project && ids.has(plainId(t.id)),
@@ -3095,17 +3096,24 @@ async function openEditTaskModal(taskId) {
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-open-actions').hidden = false;
     document.getElementById('btn-task-complete').textContent = task.completed ? 'Reopen' : 'Complete';
-    document.getElementById('btn-task-complete').onclick = () => leaveTaskFor(() => toggleTaskComplete(task.id));
-    document.getElementById('btn-task-delete').onclick = () => leaveTaskFor(() => triggerDeleteTask(task.project, task.id));
+    document.getElementById('btn-task-complete').onclick = () => onOpenTask(task, now => {
+        // Asks first if closing would lose changes
+        dismissTaskModal();
+        if (!activeEditingTask) toggleTaskComplete(now.id);
+    });
+    // Delete asks its own question, and the form stays until the answer is yes
+    document.getElementById('btn-task-delete').onclick = () => onOpenTask(task, now =>
+        triggerDeleteTask(now.project, now.id, closeTaskModal));
     // A finger opens a task to look at it: focusing the title would raise the keyboard over it
     const byFinger = window.matchMedia('(pointer: coarse)').matches;
     document.getElementById(byFinger ? 'btn-task-modal-close' : 'task-input-title').focus();
 }
 
-// Closes the open task, asking first if that loses changes, and then acts on it
-function leaveTaskFor(act) {
-    dismissTaskModal();
-    if (!activeEditingTask) act();
+// A sync may have moved or removed the open task, so it is looked up again
+function onOpenTask(task, act) {
+    const now = state.tasks.find(t => t.id === task.id) || state.tasks.find(t => plainId(t.id) === plainId(task.id));
+    if (now) return act(now);
+    showToast(`\u201c${task.title}\u201d is no longer there`);
 }
 
 function renderModalComments() {

@@ -47,3 +47,25 @@ def test_a_new_task_has_neither_button(phone):
     expect(phone.locator("#task-input-title")).to_be_focused()
     expect(phone.locator("#btn-task-complete")).to_be_hidden()
     expect(phone.locator("#btn-task-delete")).to_be_hidden()
+
+
+def test_saying_no_to_delete_keeps_the_task_open_with_its_edits(phone):
+    open_task(phone)
+    phone.fill("#task-input-title", "Water the roses")
+    phone.on("dialog", lambda dialog: dialog.dismiss())
+    phone.click("#btn-task-delete")
+    expect(phone.locator("#task-input-title")).to_have_value("Water the roses")
+
+
+def test_a_task_gone_while_open_is_said_to_be_gone(phone, server):
+    open_task(phone)
+    (server.vault / "Inbox.md").write_text("## Tasks\n")
+    expect(phone.locator(".task-item", has_text="Water the plants")).to_have_count(0)
+    phone.click("#btn-task-complete")
+    expect(phone.get_by_text("is no longer there")).to_be_visible()
+
+
+def test_the_buttons_are_big_enough_to_tap(phone):
+    open_task(phone)
+    for button in ("#btn-task-complete", "#btn-task-delete"):
+        assert round(phone.locator(button).bounding_box()["height"]) >= 44
