@@ -609,17 +609,11 @@ body {
 
 .view-content {
     display: none;
-    animation: fadeIn 0.4s ease;
     height: 100%;
 }
 
 .view-content.active {
     display: block;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
 }
 
 /* Sync alert banner */
@@ -1922,7 +1916,8 @@ body {
     /* Collapse sidebar on mobile */
     .sidebar {
         position: fixed;
-        left: calc(-1 * var(--sidebar-width));
+        left: 0;
+        translate: -100% 0;
         top: 0;
         bottom: 0;
         background: var(--bg-app);
@@ -1931,19 +1926,27 @@ body {
     }
     
     /* Above the floating buttons, below the drawer and the modals. */
-    .sidebar.active ~ .sidebar-scrim {
-        display: block;
+    .sidebar-scrim {
         position: fixed;
         inset: 0;
         z-index: 95;
         background: rgba(0, 0, 0, 0.6);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease, display 0.25s allow-discrete;
+    }
+    .sidebar.active ~ .sidebar-scrim {
+        display: block;
+        opacity: 1;
+        pointer-events: auto;
+        @starting-style { opacity: 0; }
     }
     
     .sidebar.active {
         visibility: visible;
         /* Shown at once, so the focus can move into it as it slides in. */
-        transition-property: left, box-shadow;
-        left: 0;
+        transition-property: translate, box-shadow;
+        translate: none;
         box-shadow: var(--shadow-premium);
     }
     
@@ -2410,7 +2413,7 @@ body {
     margin: 0;
     list-style: none;
     z-index: 10000;
-    animation: fadeInFast 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+    animation: menuOpen 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .context-menu-item {
@@ -2835,12 +2838,79 @@ body {
     .main-header.signature:not(.compact) .view-title { font-size: 30px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-        animation: none !important;
-        transition: none !important;
-    }
+/* ================= MOTION ================= */
+/* motion.js sets data-motion from the setting and the system, and plays what CSS cannot. */
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+    animation: none !important;
+    transition: none !important;
 }
+
+@keyframes menuOpen {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: none; }
+}
+
+/* A press gives way a little, so a finger knows it landed. */
+.btn:active, .btn-icon:active, .fab-add:active, .ai-spark-btn:active, .year-mini:active, .year-feat:active,
+.year-category:active, .nav-item:active { scale: 0.96; }
+.btn, .btn-icon, .fab-add, .year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+
+/* Dialogs leave as they came. They are hidden by an inline display, and their last frames let
+   presses through to what is behind. */
+.modal-overlay, .ai-chat-panel {
+    transition: opacity 0.16s ease-in, translate 0.16s ease-in, display 0.16s allow-discrete;
+}
+.modal-overlay .modal-card { transition: translate 0.16s ease-in; }
+.modal-overlay[style*="display: none"], .ai-chat-panel[style*="display: none"] { opacity: 0; pointer-events: none; }
+.modal-overlay[style*="display: none"] .modal-card, .ai-chat-panel[style*="display: none"] { translate: 0 24px; }
+
+/* It leaves at once: its text is cleared for screen readers, and an empty box would fade. */
+.undo-toast.show { transition: opacity 0.2s ease, translate 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.undo-toast:not(.show) { translate: 0 10px; }
+
+.ai-msg { animation: modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* A completed task: the diamond fills with gold and rings once, then its title is struck through. */
+.just-completed .task-checkbox::before { animation: tickFill 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+.just-completed .task-checkbox i { animation: tickMark 0.28s 0.06s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.just-completed .task-checkbox::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border: 2px solid var(--accent);
+    border-radius: 2px;
+    opacity: 0;
+    animation: tickRing 0.45s ease-out;
+}
+@keyframes tickFill {
+    from { transform: rotate(45deg) scale(0.4); }
+    to { transform: rotate(45deg) scale(1); }
+}
+@keyframes tickMark {
+    from { opacity: 0; transform: scale(0.3); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes tickRing {
+    from { opacity: 0.9; transform: rotate(45deg) scale(1); }
+    to { opacity: 0; transform: rotate(45deg) scale(2.1); }
+}
+.row-leaving { position: absolute !important; z-index: 2; margin: 0 !important; background: var(--bg-app); pointer-events: none; }
+.row-leaving.completed { opacity: 1; }
+.row-leaving.completed .task-title { text-decoration: none; }
+.row-leaving .strike {
+    background: linear-gradient(currentColor, currentColor) 0 55% / 100% 1.5px no-repeat;
+    animation: strikeOut 0.3s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes strikeOut { from { background-size: 0 1.5px; } }
+
+@media (max-width: 576px) {
+    /* A sheet comes from the edge it rests on. */
+    #reschedule-sheet .modal-card { animation-name: sheetUp; }
+    #reschedule-sheet[style*="display: none"] .modal-card { translate: 0 100%; }
+}
+@keyframes sheetUp { from { transform: translateY(100%); } }
 
 /* What quick add will read from a new title, under the field */
 .quick-add-preview {

@@ -13,7 +13,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=26">
+    <link rel="stylesheet" href="styles.css?v=27">
+    <script src="motion.js?v=1"></script>
 </head>
 <body>
     <div class="app-container">
@@ -486,6 +487,19 @@
                         </form>
                     </div>
 
+                    <div class="card settings-card" id="device-card">
+                        <h3><i class="fa-solid fa-mobile-screen-button"></i> This Device</h3>
+                        <div class="form-group-col">
+                            <label for="setting-motion">Animations</label>
+                            <select id="setting-motion" class="form-control">
+                                <option value="system">Follow the system</option>
+                                <option value="on">Always on</option>
+                                <option value="off">Off</option>
+                            </select>
+                            <span class="input-tip">Takes effect at once, on this device only. Android's "Remove animations" turns them off unless you choose Always on.</span>
+                        </div>
+                    </div>
+
                     <!-- Client App Installation Guide (Linux & Android integration) -->
                     <div class="card app-install-card">
                         <h3><i class="fa-solid fa-mobile-screen-button"></i> Homeserver Android & Linux Integration</h3>
@@ -841,7 +855,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=29"></script>
-    <script src="year.js?v=1"></script>
+    <script src="app.js?v=30"></script>
+    <script src="year.js?v=2"></script>
 </body>
 </html>
