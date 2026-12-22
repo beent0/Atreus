@@ -1,0 +1,29 @@
+# Atreus
+
+A single-user, self-hosted task manager and planner.
+
+## Year planning
+
+**Year**:
+The view that shows all twelve months of one calendar year at once, for planning life before work fills it.
+_Avoid_: Yearly planner, big calendar
+
+**Span**:
+A named stretch of one or more whole days in the Year, with a first and a last day, and usually a category. It is not a task: it is never ticked off and never overdue.
+_Avoid_: Event, block, entry, multi-day task
+
+**Category**:
+The area of life a span belongs to, shown as its colour. It is separate from projects and tags.
+_Avoid_: Label, tag, type
+
+**Great Deed**:
+The one year-defining challenge of a year.
+_Avoid_: Misogi, yearly goal
+
+**Raid**:
+A mini-adventure; a year has room for six, one in every two months.
+_Avoid_: Mini-adventure, trip (a trip may be an ordinary span)
+
+**Oath**:
+A new habit taken on for one quarter of the year.
+_Avoid_: Habit, resolution, goal

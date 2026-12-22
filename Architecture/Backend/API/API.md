@@ -15,6 +15,7 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. There is **no authenti
 | Tasks, archive, projects, sections | [[Task and Project Routes]] |
 | Backups, templates | [[Backups and Templates]] |
 | Settings, stats, activity | [[Settings and Activity]] |
+| The Year | [[Year Note#Routes]] |
 | `POST /api/assistant/chat` | [[Assistant]] |
 | `/ws` | [[Sync]] |
 

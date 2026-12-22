@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=25">
+    <link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
     <div class="app-container">
@@ -61,6 +61,12 @@
                         <button type="button" class="nav-item" data-view="calendar" id="nav-calendar" aria-keyshortcuts="g c" title="Shortcut: g c">
                             <i class="fa-solid fa-calendar-week"></i>
                             <span>Calendar</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="year" id="nav-year" aria-keyshortcuts="g y" title="Shortcut: g y">
+                            <i class="fa-solid fa-mountain-sun"></i>
+                            <span>Year</span>
                         </button>
                     </li>
                     <li>
@@ -214,6 +220,29 @@
                             </button>
                         </div>
                     </div>
+                </div>
+
+                <!-- YEAR VIEW (year.js) -->
+                <div class="view-content" id="view-year">
+                    <div class="year-toolbar">
+                        <button type="button" class="btn btn-secondary-sm" id="year-back" hidden><i class="fa-solid fa-arrow-left"></i> Year</button>
+                        <button type="button" class="btn-icon" id="year-prev" aria-label="Previous year"><i class="fa-solid fa-chevron-left"></i></button>
+                        <h3 id="year-title" aria-live="polite"></h3>
+                        <button type="button" class="btn-icon" id="year-next" aria-label="Next year"><i class="fa-solid fa-chevron-right"></i></button>
+                        <button type="button" class="btn btn-primary-sm" id="year-plan-next" hidden>Plan next year</button>
+                        <div class="year-categories">
+                            <div id="year-categories" role="group" aria-label="Categories shown"></div>
+                            <button type="button" class="btn-icon" id="year-edit-categories" title="Edit categories" aria-label="Edit categories"><i class="fa-solid fa-pen"></i></button>
+                        </div>
+                        <button type="button" class="btn btn-secondary-sm" id="year-add"><i class="fa-solid fa-plus"></i> Add span</button>
+                    </div>
+                    <div class="year-hint" id="year-hint" role="status" hidden>
+                        <span id="year-hint-text"></span>
+                        <button type="button" class="btn btn-secondary-sm" id="year-hint-cancel">Cancel</button>
+                    </div>
+                    <div class="year-feats" id="year-feats"></div>
+                    <div id="year-board"></div>
+                    <p class="input-tip year-month-tip">Tap the first day, then the last, to add a span.</p>
                 </div>
 
                 <!-- 4. FILTERS & LABELS PANEL -->
@@ -675,6 +704,101 @@
         </div>
     </div>
 
+    <!-- 5. YEAR: SPAN FORM, DAYS SHEET, CATEGORIES -->
+    <div class="modal-overlay" id="span-modal" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-labelledby="span-modal-title">
+            <header class="modal-header">
+                <h3 id="span-modal-title">New Span</h3>
+                <button type="button" class="btn-icon btn-modal-close" id="btn-span-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <form id="span-form">
+                <div class="form-group-col">
+                    <label for="span-input-title">Name</label>
+                    <input type="text" id="span-input-title" class="form-control" autocomplete="off" required>
+                </div>
+                <div class="form-group-col" id="span-kind-group">
+                    <label for="span-input-kind">Kind</label>
+                    <select id="span-input-kind" class="form-control">
+                        <option value="span">Span</option>
+                        <option value="raid">Raid (mini-adventure)</option>
+                        <option value="deed">Great Deed (the year's one big thing)</option>
+                        <option value="oath" hidden>Oath</option>
+                    </select>
+                </div>
+                <div id="span-dates-group">
+                    <div class="form-row">
+                        <div class="form-group-col">
+                            <label for="span-input-first">First day</label>
+                            <input type="date" id="span-input-first" class="form-control">
+                        </div>
+                        <div class="form-group-col">
+                            <label for="span-input-last">Last day</label>
+                            <input type="date" id="span-input-last" class="form-control">
+                        </div>
+                    </div>
+                    <p class="input-tip" id="span-dates-tip">Leave the days empty until you know them.</p>
+                </div>
+                <div class="form-group-col" id="span-months-group">
+                    <label for="span-input-months">Months</label>
+                    <select id="span-input-months" class="form-control">
+                        <option value="1">Jan–Feb</option><option value="2">Mar–Apr</option><option value="3">May–Jun</option>
+                        <option value="4">Jul–Aug</option><option value="5">Sep–Oct</option><option value="6">Nov–Dec</option>
+                    </select>
+                </div>
+                <div class="form-group-col" id="span-quarter-group">
+                    <label for="span-input-quarter">Quarter</label>
+                    <select id="span-input-quarter" class="form-control">
+                        <option value="1">Q1, January to March</option><option value="2">Q2, April to June</option>
+                        <option value="3">Q3, July to September</option><option value="4">Q4, October to December</option>
+                    </select>
+                </div>
+                <div class="form-group-col">
+                    <label for="span-input-category">Category</label>
+                    <select id="span-input-category" class="form-control"></select>
+                </div>
+                <label class="year-check" id="span-pencilled-group">
+                    <input type="checkbox" id="span-input-pencilled"> Pencilled in, not certain yet
+                </label>
+                <button type="button" class="btn btn-secondary" id="span-to-task"><i class="fa-solid fa-repeat"></i> Make it a repeating task</button>
+                <footer class="modal-footer">
+                    <p class="form-error" id="span-form-error" role="alert" hidden></p>
+                    <button type="button" class="btn btn-secondary year-delete" id="span-delete">Delete</button>
+                    <button type="button" class="btn btn-secondary" id="btn-span-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="year-days-sheet" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-labelledby="year-days-title">
+            <header class="modal-header">
+                <h3 id="year-days-title"></h3>
+                <button type="button" class="btn-icon btn-modal-close" id="btn-year-days-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <div class="year-days-list" id="year-days-list"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="categories-modal" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-labelledby="categories-modal-title">
+            <header class="modal-header">
+                <h3 id="categories-modal-title">Categories</h3>
+                <button type="button" class="btn-icon btn-modal-close" id="btn-categories-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <form id="categories-form">
+                <div id="year-categories-list"></div>
+                <button type="button" class="btn btn-secondary-sm" id="btn-category-add"><i class="fa-solid fa-plus"></i> Add category</button>
+                <p class="input-tip">A new name changes in every year. What is in a removed category turns grey.</p>
+                <footer class="modal-footer">
+                    <p class="form-error" id="categories-form-error" role="alert" hidden></p>
+                    <button type="button" class="btn btn-secondary" id="btn-categories-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+
     <!-- Phone only: the floating button adds a task -->
     <button type="button" class="fab-add" id="fab-add" aria-label="Add task">
         <i class="fa-solid fa-plus"></i>
@@ -717,6 +841,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=28"></script>
+    <script src="app.js?v=29"></script>
+    <script src="year.js?v=1"></script>
 </body>
 </html>

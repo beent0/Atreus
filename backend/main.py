@@ -24,6 +24,7 @@ from backend.vault_parser import (
     outlasts_the_notes, one_writer, vault_lock, write_atomic,
     set_completed, duplicate_task
 )
+from backend import year_plan
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, copy_db,
     get_setting, set_setting
@@ -88,6 +89,26 @@ class SettingsModel(BaseModel):
     auto_archive_completed: Optional[bool] = True
     task_sort_order: Optional[str] = "priority_then_due"
     ai_custom_instructions: Optional[str] = ""
+
+class YearItemModel(BaseModel):
+    id: Optional[str] = None  # none for a new one
+    year: int  # the note it is in, or for a new one the year on screen
+    kind: str
+    title: str
+    first: Optional[str] = None
+    last: Optional[str] = None
+    category: Optional[str] = None
+    pencilled: bool = False
+    months: Optional[int] = None  # a Raid's pair of months, 1 to 6
+    quarter: Optional[int] = None  # an Oath's
+
+class CategoryModel(BaseModel):
+    name: str
+    color: str
+    was: Optional[str] = None  # its name before, if it is renamed
+
+class CategoriesModel(BaseModel):
+    categories: List[CategoryModel]
 
 class TemplateModel(BaseModel):
     project_name: str
@@ -439,6 +460,37 @@ def delete_project_by_name(name: str):
 @app.delete("/api/projects/{project_name}", dependencies=IN_VAULT)
 def delete_project_endpoint(project_name: str):
     return remove_project(project_name)
+
+# ----------------- Year Endpoints -----------------
+
+@app.exception_handler(year_plan.InvalidItem)
+async def invalid_year_item(request: Request, error: year_plan.InvalidItem):
+    return JSONResponse({"detail": str(error)}, status_code=400)
+
+@app.get("/api/year/{year}")
+def fetch_year(year: int):
+    return {"year": year, "items": year_plan.get_year(year), "categories": year_plan.get_categories()}
+
+@app.post("/api/year/items")
+def save_year_item(item: YearItemModel):
+    saved = year_plan.save_item(item.model_dump())
+    if not saved:
+        raise HTTPException(status_code=404, detail="It is no longer there: it was deleted or moved")
+    trigger_broadcast_sync()
+    return {"status": "success", "item": saved}
+
+@app.delete("/api/year/{year}/items/{item_id}")
+def delete_year_item(year: int, item_id: str):
+    if not year_plan.delete_item(year, item_id):
+        raise HTTPException(status_code=404, detail="It is no longer there")
+    trigger_broadcast_sync()
+    return {"status": "success"}
+
+@app.put("/api/year/categories")
+def save_year_categories(payload: CategoriesModel):
+    categories = year_plan.set_categories([c.model_dump() for c in payload.categories])
+    trigger_broadcast_sync()
+    return {"status": "success", "categories": categories}
 
 # ----------------- Analytics & Logs -----------------
 

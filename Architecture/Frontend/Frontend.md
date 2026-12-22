@@ -6,6 +6,7 @@ sources:
   - frontend/styles.css
   - frontend/manifest.json
   - frontend/app.js
+  - frontend/year.js
   - frontend/sw.js
   - frontend/fonts/
   - PRODUCT.md
@@ -18,7 +19,8 @@ Plain HTML, CSS and JavaScript with no build step.
 | File | Role |
 | --- | --- |
 | `index.html` | All views and modals |
-| `app.js` | All behaviour |
+| `app.js` | All behaviour but the Year's |
+| `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `styles.css` | Styles: the one theme, Winter light |
 | `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
@@ -33,7 +35,7 @@ The edit form shows the due date, one time (`due_time`, else the time in the dea
 Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
 
 ## Saving
-Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. The toast says how it went (`sayChange`, `reportChanges`). The task and project forms show a refusal above their buttons and stay open, and Save is off until the server has answered. Until then the form cannot be dismissed either (Cancel, the close button, `Escape`, the backdrop, Back), and a save waits 20 s at most (`SAVE_TIMEOUT_MS`). The task form is read in full before the first wait, and a late answer closes only the form it was sent from (`forms`).
+Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. The toast says how it went (`sayChange`, `reportChanges`). The task and project forms, and the Year's, show a refusal above their buttons and stay open, and Save is off until the server has answered. Until then the form cannot be dismissed either (Cancel, the close button, `Escape`, the backdrop, Back), and a save waits 20 s at most (`SAVE_TIMEOUT_MS`). The task form is read in full before the first wait, and a late answer closes only the form it was sent from (`forms`).
 
 ## Keyboard and screen readers
 - Navigation entries, project names included, are `<button>`s inside the list items. The focus ring is drawn inside them, as the sidebar clips.

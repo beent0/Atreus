@@ -20,7 +20,7 @@ Every feature or fix follows these steps. Asking for one authorizes its commits,
 
 The user merges. Merging to `main` publishes nothing.
 
-8. **Release** a big feature (a new feature or a visible redesign) once it is merged: from an up-to-date `main`, tag the next `vMAJOR.MINOR.PATCH` and push the tag. Asking for the feature's release is permission to tag; do not ask again. The tag publishes the APK and the Docker image ([[Android]], [[Docker]]). Each user updates their own machine; nothing is deployed for them.
+8. **Release** a big feature (a new feature or a visible redesign) once it is merged: from an up-to-date `main`, tag the next `vMAJOR.MINOR.PATCH` and push the tag. Asking for the feature's release is permission to tag; do not ask again. The tag publishes the APK and the Docker image ([[Android]], [[Docker]]). Each user updates their own machine; nothing is deployed for them. To try a branch on a phone first, tag it `vX.Y.0-testing.N` when the user asks ([[Docker#Release]]).
 
 ```sh
 git switch main && git pull

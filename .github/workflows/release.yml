@@ -1,6 +1,7 @@
 name: Release
 
 # Only a version tag publishes anything: see Architecture/Deployment/Docker.md
+# vX.Y.0-testing.N, from any branch, publishes only an APK, as a prerelease.
 on:
   push:
     tags: ["v*.*.*"]
@@ -26,7 +27,7 @@ jobs:
         run: |
           code=$(python3 scripts/release_version.py "$VERSION_NAME")
           echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
-          if ! git merge-base --is-ancestor HEAD origin/main; then
+          if [[ "$VERSION_NAME" != *-testing.* ]] && ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::$VERSION_NAME is not a commit on main"
             exit 1
           fi
@@ -99,6 +100,7 @@ jobs:
           name: apk
 
       - uses: docker/login-action@v3
+        if: ${{ !contains(github.ref_name, '-testing.') }}
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -106,6 +108,7 @@ jobs:
 
       # Gives the image name in lowercase, which the registry requires
       - id: meta
+        if: ${{ !contains(github.ref_name, '-testing.') }}
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
@@ -115,6 +118,7 @@ jobs:
             type=raw,value=latest
 
       - uses: docker/build-push-action@v5
+        if: ${{ !contains(github.ref_name, '-testing.') }}
         with:
           context: .
           push: true
@@ -125,4 +129,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" "atreus-$TAG.apk" --verify-tag --title "$TAG" --generate-notes
+        run: |
+          kind=()
+          if [[ "$TAG" == *-testing.* ]]; then kind=(--prerelease --latest=false); fi
+          gh release create "$TAG" "atreus-$TAG.apk" --verify-tag --title "$TAG" --generate-notes "${kind[@]}"

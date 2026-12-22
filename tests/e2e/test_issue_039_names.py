@@ -9,7 +9,7 @@ UNNAMED = """() => [...document.querySelectorAll('button, input[type=checkbox]')
 
 
 def test_no_control_is_left_without_a_name(page):
-    for view in ("today", "upcoming", "calendar", "matrix", "workload", "backups", "analytics"):
+    for view in ("today", "upcoming", "calendar", "year", "matrix", "workload", "backups", "analytics"):
         page.evaluate("view => switchView(view)", view)
         assert page.evaluate(UNNAMED) == [], view
     page.evaluate("switchView('project', 'Areas/Health')")

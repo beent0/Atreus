@@ -37,7 +37,7 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 
 ## Capabilities and Constraints
 
-**Views:** Inbox, Today, Upcoming, Calendar, Priority Matrix, Workload, projects with sections, Filters & Tags, Archive & Activity, Backups, Settings.
+**Views:** Inbox, Today, Upcoming, Calendar, Year, Priority Matrix, Workload, projects with sections, Filters & Tags, Archive & Activity, Backups, Settings.
 
 **Quick-add syntax:** `#tag`, `p1` to `p4`, `today`, `tomorrow`, weekday names, `in X days`, `every day` and similar, 24h or 12h times, and `deadline` or `cutoff`.
 

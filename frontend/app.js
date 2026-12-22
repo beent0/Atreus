@@ -652,7 +652,7 @@ function populateSettingsForm() {
 // ================= ROUTES AND BACK =================
 // The view is in the URL hash. Over it there is at most one history entry for whatever is open,
 // so the system Back closes the top layer before it leaves the view.
-const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'filters', 'analytics', 'matrix',
+const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'year', 'filters', 'analytics', 'matrix',
     'workload', 'backups', 'settings'];
 
 function routeHash({ view, project }) {
@@ -808,6 +808,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
     closeDrawer();
+    if (viewName !== 'year') leaveYear();
     writeEntry(routeHash({ view: viewName, project: project_name }), mode);
     
     const viewportEl = document.getElementById('view-viewport');
@@ -857,6 +858,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     else if (viewName === 'settings') targetPanelId = 'view-settings';
     else if (viewName === 'upcoming') targetPanelId = 'view-upcoming';
     else if (viewName === 'workload') targetPanelId = 'view-workload';
+    else if (viewName === 'year') targetPanelId = 'view-year';
     
     document.getElementById(targetPanelId).classList.add('active');
     
@@ -900,6 +902,10 @@ function renderHeader() {
             case 'calendar':
                 titleEl.textContent = "Calendar";
                 subtitleEl.textContent = "Vault Schedule View";
+                break;
+            case 'year':
+                titleEl.textContent = "Year";
+                subtitleEl.textContent = "Life first, then work";
                 break;
             case 'filters':
                 titleEl.textContent = "Filters & Tags";
@@ -985,6 +991,9 @@ function renderActiveView() {
             break;
         case 'calendar':
             renderCalendar();
+            break;
+        case 'year':
+            renderYear();
             break;
         case 'filters':
             // Query results are shown in the tasks panel.
@@ -2409,7 +2418,7 @@ function renderBackups() {
 // reversed, as unarchiving would lose the task's section and parent.
 const UNDO_MS = 6000;
 const completing = new Set(); // {task, archive}, hidden until the server has answered
-const deleting = new Set(); // {url, name, covers, project, section, removed}, hidden likewise
+const deleting = new Set(); // {url, name, covers, project, section, yearItem, removed}, hidden likewise
 let pendingAction = null; // the completion or delete that can still be undone
 let toastTimer = null;
 let toastUndo = null; // what the toast's Undo button does
@@ -2555,11 +2564,11 @@ function commitPending({ keepalive = false } = {}) {
 }
 
 // Hides what is to be deleted and offers Undo. `covers` says which tasks go; `project`, with or
-// without `section`, names a project or section that goes too.
-function deleteWithUndo({ url, name, covers, project = null, section = null }) {
+// without `section`, names a project or section that goes too; `yearItem` is what goes from the Year.
+function deleteWithUndo({ url, name, covers, project = null, section = null, yearItem = null }) {
     commitPending(); // only one thing can be undone at a time
     const removed = { tasks: state.tasks.filter(covers), projects: state.projects, sections: state.activeProjectSections };
-    const entry = { url, name, covers, project, section, removed };
+    const entry = { url, name, covers, project, section, yearItem, removed };
     deleting.add(entry);
     entry.timer = setTimeout(commitPending, UNDO_MS);
     pendingAction = entry;
@@ -2590,6 +2599,7 @@ async function sendDeletion(entry, keepalive) {
     } else {
         newestSync = lastSync; // a sync asked for before now may still list what was deleted
         deleting.delete(entry);
+        if (entry.yearItem) forgetYearItem(entry.yearItem);
     }
     await syncAllData();
 }
@@ -3091,7 +3101,8 @@ function showFormError(id, message) {
 
 // Each opening of a form is a new instance. A save closes only the one it was sent from, and
 // that one cannot be dismissed until the server has answered.
-const forms = { task: { opened: 0, saving: null }, project: { opened: 0, saving: null } };
+const forms = Object.fromEntries(['task', 'project', 'span', 'categories']
+    .map(name => [name, { opened: 0, saving: null }]));
 
 function isSaving(name) {
     return forms[name].saving === forms[name].opened;
@@ -3145,7 +3156,10 @@ function dismissProjectModal() {
 
 // Escape and a press on the backdrop close the form they belong to.
 function setupDialogDismissal() {
-    const dialogs = { task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal] };
+    const dialogs = {
+        task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal],
+        span: ['span-modal', dismissSpanForm], categories: ['categories-modal', dismissCategories],
+    };
     Object.values(dialogs).forEach(([id, dismissIt]) => {
         const modal = document.getElementById(id);
         let pressed = null; // a drag that ends on the backdrop is not a press on it
@@ -3221,7 +3235,7 @@ async function triggerRestoreBackup(filename) {
 // ================= KEYBOARD SHORTCUTS =================
 // `g` then a letter goes to a view. The navigation buttons name their keys in index.html.
 const GO_KEYS = {
-    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', m: 'matrix', w: 'workload',
+    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', y: 'year', m: 'matrix', w: 'workload',
     f: 'filters', a: 'analytics', b: 'backups', s: 'settings',
 };
 const GO_WAIT_MS = 1500;
@@ -3284,6 +3298,7 @@ function setupEventListeners() {
     
     setupDrawerSwipe();
     setupRescheduleSheet();
+    setupYear();
     document.addEventListener('keydown', handleShortcut);
     
     // A completion still waiting is sent before the page can be closed or suspended.
@@ -3296,6 +3311,7 @@ function setupEventListeners() {
     // Turning the phone can cross the breakpoint the calendar is drawn for.
     window.matchMedia('(max-width: 576px)').addEventListener('change', () => {
         if (state.activeView === 'calendar') renderCalendar();
+        if (state.activeView === 'year') drawYear();
     });
     
     // Quick Add Button bindings

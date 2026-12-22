@@ -1,9 +1,10 @@
-// Loads frontend/app.js, a plain browser script, into an isolated context.
+// Loads frontend/app.js and year.js, plain browser scripts, into an isolated context.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../../frontend/app.js'), 'utf8');
+const sources = ['app.js', 'year.js'].map(name =>
+    fs.readFileSync(path.join(__dirname, '../../frontend', name), 'utf8'));
 
 // `now` freezes the clock the script sees.
 module.exports = function loadApp({ now = '2026-03-04T12:00:00Z' } = {}) {
@@ -21,6 +22,6 @@ module.exports = function loadApp({ now = '2026-03-04T12:00:00Z' } = {}) {
         window: { addEventListener() {} },
         console,
     });
-    vm.runInContext(source, context);
+    sources.forEach(source => vm.runInContext(source, context));
     return context;
 };
