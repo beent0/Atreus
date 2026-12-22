@@ -2249,18 +2249,12 @@ body {
 }
 
 /* ================= PRIORITY MATRIX (EISENHOWER GRID) ================= */
-.viewport:has(#view-matrix.active) {
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-}
-
+/* The quadrants share the window, and grow with their tasks so none is hidden. */
 #view-matrix.active {
     display: flex;
     flex-direction: column;
-    flex-grow: 1;
-    height: 100%;
-    min-height: 0;
+    min-height: 100%;
+    height: auto;
 }
 
 .matrix-layout {
@@ -2269,15 +2263,12 @@ body {
     gap: 20px;
     width: 100%;
     flex-grow: 1;
-    min-height: 0;
-    height: 0; /* Ensures absolute flex containment */
 }
 
 .matrix-row {
     display: flex;
     gap: 20px;
-    flex: 1;
-    min-height: 0;
+    flex: 1 0 auto;
 }
 
 .matrix-quadrant {
@@ -2327,9 +2318,7 @@ body {
 .quadrant-tasks-flow {
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
     flex-grow: 1;
-    min-height: 0;
     padding-right: 4px;
 }
 
@@ -2338,17 +2327,6 @@ body {
     padding-left: 12px;
 }
 
-/* Custom scrollbars inside quadrants */
-.quadrant-tasks-flow::-webkit-scrollbar {
-    width: 4px;
-}
-.quadrant-tasks-flow::-webkit-scrollbar-track {
-    background: transparent;
-}
-.quadrant-tasks-flow::-webkit-scrollbar-thumb {
-    background: var(--border-color);
-    border-radius: 4px;
-}
 
 /* ================= PREMIUM DRAG AND DROP FEEDBACK ================= */
 .task-item[draggable="true"] {
@@ -2591,16 +2569,7 @@ body {
     }
 
     /* Collapse Eisenhower Priority Matrix to 1 column on small phone screens only */
-    .viewport:has(#view-matrix.active) {
-        overflow-y: auto !important;
-    }
-    #view-matrix.active {
-        height: auto !important;
-        min-height: auto !important;
-    }
     .matrix-layout {
-        height: auto !important;
-        min-height: auto !important;
         gap: 12px !important;
     }
     .matrix-row {
