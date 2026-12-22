@@ -2,6 +2,8 @@
 level: 3
 tags: [architecture]
 sources:
+  - generate_icons.py
+  - assets/
   - build-apk.sh
   - capacitor.config.json
   - frontend/styles.css
@@ -23,6 +25,9 @@ The server is usually plain `http` on the LAN or tailnet, so `capacitor.config.j
 
 ## Status bar and camera cutout
 The app draws edge to edge. `index.html` sets `viewport-fit=cover`, so Capacitor's SystemBars plugin stops padding the webview and passes the real insets as `--safe-area-inset-*` variables (older WebViews report `env(safe-area-inset-*)` as 0, so those are the fallback). The end of `styles.css` turns them into `--inset-*` variables: the header gradient runs up under the status bar, and the drawer, floating buttons and toast stay clear of the cutout and gesture bar. `capacitor.config.json` keeps the bar icons light (`style: DARK`) for the dark app. The phone header rules in `styles.css` use `!important`, so the inset rules for phones do too. `tests/e2e/test_issue_157_status_bar.py` fakes a status bar the way Capacitor does and measures the header. The insets are 0 on the web, so nothing changes there.
+
+## App icon
+`generate_icons.py` draws the icon once: the night gradient, the gold ridge from the Today header and a gold diamond (the task checkbox shape). It writes the web icons (`frontend/icons/`, listed in `manifest.json`) and the Android sources in `assets/`: `icon-only.png` for older launchers, and `icon-background.png` with `icon-foreground.png` for the adaptive icon. A launcher shows only the middle two thirds of an adaptive icon, so the foreground draws the scene at that size. The release workflow and `build-apk.sh` run `capacitor-assets generate --android` after `cap add android`, which writes the launcher icons into `android/`; without it the APK keeps Capacitor's default icon. To change the icon, edit the script (`pip install pillow`), run it from the repo root and commit the PNGs.
 
 ## Release
 Each release ([[Docker]]) attaches `atreus-vX.Y.Z.apk`, signed with the same key every time, so it installs over the previous one. The workflow generates `android/` afresh and appends `scripts/android-release.gradle` to it: `versionName` is the tag, and `versionCode` is MAJOR×1000000 + MINOR×1000 + PATCH (`scripts/release_version.py`, each part at most 999).

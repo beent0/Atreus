@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atreus-cache-v26';
+const CACHE_NAME = 'atreus-cache-v27';
 const ASSETS = [
   './',
   './index.html',

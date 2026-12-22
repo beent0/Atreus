@@ -70,6 +70,10 @@ if [ ! -d "android" ]; then
     npx cap add android
 fi
 
+# The launcher icons come from assets/ (drawn by generate_icons.py)
+npm install --save-dev @capacitor/assets
+npx capacitor-assets generate --android
+
 # 3. Synchronize Web Assets
 echo -e ""
 echo -e "${BLUE}[3/4] Syncing front-end assets and plugins to Android...${NC}"

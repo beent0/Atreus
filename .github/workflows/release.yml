@@ -60,6 +60,7 @@ jobs:
         run: |
           npm ci
           npx cap add android
+          npx capacitor-assets generate --android
           npx cap sync android
           echo "apply from: '../../scripts/android-release.gradle'" >> android/app/build.gradle
 
