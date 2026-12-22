@@ -404,25 +404,28 @@ function miniMonth(month, mondayStart, items, deadlines, today) {
     return button;
 }
 
-let monthTile = null; // where the open month's tile was on the screen
+function monthTile(month) {
+    return document.querySelector(`.year-mini[data-month="${month}"]`)?.getBoundingClientRect();
+}
 
 function openYearMonth(month) {
-    monthTile = document.querySelector(`.year-mini[data-month="${month}"]`)?.getBoundingClientRect();
+    const tile = monthTile(month);
     yearMonth = month;
     openOverlay('year-month', closeYearMonth); // so that Back returns to the overview
     drawYear();
     document.getElementById('view-viewport').scrollTop = 0;
-    zoomBoard(document.getElementById('year-board'), monthTile, true);
+    zoomBoard(document.getElementById('year-board'), tile, true);
 }
 
 function closeYearMonth() {
     if (!yearMonth) return;
+    const month = yearMonth;
     yearMonth = null;
     yearPick = null;
     closeOverlay('year-month');
     if (state.activeView !== 'year') return;
     drawYear();
-    zoomBoard(document.getElementById('year-board'), monthTile, false);
+    zoomBoard(document.getElementById('year-board'), monthTile(month), false);
 }
 
 // The Year opens on the current one again.
@@ -716,7 +719,7 @@ function setupYear() {
     on('year-prev', () => stepYear(-1));
     on('year-next', () => stepYear(1));
     on('year-back', closeYearMonth);
-    on('year-plan-next', () => showYear(yearShown + 1));
+    on('year-plan-next', () => stepYear(1));
     on('year-add', () => openSpanForm({}));
     on('year-edit-categories', openCategories);
     on('year-hint-cancel', () => {

@@ -70,14 +70,17 @@ function slideIn(element, direction) {
 // ----------------- Tasks -----------------
 // Lists are rebuilt from scratch at every change, so rows are matched by task to show what happened:
 // the ones still there slide to their new place, a new one arrives, and one that is gone fades over
-// the list. `done` is a task being completed, which is ticked and struck through before it goes.
-function moveRows(draw, done = null) {
+// the list. `completedId` is a task being completed, which is ticked and struck through before it goes.
+let rowsHeldUntil = 0; // the others wait for a completed row to go, also through a sync
+
+function moveRows(draw, completedId = null) {
     if (!motionOn()) {
         draw();
         return;
     }
     const before = rowsById();
     const boxes = new Map([...before].map(([id, row]) => [id, row.getBoundingClientRect()]));
+    const paddings = new Map([...before].filter(([id]) => inWindow(boxes.get(id))).map(([id, row]) => [id, getComputedStyle(row).padding]));
     // A sync can redraw the list while a row is still arriving; it carries on in the new one.
     const arriving = new Map([...before].map(([id, row]) => [id, row.getAnimations().find(a => a.id === 'arrive')?.currentTime]));
     draw();
@@ -88,8 +91,13 @@ function moveRows(draw, done = null) {
     const gone = [...before].filter(([id, row]) => !listed.has(row.dataset.taskId) && inWindow(boxes.get(id)));
     // A list replaced as a whole (a new query, another month) is not a set of moves.
     if (gone.length > 5) return;
-    gone.forEach(([id, row]) => leaveRow(row, boxes.get(id), row.dataset.taskId === done));
-    const delay = gone.some(([, row]) => row.dataset.taskId === done) ? STRIKE_MS + 90 : 0; // once it has faded
+    gone.forEach(([id, row]) => {
+        row.style.padding = paddings.get(id); // the copy is outside the view that styled it
+        leaveRow(row, boxes.get(id), row.dataset.taskId === completedId);
+    });
+    const now = document.timeline.currentTime;
+    if (gone.some(([, row]) => row.dataset.taskId === completedId)) rowsHeldUntil = now + STRIKE_MS + 90;
+    const delay = Math.max(0, rowsHeldUntil - now);
     const added = [...after].filter(([id]) => !before.has(id));
     for (const [id, row] of after) {
         if (!before.has(id)) {
@@ -130,7 +138,7 @@ function inWindow(box) {
 function arriveRow(row, delay, elapsed = 0) {
     const rise = fadeRise(row, { id: 'arrive', duration: 280, delay }, -10);
     const gold = getComputedStyle(document.documentElement).getPropertyValue('--accent-soft').trim();
-    play(row, [{ backgroundColor: gold }, { backgroundColor: 'transparent' }], { duration: 1200, delay, easing: 'ease-out' });
+    play(row, [{ backgroundColor: gold, offset: 0 }], { duration: 1200, delay, easing: 'ease-out' });
     if (rise) rise.currentTime = elapsed;
 }
 

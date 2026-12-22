@@ -2853,9 +2853,8 @@ body {
 }
 
 /* A press gives way a little, so a finger knows it landed. */
-.btn:active, .btn-icon:active, .fab-add:active, .ai-spark-btn:active, .year-mini:active, .year-feat:active,
-.year-category:active, .nav-item:active { scale: 0.96; }
-.btn, .btn-icon, .fab-add, .year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+[data-motion="on"] :is(.btn, .btn-icon, .fab-add, .ai-spark-btn, .year-mini, .year-feat, .year-category, .nav-item):active { scale: 0.96; }
+.fab-add, .year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
 
 /* Dialogs leave as they came. They are hidden by an inline display, and their last frames let
    presses through to what is behind. */
@@ -2875,10 +2874,16 @@ body {
 /* A completed task: the diamond fills with gold and rings once, then its title is struck through. */
 .just-completed .task-checkbox::before { animation: tickFill 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
 .just-completed .task-checkbox i { animation: tickMark 0.28s 0.06s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-.just-completed .task-checkbox::after {
+/* Not on the checkbox, whose ::after is its tap area on a phone. */
+.just-completed .task-checkbox-container { position: relative; }
+.just-completed .task-checkbox-container::after {
     content: '';
     position: absolute;
-    inset: 4px;
+    top: 4px;
+    left: 4px;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
     border: 2px solid var(--accent);
     border-radius: 2px;
     opacity: 0;

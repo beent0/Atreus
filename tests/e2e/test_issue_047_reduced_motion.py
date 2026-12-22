@@ -79,6 +79,37 @@ def test_rows_slide_to_their_new_place(page, server):
     page.wait_for_function("was => document.querySelector('[data-task-id=bbbbbb]').getBoundingClientRect().top < was - 20", arg=was)
 
 
+def test_a_sync_does_not_cut_a_completion_short(page, server):
+    (server.vault / "Inbox.md").write_text("# Inbox\n\n## Tasks\n- [ ] Alpha 🔺 ^aaaaaa\n- [ ] Beta ^bbbbbb\n")
+    expect(page.get_by_text("Beta")).to_be_visible()
+    page.wait_for_function("document.getAnimations().length === 0")
+    was, now = page.evaluate("""() => {
+        const top = () => document.querySelector('[data-task-id=bbbbbb]').getBoundingClientRect().top;
+        const was = top();
+        document.querySelector('.view-content.active .task-checkbox').click();
+        renderTasksChanged(); // as a sync does
+        return [was, top()];
+    }""")
+    assert abs(now - was) < 2
+
+
+def test_a_row_just_ticked_keeps_its_tap_area(phone):
+    area = """() => {
+        const box = document.querySelector('.view-content.active .task-checkbox');
+        box.closest('.task-item').classList.add('just-completed');
+        return getComputedStyle(box, '::after').width;
+    }"""
+    assert phone.evaluate(area) == "44px"
+
+
+def test_a_press_does_not_shrink_with_animations_off(page):
+    choose(page, "off")
+    page.hover("#header-quick-add-btn")
+    page.mouse.down()
+    assert page.evaluate("getComputedStyle(document.getElementById('header-quick-add-btn')).scale") == "none"
+    page.mouse.up()
+
+
 def test_a_closing_form_neither_blocks_nor_keeps_the_keyboard(page):
     page.keyboard.press("n")
     expect(page.locator("#task-modal")).to_be_visible()

@@ -978,8 +978,8 @@ function compactHeaderOnScroll() {
 
 // ================= VIEW RENDERING ENGINES =================
 
-function renderActiveView(done = null) {
-    moveRows(drawActiveView, done);
+function renderActiveView(completedId = null) {
+    moveRows(drawActiveView, completedId);
 }
 
 function drawActiveView() {
@@ -1849,6 +1849,7 @@ function renderCalendar() {
             const dot = document.createElement('div');
             dot.className = `cal-task-dot ${task.completed ? 'completed' : ''}`;
             dot.dataset.priority = task.priority;
+            dot.dataset.taskId = task.id;
             dot.textContent = task.title;
             
             // Enable calendar task dragging
@@ -2500,9 +2501,9 @@ function hideDeletedSections(project, sections) {
     return sections.filter(name => !gone.includes(name));
 }
 
-function renderTasksChanged(done = null) {
+function renderTasksChanged(completedId = null) {
     renderSidebar();
-    renderActiveView(done);
+    renderActiveView(completedId);
     renderDayStatus();
 }
 
