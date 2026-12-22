@@ -23,7 +23,15 @@ Built per request by `build_assistant_system_prompt`: today's date, projects wit
 
 `COMPLETE_TASK` on a recurring task creates its next occurrence ([[Task and Project Routes#Recurring tasks]]).
 
-`POST /api/assistant/actions` takes `{actions: [{type, params}]}` and answers `{status, results: [{ok, error?}]}` in the same order, under the vault's one writer lock. One that fails does not stop the rest. It fails on: an unknown action, a missing title or name, a priority outside 1 to 4, a date that is not `YYYY-MM-DD` (or `None`), a task that is not there or already completed, a project that exists, or a project name that would leave the vault ([[Markdown Storage#Project names]]).
+Every value is put on one line, and an empty one counts as not given (`action_params`). The summary says when a new task also makes a project, and when a completed one repeats.
+
+`POST /api/assistant/actions` takes `{actions: [{type, params}]}` and answers `{status, results: [{ok, error?}]}` in the order sent, under the vault's one writer lock. `CREATE_PROJECT` actions run first. One that fails does not stop the rest. It fails on:
+
+- an unknown action, or a key the action does not read (`ACTION_KEYS`)
+- a new task without a title, a new project without a name, an edit that changes nothing
+- a priority outside 1 to 4, a date that is not `YYYY-MM-DD` or `None`, a repeat rule the app does not know
+- a task that is not there; completing one already completed
+- creating a project that exists; a project name that starts with a dot or would leave the vault ([[Markdown Storage#Project names]])
 
 Related: [[Storage]]
 
