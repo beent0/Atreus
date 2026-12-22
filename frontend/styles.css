@@ -3283,3 +3283,25 @@ body {
 @media (min-width: 993px) {
     #header-quick-add-btn { display: none; }
 }
+
+/* Words quick add reads, one tap each */
+.quick-add-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-add-chips[hidden] { display: none; }
+.quick-add-chips button {
+    min-width: 44px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+@media (hover: hover) {
+    .quick-add-chips button:hover { color: var(--accent); border-color: var(--accent); }
+}
+@media (max-width: 992px) {
+    .quick-add-chips button { min-height: 44px; }
+}

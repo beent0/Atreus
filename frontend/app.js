@@ -2864,10 +2864,12 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
     document.querySelector('.task-protip').hidden = false; // only a new title is read
+    document.getElementById('task-quick-add-chips').hidden = false;
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     quickAddTitle = null;
     quickAddKept.clear();
+    chipWords.clear();
     showQuickAddPreview([]);
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
@@ -2942,6 +2944,26 @@ let quickAddTitle = null;
 
 // Fields set by hand in the add form: words in the title do not replace them.
 const quickAddKept = new Set();
+// The word each kind of chip has put in the title, so the next tap can take it back
+const chipWords = new Map();
+
+function tapChip(input, { word, field }) {
+    let title = input.value.trimEnd();
+    const earlier = chipWords.get(field);
+    chipWords.delete(field);
+    // A tag chip adds another tag; the others have one value each
+    const taken = earlier && field !== 'labels' && ` ${title} `.lastIndexOf(` ${earlier} `);
+    if (typeof taken === 'number' && taken >= 0) {
+        title = `${title.slice(0, Math.max(taken - 1, 0))}${title.slice(taken + earlier.length)}`.trim();
+    }
+    if (earlier !== word || field === 'labels') {
+        title = `${title}${title ? ' ' : ''}${word}`;
+        chipWords.set(field, word);
+        quickAddKept.delete(field); // a tap is the newer choice
+    }
+    // Typing goes on as a new word, except right after the #
+    input.value = title && !title.endsWith('#') ? `${title} ` : title;
+}
 
 // Drawn while typing only. Redrawing on blur would move the button being tapped.
 function showQuickAddPreview(items) {
@@ -3032,6 +3054,7 @@ async function openEditTaskModal(taskId) {
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
     document.querySelector('.task-protip').hidden = true; // only a new title is read
+    document.getElementById('task-quick-add-chips').hidden = true;
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
@@ -3425,6 +3448,15 @@ function setupEventListeners() {
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
+    for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
+        // The title keeps the focus, so the keyboard stays up and nothing is read early
+        chip.onpointerdown = (e) => e.preventDefault();
+        chip.onclick = () => {
+            tapChip(titleInput, chip.dataset);
+            titleInput.focus();
+            updateQuickAddPreview();
+        };
+    }
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         if (field === 'title' || field === 'labels') continue;
         document.getElementById(id).addEventListener('input', () => {
@@ -3487,6 +3519,8 @@ function setupEventListeners() {
     document.getElementById('task-form').onsubmit = async (e) => {
         e.preventDefault();
         if (isSaving('task')) return; // the last save is not answered yet
+        const typed = document.getElementById('task-input-title');
+        if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+#\s*$/, ''); // the # chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
