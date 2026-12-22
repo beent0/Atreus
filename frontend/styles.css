@@ -3279,7 +3279,7 @@ body {
 }
 
 /* A backup is a card on a phone, where the table's last column would be cut off */
-@media (max-width: 600px) {
+@media (max-width: 576px) {
     .backup-table, .backup-table tbody, .backup-table tr, .backup-table td { display: block; }
     .backup-table thead { display: none; }
     .backup-table tr { padding: 12px 0; border-bottom: 1px solid var(--border-color); }
