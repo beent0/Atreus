@@ -3,6 +3,7 @@ level: 4
 tags: [architecture]
 sources:
   - frontend/year.js
+  - frontend/plan-year.js
   - frontend/index.html
   - frontend/styles.css
 ---
@@ -11,7 +12,7 @@ sources:
 
 All twelve months of one year on one screen, for planning life before work. The words are in `GLOSSARY.md`; how it is stored is in [[Year Note]].
 
-`renderYear` draws what is known (`drawYear`) and asks the server again (`refreshYear`), at every sync. `drawYear` does nothing when what it would show has not changed, so a sync keeps the focus. Only the answer to the last question is used (`yearAsked`).
+`renderYear` draws what is known (`drawYear`) and asks the server again (`refreshYear`), at every sync. `drawYear` does nothing when what it would show has not changed, so a sync keeps the focus. Only the answer to the last question is used (`yearAsked`), and `refreshYear` is done when that one is in.
 
 ## On screen
 - **The strip** (`drawYearFeats`): the Great Deed, a Raid for each pair of months and an Oath for each quarter, with an empty place until one is named. A dated Raid counts for the pair its first day is in, and a pair can hold more than one.
@@ -20,13 +21,16 @@ All twelve months of one year on one screen, for planning life before work. The 
 - **Lanes** (`layoutRow`): spans that share days stack, three at most. The rest are counted as "+2", which opens a sheet with everything in those days.
 - **Deadlines**: a red corner on the day of an open task's hard deadline (`deadlineDay`). It opens the task, or the sheet when there are several. Ordinary due dates are not shown.
 - **Categories**: a press on one hides its spans. Which are hidden is kept in the browser (`atreus_year_hidden`). The strip always shows everything.
-- It opens on the current year. In December, "Plan 2027" opens the next one.
+- It opens on the current year. In December the current year offers "Plan 2027" for the next one. Otherwise the button is for the year shown, while it has an empty place in the strip (`yearToPlan`); a past year and an open month on a phone do not have it.
 
 ## Changing
 - A mouse drags over days to add a span; a click is one day. A finger scrolls, so it taps the first day, then the last, also across months (`yearPick`).
 - The form (`openSpanForm`) is shared by all four kinds. A span can become a Raid or the Great Deed; an Oath stays one. A second Great Deed is not offered, and the server refuses it.
 - Deleting does not ask first, but waits for Undo like a task's (`deleteWithUndo` with `yearItem`, [[View Rules#Deleting and Undo]]). Saving does not check whether the item was changed elsewhere meanwhile.
 - "Make it a repeating task" fills the task form from an Oath. The two are not linked.
+
+## Planning a year
+"Plan 2027" (`plan-year.js`) goes to that year and asks for the Great Deed, the Raids and the Oaths, a step each. Going on or back saves the step, so closing half way keeps what was named before; what is typed on the open step is asked about first. A place that already has something shows it, and a pair of months with two Raids shows both. Emptying a name leaves the item as it was: deleting is done in the Year. A new first day for the Great Deed moves all its days, and clearing it clears them. A deletion still waiting for Undo is sent before the step is saved. The dialog explains the three in plain words (misogi, mini-adventures, habits), which `GLOSSARY.md` otherwise avoids.
 
 Related: [[Settings and Activity]]
 

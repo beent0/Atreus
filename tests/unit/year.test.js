@@ -65,3 +65,15 @@ test('only the hard deadlines of open tasks', () => {
     assert.deepEqual(plain([...days].map(([day, tasks]) => [day, tasks.map(t => t.title)])),
         [['2027-02-05', ['Essay', 'Exam']]]);
 });
+
+test('which year there is to plan', () => {
+    const named = [{ kind: 'deed' }, ...[1, 2, 3, 4, 5, 6].map(months => ({ kind: 'raid', months })),
+        ...[1, 2, 3, 4].map(quarter => ({ kind: 'oath', quarter }))];
+    assert.equal(app.yearToPlan(2026, '2026-12-22', []), 2027); // in December, the next one
+    assert.equal(app.yearToPlan(2026, '2026-11-30', []), 2026);
+    assert.equal(app.yearToPlan(2027, '2026-12-22', []), 2027);
+    assert.equal(app.yearToPlan(2027, '2026-12-22', named), null);
+    assert.equal(app.yearToPlan(2027, '2026-12-22', named.slice(1)), 2027);
+    assert.equal(app.yearToPlan(2025, '2026-12-22', []), null); // past
+    assert.equal(app.yearToPlan(2027, '2026-12-22', null), null); // not read yet
+});

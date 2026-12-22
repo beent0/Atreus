@@ -234,7 +234,7 @@ def test_the_next_year_and_its_shortcut(open_page, server):
     expect(page.locator("#year-title")).to_have_text("2026")
     page.click("text=Plan 2027")
     expect(page.locator("#year-title")).to_have_text("2027")
-    expect(page.locator("#year-plan-next")).to_be_hidden()
+    expect(page.locator("#plan-modal")).to_be_visible()
     assert not (server.vault / "Year").exists()
 
 

@@ -133,8 +133,17 @@ function renderYear() {
     refreshYear();
 }
 
-async function refreshYear() {
+let yearLatest = null; // the last question sent: { asked, answer }
+
+// Done when the newest question is answered, also one that a sync asked after this.
+function refreshYear() {
     const asked = ++yearAsked;
+    const answer = askYear(asked);
+    yearLatest = { asked, answer };
+    return answer;
+}
+
+async function askYear(asked) {
     let plan = null;
     try {
         const res = await fetch(`${API_BASE}/year/${yearShown}`, { signal: AbortSignal.timeout(8000) });
@@ -143,7 +152,10 @@ async function refreshYear() {
     } catch (err) {
         console.error("Error fetching the year:", err);
     }
-    if (asked !== yearAsked) return;
+    if (asked !== yearAsked) {
+        if (yearLatest.asked > asked) await yearLatest.answer;
+        return;
+    }
     yearFailed = !plan;
     if (plan) yearPlan = plan;
     if (state.activeView === 'year') drawYear();
@@ -159,6 +171,11 @@ function showYear(year, month = yearMonth) {
 function forgetYearItem(item) {
     yearAsked++;
     if (yearPlan) yearPlan.items = yearPlan.items.filter(i => i.id !== item.id || i.year !== item.year);
+}
+
+// What the server says it saved, for the time until the year is read again.
+function keepYearItem(item) {
+    if (yearPlan) yearPlan.items = [...yearPlan.items.filter(i => i.id !== item.id || i.year !== item.year), item];
 }
 
 function yearItems() {
@@ -231,10 +248,10 @@ function drawYearToolbar(today) {
     document.getElementById('year-next').setAttribute('aria-label', `Next ${step}`);
     document.getElementById('year-back').hidden = !yearMonth;
 
-    const thisYear = Number(today.slice(0, 4));
     const plan = document.getElementById('year-plan-next');
-    plan.hidden = !(today.slice(5, 7) === '12' && yearShown === thisYear) || Boolean(yearMonth);
-    plan.textContent = `Plan ${thisYear + 1}`;
+    const toPlan = yearToPlan(yearShown, today, yearPlan?.year === yearShown ? plannedItems() : null);
+    plan.hidden = !toPlan || Boolean(yearMonth);
+    if (toPlan) plan.textContent = `Plan ${toPlan}`;
 
     const hint = document.getElementById('year-hint');
     hint.hidden = !yearPick && !yearFailed;
@@ -719,7 +736,6 @@ function setupYear() {
     on('year-prev', () => stepYear(-1));
     on('year-next', () => stepYear(1));
     on('year-back', closeYearMonth);
-    on('year-plan-next', () => stepYear(1));
     on('year-add', () => openSpanForm({}));
     on('year-edit-categories', openCategories);
     on('year-hint-cancel', () => {
@@ -752,4 +768,5 @@ function setupYear() {
         if (e.key === 'Escape' && overlays.at(-1)?.name === 'year-days') closeYearDays();
     });
     setupDayPicking();
+    setupYearPlan();
 }

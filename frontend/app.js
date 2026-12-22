@@ -3107,7 +3107,7 @@ function showFormError(id, message) {
 
 // Each opening of a form is a new instance. A save closes only the one it was sent from, and
 // that one cannot be dismissed until the server has answered.
-const forms = Object.fromEntries(['task', 'project', 'span', 'categories']
+const forms = Object.fromEntries(['task', 'project', 'span', 'categories', 'plan']
     .map(name => [name, { opened: 0, saving: null }]));
 
 function isSaving(name) {
@@ -3165,6 +3165,7 @@ function setupDialogDismissal() {
     const dialogs = {
         task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal],
         span: ['span-modal', dismissSpanForm], categories: ['categories-modal', dismissCategories],
+        plan: ['plan-modal', dismissYearPlan],
     };
     Object.values(dialogs).forEach(([id, dismissIt]) => {
         const modal = document.getElementById(id);

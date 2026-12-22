@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=28">
+    <link rel="stylesheet" href="styles.css?v=29">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -829,6 +829,28 @@
         </div>
     </div>
 
+    <!-- Plan the year: the Great Deed, the Raids and the Oaths, a step each -->
+    <div class="modal-overlay" id="plan-modal" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+            <header class="modal-header">
+                <span class="plan-progress" id="plan-progress"></span>
+                <button type="button" class="btn-icon btn-modal-close" id="btn-plan-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+            <form id="plan-form">
+                <div id="plan-step">
+                    <h3 id="plan-title" tabindex="-1"></h3>
+                    <p id="plan-ask"></p>
+                    <div id="plan-rows"></div>
+                </div>
+                <footer class="modal-footer">
+                    <p class="form-error" id="plan-form-error" role="alert" hidden></p>
+                    <button type="button" class="btn btn-secondary" id="plan-back">Back</button>
+                    <button type="submit" class="btn btn-primary">Next</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+
     <!-- Phone only: the floating button adds a task -->
     <button type="button" class="fab-add" id="fab-add" aria-label="Add task">
         <i class="fa-solid fa-plus"></i>
@@ -871,8 +893,9 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=31"></script>
-    <script src="year.js?v=2"></script>
+    <script src="app.js?v=32"></script>
+    <script src="year.js?v=3"></script>
+    <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>
 </body>
 </html>
