@@ -1404,9 +1404,7 @@ function renderTasksList(taskList, completed = []) {
                 // Project tag (only show if not inside project view)
                 if (!state.activeProject) {
                     tagsHtml += `
-                        <span class="task-tag project-tag">
-                            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
-                        </span>
+                        ${projectTag(task)}
                     `;
                     
                     if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
@@ -1470,6 +1468,12 @@ function renderTasksList(taskList, completed = []) {
         addSecContainer.appendChild(btnAddSec);
         flowEl.appendChild(addSecContainer);
     }
+}
+
+// The Inbox is where a task with no project is, so a row does not say it.
+function projectTag(task) {
+    if (task.project === 'Inbox') return '';
+    return `<span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>`;
 }
 
 // The date, time and deadline chips of a row. `impliedDate` is the day the list is headed
@@ -1740,7 +1744,7 @@ function renderTasksListIntoFlow(taskList, flowEl, impliedDate = null) {
                 <div class="task-title">${escapeHtml(task.title)}</div>
                 <div class="task-meta">
                     ${dateTags(task, impliedDate)}
-                    <span class="task-tag project-tag"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}</span>
+                    ${projectTag(task)}
                     ${task.recurring ? `<span class="task-tag recur-tag"><i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}</span>` : ''}
                 </div>
             </div>
@@ -2379,9 +2383,7 @@ function renderPriorityMatrix() {
                 <div class="task-details" style="flex-grow:1;">
                     <div class="task-title">${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
-                        <span class="task-tag project-tag">
-                            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
-                        </span>
+                        ${projectTag(task)}
                         ${tagsHtml}
                     </div>
                 </div>
