@@ -3804,35 +3804,6 @@ function setupEventListeners() {
     
     setupAIChatEventListeners();
     setupContextMenu();
-
-    // Toggle "View more" popover inside the footer
-    const viewMoreBtn = document.getElementById('nav-view-more');
-    const viewMorePopover = document.getElementById('view-more-popover');
-    if (viewMoreBtn && viewMorePopover) {
-        const closeViewMore = () => {
-            viewMorePopover.style.display = 'none';
-            closeOverlay('view-more');
-        };
-        viewMoreBtn.onclick = (e) => {
-            e.stopPropagation();
-            if (viewMorePopover.style.display === 'block') {
-                closeViewMore();
-                return;
-            }
-            viewMorePopover.style.display = 'block';
-            openOverlay('view-more', closeViewMore);
-        };
-        
-        document.addEventListener('click', (e) => {
-            if (!viewMoreBtn.contains(e.target)) closeViewMore();
-        });
-        document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape' || viewMorePopover.style.display !== 'block') return;
-            // Hand the focus back before the closed popover hides it.
-            if (viewMorePopover.contains(document.activeElement)) viewMoreBtn.focus();
-            closeViewMore();
-        });
-    }
 }
 
 // ================= AI ASSISTANT CHAT CONTROLLER =================

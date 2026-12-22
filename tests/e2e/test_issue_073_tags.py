@@ -21,7 +21,6 @@ def test_a_label_with_a_space_is_saved_as_one_tag(page, server):
 def test_filter_and_tag_cloud_work_with_unicode_tags(page, server):
     (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Plan #Área/follow-up ^tag001\n- [ ] Other ^tag002\n")
     page.reload()
-    page.click("#nav-view-more")
     page.click("#nav-filters")
     page.locator(".cloud-tag", has_text="Área/follow-up").click()
     results = page.locator("#view-tasks")

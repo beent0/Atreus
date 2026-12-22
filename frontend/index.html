@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=38">
+    <link rel="stylesheet" href="styles.css?v=39">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -98,43 +98,31 @@
                 </ul>
             </div>
 
-            <!-- Footer: Backups, Settings, Filters, Analytics -->
-            <!-- Footer: Settings & View more popover -->
-            <div class="sidebar-footer" style="padding: 16px; border-top: 1px solid var(--border-color);">
-                <ul class="nav-list" style="margin: 0; padding: 0; list-style: none;">
+            <div class="sidebar-footer">
+                <ul class="nav-list">
+                    <li>
+                        <button type="button" class="nav-item" data-view="filters" id="nav-filters" aria-keyshortcuts="g f" title="Shortcut: g f">
+                            <i class="fa-solid fa-tags"></i>
+                            <span>Filters & Tags</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="analytics" id="nav-analytics" aria-keyshortcuts="g a" title="Shortcut: g a">
+                            <i class="fa-solid fa-box-archive"></i>
+                            <span>Archive & Activity</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="backups" id="nav-backups" aria-keyshortcuts="g b" title="Shortcut: g b">
+                            <i class="fa-solid fa-database"></i>
+                            <span>Backups</span>
+                        </button>
+                    </li>
                     <li>
                         <button type="button" class="nav-item" data-view="settings" id="nav-settings" aria-keyshortcuts="g s" title="Shortcut: g s">
                             <i class="fa-solid fa-gear"></i>
                             <span>Settings</span>
                         </button>
-                    </li>
-                    <li style="position: relative;">
-                        <button type="button" class="nav-item" id="nav-view-more">
-                            <i class="fa-solid fa-ellipsis"></i>
-                            <span>View more</span>
-                        </button>
-                        
-                        <!-- Popover Menu -->
-                        <ul class="view-more-popover" id="view-more-popover" style="display: none; position: absolute; bottom: calc(100% + 8px); left: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); box-shadow: var(--shadow-premium); min-width: 190px; padding: 6px 0; margin: 0; list-style: none; z-index: 1000;">
-                            <li>
-                                <button type="button" class="nav-item" data-view="filters" id="nav-filters" aria-keyshortcuts="g f" title="Shortcut: g f" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                    <i class="fa-solid fa-tags"></i>
-                                    <span>Filters & Tags</span>
-                                </button>
-                            </li>
-                            <li>
-                                <button type="button" class="nav-item" data-view="analytics" id="nav-analytics" aria-keyshortcuts="g a" title="Shortcut: g a" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                    <i class="fa-solid fa-box-archive"></i>
-                                    <span>Archive & Activity</span>
-                                </button>
-                            </li>
-                            <li>
-                                <button type="button" class="nav-item" data-view="backups" id="nav-backups" aria-keyshortcuts="g b" title="Shortcut: g b" style="padding: 8px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-primary); transition: var(--transition-fast);">
-                                    <i class="fa-solid fa-database"></i>
-                                    <span>Backups</span>
-                                </button>
-                            </li>
-                        </ul>
                     </li>
                 </ul>
             </div>
@@ -898,7 +886,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=40"></script>
+    <script src="app.js?v=41"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>

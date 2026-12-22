@@ -2466,11 +2466,6 @@ body {
 }
 
 /* ================= VIEW MORE POPOVER ================= */
-.view-more-popover .nav-item:hover {
-    background-color: var(--bg-card-hover) !important;
-    color: var(--accent) !important;
-    border-radius: var(--border-radius-sm);
-}
 
 /* ================= DETAILED RESPONSIVE SCALING FIXES ================= */
 
