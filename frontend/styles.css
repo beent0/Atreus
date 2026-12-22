@@ -3297,3 +3297,4 @@ body {
 @media (max-width: 992px) {
     .task-explain summary { padding: 13px 0; }
 }
+.task-protip[hidden] { display: none; }
