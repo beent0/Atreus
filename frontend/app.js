@@ -884,7 +884,7 @@ function renderHeader() {
     
     if (state.activeProject) {
         titleEl.textContent = state.activeProject;
-        subtitleEl.textContent = "Obsidian Project Vault File";
+        subtitleEl.textContent = "Project";
     } else {
         switch (state.activeView) {
             case 'inbox':
@@ -896,11 +896,11 @@ function renderHeader() {
                 break;
             case 'upcoming':
                 titleEl.textContent = "Upcoming";
-                subtitleEl.textContent = "7-Day Planner Timeline";
+                subtitleEl.textContent = "The next 7 days";
                 break;
             case 'calendar':
                 titleEl.textContent = "Calendar";
-                subtitleEl.textContent = "Vault Schedule View";
+                subtitleEl.textContent = "Your tasks by date";
                 break;
             case 'year':
                 titleEl.textContent = "Year";
@@ -908,27 +908,27 @@ function renderHeader() {
                 break;
             case 'filters':
                 titleEl.textContent = "Filters & Tags";
-                subtitleEl.textContent = "Advanced Query Desk";
+                subtitleEl.textContent = "Search your tasks";
                 break;
             case 'analytics':
                 titleEl.textContent = "Archive & Activity";
-                subtitleEl.textContent = "Obsidian Completed & Archived Task Vault";
+                subtitleEl.textContent = "Completed and archived tasks";
                 break;
             case 'backups':
                 titleEl.textContent = "Backup Manager";
-                subtitleEl.textContent = "Obsidian ZIP Archive System";
+                subtitleEl.textContent = "Saved copies of your notes";
                 break;
             case 'settings':
                 titleEl.textContent = "Preferences";
-                subtitleEl.textContent = "Configure System Engine";
+                subtitleEl.textContent = "Settings and installing the app";
                 break;
             case 'workload':
                 titleEl.textContent = "Workload";
-                subtitleEl.textContent = "Task commitment density heatmap";
+                subtitleEl.textContent = "How busy each day is";
                 break;
             case 'matrix':
                 titleEl.textContent = "Priority Matrix";
-                subtitleEl.textContent = "Eisenhower Urgent-Important Decision Grid";
+                subtitleEl.textContent = "What is urgent and what is important";
                 break;
         }
     }
