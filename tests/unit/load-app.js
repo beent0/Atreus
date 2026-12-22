@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const sources = ['app.js', 'year.js', 'plan-year.js', 'versions.js'].map(name =>
+const sources = ['app.js', 'year.js', 'plan-year.js', 'versions.js', 'datefields.js'].map(name =>
     fs.readFileSync(path.join(__dirname, '../../frontend', name), 'utf8'));
 
 // `now` freezes the clock the script sees.
