@@ -164,7 +164,7 @@ Calendar chips and quadrant badges put dark ink on gold, snow and muted fills, a
 - **Do** take colours from the `:root` tokens in `styles.css`.
 - **Do** tell priority and state by shape or words as well as colour.
 - **Do** keep every asset in the repository.
-- **Do** let motion say what changed: where a row went, where a month came from. Keep it under 350ms, easing out; only a completed task, the ridge and the Year's spans take longer.
+- **Do** let motion say what changed: where a row went, where a month came from. Keep it under 350ms, easing out (in, when something leaves); only a completed task, the gold fading from a new row, the ridge and the Year's spans take longer.
 
 ### Don't:
 - **Don't** add a second theme.

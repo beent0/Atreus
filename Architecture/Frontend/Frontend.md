@@ -45,13 +45,13 @@ Changes go through `sendChange`, which answers with the server's reply or with w
 - A button holding only an icon has an `aria-label` or a `title`; the project delete button names its project.
 - `Escape` closes the View more popover.
 - Shortcuts: [[Keyboard Shortcuts]].
-- Animations stop with the system's reduced-motion setting: [[Frontend#Motion]].
+- Animations stop with the system's reduced-motion setting, unless the user chose Always on: [[Frontend#Motion]].
 
 ## Motion
 `motion.js` sets `data-motion` on `<html>` from the Animations setting (`atreus_motion` in `localStorage`, so per device) and, when that follows the system, from `prefers-reduced-motion`. Off, `styles.css` drops every animation and transition and `motionOn` keeps the script's from playing. Android's "Remove animations" counts as reduced motion.
 
 Motion never delays a change: a view is drawn first, and the animation runs over the result.
-- **Rows** (`moveRows`): lists are rebuilt from scratch, so rows are matched by `data-task-id` before and after. They slide to their new place, a new one arrives, and one that is gone leaves as an inert copy (`.row-leaving`). A completed one is ticked and struck through first. More than five rows gone is another list, and nothing moves.
+- **Rows** (`moveRows`): lists are rebuilt from scratch, so rows are matched by `data-task-id` before and after. They slide to their new place, a new one arrives, and one that is gone leaves as an inert copy (`.row-leaving`). A completed one is ticked and struck through first. More than five rows gone from the screen is another list, and nothing moves.
 - **Views** (`enterView`): the header's ridge is drawn and the first rows settle.
 - **The Year**: new spans grow (`growBars`), and a month opens from its tile (`zoomBoard`).
 - **Dialogs** close through `hideDialog`, which takes the focus out at once, and CSS then fades them. A fading dialog takes no presses.
