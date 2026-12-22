@@ -18,11 +18,11 @@ sources:
 
 ## Chips
 
-Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, #) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done. A chip takes back or replaces the word it wrote before (tags add up), and overrides a field set by hand. A # left without a tag is dropped on save.
+Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, @) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done. A chip takes back or replaces the word it wrote before (tags add up), and overrides a field set by hand. An @ left without a tag is dropped on save.
 
 ## Preview
 
-While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat and tags, with a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
+While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, project and labels, with a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
 
 - `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: the words for it stay in the title. Typed tags join the labels already in the form.
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
@@ -32,7 +32,8 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 
 | Type | Sets |
 | --- | --- |
-| `#word` at the start or after a space | label |
+| `#Project` | project |
+| `@word` at the start or after a space, or a `#word` naming no project | label |
 | `deadline`, `cutoff`, `⏰`, `🚨` | hard deadline |
 | `📅 2026-12-20`, optionally with a time | due date |
 | `⏰ 2026-12-25` or `🚨 …`, optionally with a time | hard deadline on that date |
@@ -41,6 +42,8 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
 | `today`, `tomorrow`, `in 3 days`, `in 2 weeks`, `next week` | due date |
 | weekday name, also `next friday`, `on friday` | due date |
+
+`#` names a project and `@` a label, as in filter queries. `projectNamed` matches a whole name or a last part only one project has, ignoring case, with hyphens for spaces. Only the first project is read, and none once one is chosen by hand. A `#word` that names no project is a label, because that is how the task line reads it ([[Task Line Format]]).
 
 In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
 
