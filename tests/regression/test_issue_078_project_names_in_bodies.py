@@ -19,7 +19,8 @@ def inbox_task(vault):
 
 def reply(client, monkeypatch, text):
     monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
-    return client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "go"}]})
+    proposed = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "go"}]}).json()
+    return client.post("/api/assistant/actions", json={"actions": proposed["actions"]})
 
 
 def test_new_task_cannot_name_a_project_outside_the_vault(app_dirs, client, make_task):

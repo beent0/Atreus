@@ -22,7 +22,8 @@ def today(monkeypatch):
 def assistant_completes(client, monkeypatch, task_id):
     text = f"Done [ACTION: COMPLETE_TASK | id: {task_id}]"
     monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
-    return client.post("/api/assistant/chat", json={"messages": []})
+    proposed = client.post("/api/assistant/chat", json={"messages": []}).json()
+    return client.post("/api/assistant/actions", json={"actions": proposed["actions"]})
 
 
 def complete(how, client, monkeypatch, task_id="water1"):
