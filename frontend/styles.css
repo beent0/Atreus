@@ -2268,7 +2268,7 @@ body {
 .matrix-row {
     display: flex;
     gap: 20px;
-    flex: 1 0 auto;
+    flex: 1 1 0; /* equal halves until a row needs more */
 }
 
 .matrix-quadrant {

@@ -30,3 +30,10 @@ def test_empty_quadrants_still_fill_the_window(page):
     bottom = max(b["y"] + b["height"] for b in
                  (page.locator("#view-matrix .matrix-quadrant").nth(i).bounding_box() for i in range(4)))
     assert bottom > 800
+
+
+def test_the_two_rows_are_equal_when_all_fits(page):
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.evaluate("switchView('matrix')")
+    first, second = (page.locator("#view-matrix .matrix-row").nth(i).bounding_box()["height"] for i in range(2))
+    assert abs(first - second) <= 1
