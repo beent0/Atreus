@@ -2423,7 +2423,8 @@ body {
     gap: 12px;
 }
 
-.context-menu-item:hover {
+.context-menu-item:hover,
+.context-menu-item:focus-visible {
     background-color: var(--bg-card-hover);
     color: var(--accent);
 }

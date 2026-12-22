@@ -1039,7 +1039,7 @@ function renderSidebar() {
     // The list is rebuilt at every sync; a focused entry must stay focused.
     const focused = listEl.contains(document.activeElement) && {
         project: document.activeElement.closest('.project-item')?.dataset.project,
-        control: document.activeElement.className,
+        control: document.activeElement.classList.contains('btn-project-menu') ? '.btn-project-menu' : '.project-item-left',
     };
     listEl.innerHTML = '';
     
@@ -1099,7 +1099,7 @@ function renderSidebar() {
         
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
-        if (focused && focused.project === p.name) li.querySelector(`.${focused.control}`)?.focus();
+        if (focused && focused.project === p.name) li.querySelector(focused.control)?.focus();
     });
 }
 
@@ -3351,7 +3351,7 @@ function setupEventListeners() {
     });
     
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
             closeDrawer();
         }
     });
@@ -4138,10 +4138,14 @@ function getContextMenuElement() {
     return menuEl;
 }
 
+let menuOpener = null; // the button that gets the focus back
+
 function hideContextMenu() {
     const menuEl = document.getElementById('custom-context-menu');
     if (menuEl) {
+        const hadFocus = menuEl.contains(document.activeElement);
         menuEl.style.display = 'none';
+        if (hadFocus && menuOpener?.isConnected) menuOpener.focus();
     }
     closeOverlay('menu');
 }
@@ -4156,8 +4160,14 @@ function positionAndShowMenu(e, menuEl) {
     menuEl.style.visibility = 'visible';
     menuEl.style.display = 'none';
     
-    let posX = e.clientX;
-    let posY = e.clientY;
+    // A button pressed from the keyboard has no pointer: the menu opens at the button.
+    const byKeyboard = e.type === 'click' && e.detail === 0;
+    menuOpener = e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : null;
+    const rect = byKeyboard && menuOpener?.getBoundingClientRect();
+    const pressX = rect ? rect.left : e.clientX;
+    const pressY = rect ? rect.bottom : e.clientY;
+    let posX = pressX;
+    let posY = pressY;
     
     if (posX + menuWidth > window.innerWidth) {
         posX = window.innerWidth - menuWidth - 10;
@@ -4174,16 +4184,24 @@ function positionAndShowMenu(e, menuEl) {
         menuEl.classList.add('submenu-left');
     }
     
-    menuEl.style.transformOrigin = `${e.clientX - posX}px ${e.clientY - posY}px`; // it opens from the press
+    menuEl.style.transformOrigin = `${pressX - posX}px ${pressY - posY}px`; // it opens from the press
     menuEl.style.left = posX + 'px';
     menuEl.style.top = posY + 'px';
     menuEl.style.display = 'block';
     openOverlay('menu', hideContextMenu);
+    if (byKeyboard) menuEl.querySelector('[tabindex]')?.focus();
 }
 
 // The menu closes first, so what an action opens is the top layer.
 function bindMenuActions(menuEl, actions) {
     menuEl.querySelectorAll('[data-action]').forEach(li => {
+        li.tabIndex = 0;
+        li.setAttribute('role', 'button');
+        li.onkeydown = (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            li.click();
+        };
         li.onclick = () => {
             hideContextMenu();
             actions[li.dataset.action]();
@@ -4405,6 +4423,8 @@ function setupContextMenu() {
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            // What is under the menu stays open.
+            if (overlays.at(-1)?.name === 'menu') e.preventDefault();
             hideContextMenu();
         }
     });

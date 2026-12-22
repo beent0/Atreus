@@ -42,3 +42,34 @@ def test_back_closes_the_menu_and_leaves_the_drawer(drawer):
     drawer.go_back()
     expect(drawer.locator("#custom-context-menu")).to_be_hidden()
     expect(entry(drawer)).to_be_visible()
+
+
+def test_a_sync_keeps_the_focus_on_the_menu_button(page):
+    button = page.get_by_role("button", name=f"Actions for project {NAME}")
+    button.focus()
+    page.evaluate("renderSidebar()")
+    expect(button).to_be_focused()
+
+
+def test_the_keyboard_can_delete_a_project(page):
+    button = page.get_by_role("button", name=f"Actions for project {NAME}")
+    button.focus()
+    page.keyboard.press("Enter")
+    menu = page.locator("#custom-context-menu")
+    # It opens beside its button, with the first entry ready.
+    assert abs(menu.bounding_box()["y"] - button.bounding_box()["y"]) < 60
+    expect(menu.locator(".context-menu-item").first).to_be_focused()
+    for _ in range(3):
+        page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(entry(page)).to_have_count(0)
+
+
+def test_escape_closes_the_menu_and_leaves_the_drawer(drawer):
+    button = drawer.get_by_role("button", name=f"Actions for project {NAME}")
+    button.focus()
+    drawer.keyboard.press("Enter")
+    drawer.keyboard.press("Escape")
+    expect(drawer.locator("#custom-context-menu")).to_be_hidden()
+    expect(entry(drawer)).to_be_visible()
+    expect(button).to_be_focused()
