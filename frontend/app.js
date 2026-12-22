@@ -761,6 +761,44 @@ function closeDrawer() {
     closeOverlay('drawer');
 }
 
+// A swipe to the right, away from any task, opens the drawer on a phone.
+const SWIPE_MIN_PX = 64;
+const SWIPE_MAX_MS = 800;
+// Tasks (draggable), fields and open sheets keep their own touches.
+const SWIPE_BLOCKERS = '[draggable="true"], .task-item, input, textarea, select, [contenteditable], .modal-overlay, .sidebar';
+
+// Far enough to the right, more across than down, and quick: a scroll or a slow drag is not a swipe.
+function isDrawerSwipe(dx, dy, ms) {
+    return dx >= SWIPE_MIN_PX && Math.abs(dy) <= dx * 0.5 && ms <= SWIPE_MAX_MS;
+}
+
+// Something that scrolls sideways, such as a wide table, takes the drag.
+function scrollsSideways(el) {
+    for (; el && el !== document.body; el = el.parentElement) {
+        const overflow = getComputedStyle(el).overflowX;
+        if ((overflow === 'auto' || overflow === 'scroll') && el.scrollWidth > el.clientWidth) return true;
+    }
+    return false;
+}
+
+function setupDrawerSwipe() {
+    let start = null;
+    document.addEventListener('touchstart', (e) => {
+        start = null;
+        if (e.touches.length !== 1 || window.innerWidth > 992 || overlays.length) return;
+        if (e.target.closest(SWIPE_BLOCKERS) || scrollsSideways(e.target)) return;
+        const t = e.touches[0];
+        start = { x: t.clientX, y: t.clientY, at: Date.now() };
+    }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+        if (!start) return;
+        const t = e.changedTouches[0];
+        if (isDrawerSwipe(t.clientX - start.x, t.clientY - start.y, Date.now() - start.at)) openDrawer();
+        start = null;
+    }, { passive: true });
+    document.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+}
+
 // ================= VIEW NAVIGATION =================
 let lastVisit = 0;
 
@@ -3244,6 +3282,7 @@ function setupEventListeners() {
         if (!e.matches) closeDrawer();
     });
     
+    setupDrawerSwipe();
     setupRescheduleSheet();
     document.addEventListener('keydown', handleShortcut);
     

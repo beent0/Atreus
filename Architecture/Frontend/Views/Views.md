@@ -41,6 +41,8 @@ The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`
 
 Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the Reschedule sheet, the task menu, the assistant, the drawer or the View more popover. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
+On a phone (992px or narrower) a swipe to the right opens the drawer in any view (`setupDrawerSwipe`). `isDrawerSwipe` wants 64px or more to the right, no steeper than half that, within 800ms. It ignores a touch that starts on a task (anything draggable), a field, an open sheet or the drawer, on something that scrolls sideways, or while any overlay is open. The menu logo is `icons/icon-192.png`, the same icon as the app.
+
 ## Comments
 The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save. Enter in the new-comment box adds the note and does not submit the form (#150).
 
