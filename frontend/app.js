@@ -103,11 +103,9 @@ function formatDateDMY(dateStr) {
 
 function formatDeadlineDMY(deadlineStr) {
     if (!deadlineStr) return '';
-    if (deadlineStr.includes(' ')) {
-        const [datePart, timePart] = deadlineStr.split(' ');
-        return `${formatDateDMY(datePart)} ${timePart}`;
-    }
-    return deadlineStr;
+    const [datePart, timePart] = deadlineStr.split(' ');
+    if (!datePart.includes('-')) return deadlineStr; // a time alone
+    return [formatDateDMY(datePart), timePart].filter(Boolean).join(' ');
 }
 
 function formatDateTimeDMY(d) {
@@ -1488,42 +1486,32 @@ function dateTags(task, impliedDate = null) {
         `;
     }
     
-    // Hard Deadline tag
-    if (task.is_deadline || task.deadline) {
-        let isLate = false;
-        let displayStr = task.deadline || task.due_time || 'Hard Deadline';
-        
-        try {
-            const deadlineDate = deadlineMoment(task);
-            
-            if (deadlineDate && deadlineDate < new Date() && !task.completed) {
-                isLate = true;
-            }
-            
-            if (deadlineDate && !task.completed) {
-                const diffMs = deadlineDate - new Date();
-                if (diffMs > 0 && diffMs < 86400000) {
-                    const diffMins = Math.round(diffMs / 60000);
-                    const hours = Math.floor(diffMins / 60);
-                    const mins = diffMins % 60;
-                    displayStr = `Deadline: ${hours > 0 ? hours + 'h ' : ''}${mins}m left`;
-                } else if (task.deadline && task.deadline.includes('-')) {
-                    displayStr = `Deadline: ${formatDeadlineDMY(task.deadline)}`;
-                } else {
-                    displayStr = `Deadline: ${displayStr}`;
-                }
-            }
-        } catch (e) {
-            console.error(e);
-        }
-        
-        tags += `
-            <span class="task-tag date-tag deadline-tag ${isLate ? 'overdue' : ''}">
-                <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(displayStr)}
-            </span>
-        `;
+    return tags + deadlineTag(task);
+}
+
+function deadlineTag(task) {
+    if (!task.is_deadline && !task.deadline) return '';
+    const moment = deadlineMoment(task);
+    const left = moment && !task.completed ? moment - new Date() : null;
+    return `
+        <span class="task-tag date-tag deadline-tag ${left !== null && left < 0 ? 'overdue' : ''}">
+            <i class="fa-solid fa-triangle-exclamation" role="img" aria-label="Deadline" title="Deadline"></i> ${escapeHtml(deadlineText(task, left))}
+        </span>
+    `;
+}
+
+// What a deadline chip says beside its icon: the time left within a day of it, else its day and time.
+function deadlineText({ deadline, due_time }, left) {
+    if (left > 0 && left < 86400000) {
+        const minutes = Math.round(left / 60000);
+        const hours = Math.floor(minutes / 60);
+        return `${hours ? `${hours}h ` : ''}${minutes % 60}m left`;
     }
-    return tags;
+    if (deadline && deadline.includes('-')) {
+        const [date, time] = deadline.split(' ');
+        return [formatDateFriendly(date), time].filter(Boolean).join(' ');
+    }
+    return deadline || due_time || 'Deadline';
 }
 
 // The time a task is set for today, sorting the ones without any after the rest.
@@ -2354,14 +2342,7 @@ function renderPriorityMatrix() {
                     </span>
                 `;
             }
-            if (task.is_deadline || task.deadline) {
-                const deadVal = task.deadline || task.due_time || 'Deadline';
-                tagsHtml += `
-                    <span class="task-tag date-tag deadline-tag">
-                        <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(deadVal)}
-                    </span>
-                `;
-            }
+            tagsHtml += deadlineTag(task);
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
