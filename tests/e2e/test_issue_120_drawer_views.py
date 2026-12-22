@@ -14,11 +14,12 @@ def test_one_tap_from_the_drawer(phone, view, title):
     expect(phone.locator("#current-view-title")).to_have_text(title)
 
 
-def test_a_short_window_keeps_every_entry_and_the_projects_reachable(open_page):
-    page = open_page(viewport={"width": 1280, "height": 640})
-    for name in ("#nav-settings", "#nav-backups", "#nav-inbox"):
-        expect(page.locator(name)).to_be_in_viewport()
-    project = page.locator('.project-item[data-project="Areas/Health"]')
-    project.scroll_into_view_if_needed()
-    expect(project).to_be_in_viewport()
-    assert page.locator(".sidebar-section").bounding_box()["height"] >= 60
+@pytest.mark.parametrize("width, height", [(1280, 640), (1280, 540), (915, 412)])
+def test_a_short_window_keeps_every_entry_reachable(open_page, width, height):
+    page = open_page(viewport={"width": width, "height": height})
+    if width <= 992:
+        page.click("#sidebar-toggle")
+    for target in (page.locator('.project-item[data-project="Areas/Health"]'), page.locator("#add-project-btn"),
+                   page.locator("#nav-settings"), page.locator("#nav-inbox")):
+        target.scroll_into_view_if_needed()
+        expect(target).to_be_in_viewport(ratio=1)

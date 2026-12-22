@@ -2465,7 +2465,6 @@ body {
     margin: 6px 0;
 }
 
-/* ================= VIEW MORE POPOVER ================= */
 
 /* ================= DETAILED RESPONSIVE SCALING FIXES ================= */
 
@@ -3265,3 +3264,10 @@ body {
 
 .cal-more { flex-shrink: 0; border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; text-align: left; padding: 2px 4px; cursor: pointer; }
 .cal-more:hover { color: var(--accent); }
+
+/* A short window, such as a phone on its side: the whole drawer scrolls instead of being cut off */
+@media (max-height: 700px) {
+    .sidebar { overflow-y: auto; }
+    .sidebar > * { flex-shrink: 0; }
+    .sidebar-section { overflow: visible; }
+}
