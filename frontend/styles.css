@@ -3331,3 +3331,21 @@ body {
 @media (max-height: 700px) {
     .sidebar .saved-filters { max-height: none; overflow: visible; }
 }
+/* Date and time: a dd/mm, 24h text box over the native input, which lends only its picker */
+.date-field { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.date-field input[type="text"] { flex: 1; min-width: 0; }
+.date-field input[type="text"]:user-invalid { border-color: var(--war-text); }
+.date-field .date-native {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+@media (max-width: 992px) {
+    .date-pick { min-width: 44px; min-height: 44px; }
+}
