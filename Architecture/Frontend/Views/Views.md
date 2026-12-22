@@ -47,7 +47,7 @@ Over the view there is at most one history entry, for whatever is open: the task
 On a phone (992px or narrower) a swipe to the right opens the drawer in any view (`setupDrawerSwipe`). `isDrawerSwipe` wants 64px or more to the right, no steeper than half that, within 800ms. It ignores a touch that starts on a task (anything draggable), a field, an open sheet or the drawer, on something that scrolls sideways, or while any overlay is open. The menu logo is `icons/icon-192.png`, the same icon as the app.
 
 ## Comments
-Opening a task shows Complete (or Reopen) and Delete in the form's footer; both first ask about unsaved changes (`leaveTaskFor`). With a finger (`pointer: coarse`) the title is not focused, so no keyboard rises, and on a phone Cancel gives way to the ×.
+Opening a task shows Complete (or Reopen) and Delete in the form's footer; Complete first asks about unsaved changes; Delete keeps the form open until its own question is answered yes. Both look the task up again (`onOpenTask`), as a sync may have moved or removed it. With a finger (`pointer: coarse`) the title is not focused, so no keyboard rises, and on a phone Cancel gives way to the ×.
 
 The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save. Enter in the new-comment box adds the note and does not submit the form (#150).
 
