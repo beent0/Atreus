@@ -19,6 +19,8 @@ AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 WAIT = 600  # seconds a sign-in may take
+CODE_WAIT = 120  # seconds the app has to trade its code
+spent = {}  # codes traded -> (when they lapse anyway, who traded them)
 SIGNING_KEY = secrets.token_bytes(32)  # a restart only means starting a sign-in again
 SETTINGS = ("ATREUS_GOOGLE_CLIENT_ID", "ATREUS_GOOGLE_CLIENT_SECRET", "ATREUS_ALLOWED_EMAILS", "ATREUS_PUBLIC_URL")
 
@@ -69,12 +71,51 @@ def _sign(text: str) -> str:
     return hmac.new(SIGNING_KEY, text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
 
-def begin():
+def is_challenge(value: str) -> bool:
+    return len(value) == 43 and all(c.isascii() and (c.isalnum() or c in "-_") for c in value)
+
+
+def _challenge(verifier: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("utf-8", "surrogatepass")).digest()).decode().rstrip("=")
+
+
+def _sealed(text: str) -> bool:
+    body, _, signature = text.rpartition(".")
+    return hmac.compare_digest(signature.encode("utf-8", "surrogatepass"), _sign(body).encode())
+
+
+def app_code(email: str, challenge: str) -> str:
+    """What the browser hands to the app: no use to anyone without the verifier behind `challenge`."""
+    name = base64.urlsafe_b64encode(email.encode()).decode().rstrip("=")
+    body = f"app.{name}.{challenge}.{int(time.time()) + CODE_WAIT}"
+    return f"{body}.{_sign(body)}"
+
+
+def redeem(code: str, verifier: str) -> str:
+    """The address behind the app's code, or Refused. A code works once."""
+    now = time.time()
+    for old in [c for c, (lapses, _) in list(spent.items()) if lapses < now]:
+        spent.pop(old, None)
+    if not _sealed(code) or not code.startswith("app."):
+        raise Refused("failed")
+    _, name, challenge, expires, _ = code.split(".")
+    if int(expires) < now or not hmac.compare_digest(_challenge(verifier).encode(), challenge.encode()):
+        raise Refused("failed")
+    mine = object()
+    if spent.setdefault(code, (int(expires), mine))[1] is not mine:
+        raise Refused("failed")
+    email = base64.urlsafe_b64decode(name + "=" * (-len(name) % 4)).decode()
+    if email not in allowed_emails():
+        raise Refused("not-allowed")
+    return email
+
+
+def begin(app: str = ""):
     """Where to send the browser, and what it keeps meanwhile. The server holds nothing, so
     nobody starting sign-ins of their own can push another's out."""
     state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
-    kept = f"{state}.{verifier}.{nonce}.{int(time.time()) + WAIT}"
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    kept = f"{state}.{verifier}.{nonce}.{int(time.time()) + WAIT}.{app}"
+    challenge = _challenge(verifier)
     query = urlencode({
         "client_id": _setting("ATREUS_GOOGLE_CLIENT_ID"), "redirect_uri": redirect_uri(),
         "response_type": "code", "scope": "openid email", "state": state, "nonce": nonce,
@@ -83,12 +124,12 @@ def begin():
     return f"{AUTHORIZE}?{query}", f"{kept}.{_sign(kept)}"
 
 
-def finish(code: str, state: str, kept: str) -> str:
-    """The allowed address Google vouches for, or Refused. `kept` is what `begin` gave the browser."""
-    text, _, signature = kept.rpartition(".")
-    if not hmac.compare_digest(signature.encode("utf-8", "surrogatepass"), _sign(text).encode()):
+def finish(code: str, state: str, kept: str):
+    """The allowed address Google vouches for and the app challenge it was asked with ("" for
+    the web), or Refused. `kept` is what `begin` gave the browser."""
+    if not _sealed(kept) or kept.startswith("app."):
         raise Refused("failed")
-    asked_state, verifier, nonce, expires = text.split(".")
+    asked_state, verifier, nonce, expires, app, _ = kept.split(".")
     if asked_state != state or int(expires) < time.time() or not code:
         raise Refused("failed")
     try:
@@ -111,4 +152,4 @@ def finish(code: str, state: str, kept: str) -> str:
     email = str(claims.get("email", "")).lower()
     if claims.get("email_verified") not in (True, "true") or email not in allowed_emails():
         raise Refused("not-allowed")
-    return email
+    return email, app

@@ -8,9 +8,9 @@ import tempfile
 import asyncio
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from backend.origins import ListedCORS, OriginGuard
@@ -544,13 +544,16 @@ def keep_session(response, token: str, secure: bool):
 STATE_COOKIE = "atreus_google"
 
 @app.get("/api/auth/google/start")
-def google_start(request: Request, moved: bool = False):
+def google_start(request: Request, moved: bool = False, app_challenge: str = Query("", alias="app")):
     if not google_auth.enabled():
         raise HTTPException(status_code=404, detail="Google sign-in is not set up")
+    if app_challenge and not google_auth.is_challenge(app_challenge):
+        raise HTTPException(status_code=400, detail="Not an app's challenge")
     # The state cookie must be on the address Google sends the browser back to
     if not moved and not google_auth.is_public_host(request.headers.get("host", "")):
-        return RedirectResponse(f"{google_auth.public_url()}/api/auth/google/start?moved=1", status_code=303)
-    url, kept = google_auth.begin()
+        asked = f"&app={app_challenge}" if app_challenge else ""
+        return RedirectResponse(f"{google_auth.public_url()}/api/auth/google/start?moved=1{asked}", status_code=303)
+    url, kept = google_auth.begin(app_challenge)
     response = RedirectResponse(url, status_code=303)
     response.set_cookie(STATE_COOKIE, kept, max_age=google_auth.WAIT, httponly=True, samesite="lax",
                         secure=google_auth.public_url().startswith("https:"))
@@ -561,13 +564,37 @@ def google_callback(request: Request, code: str = "", state: str = ""):
     try:
         if not google_auth.enabled():
             raise google_auth.Refused("failed")
-        email = google_auth.finish(code, state, request.cookies.get(STATE_COOKIE, ""))
+        email, app_challenge = google_auth.finish(code, state, request.cookies.get(STATE_COOKIE, ""))
     except google_auth.Refused as refused:
         return RedirectResponse(f"/?signin={refused.reason}", status_code=303)
-    response = keep_session(RedirectResponse("/", status_code=303), auth.start_google_session(email),
-                            google_auth.public_url().startswith("https:"))
+    if app_challenge:
+        response = back_to_app(google_auth.app_code(email, app_challenge))
+    else:
+        response = keep_session(RedirectResponse("/", status_code=303), auth.start_google_session(email),
+                                google_auth.public_url().startswith("https:"))
     response.delete_cookie(STATE_COOKIE)
     return response
+
+def back_to_app(code: str):
+    link = f"atreus://signed-in?code={code}"  # letters, digits, dots, - and _ only
+    # A browser may not follow a link of another kind by itself, so there is one to tap too
+    return HTMLResponse(f'<!doctype html><meta name="viewport" content="width=device-width">'
+                        f'<title>Atreus</title><p>Signed in.</p><p><a href="{link}">Return to Atreus</a></p>'
+                        f'<script>location.href = "{link}"</script>')
+
+class AppCodeModel(BaseModel):
+    code: str
+    verifier: str
+
+@app.post("/api/auth/google/app-token")
+def google_app_token(given: AppCodeModel):
+    try:
+        if not google_auth.enabled():
+            raise google_auth.Refused("failed")
+        email = google_auth.redeem(given.code, given.verifier)
+    except google_auth.Refused:
+        raise HTTPException(status_code=401, detail="Google sign-in did not finish. Try again.")
+    return {"token": auth.start_google_session(email)}
 
 @app.post("/api/auth/logout")
 def logout(request: Request):
