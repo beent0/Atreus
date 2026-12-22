@@ -2864,6 +2864,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
     document.querySelector('.task-protip').hidden = false; // only a new title is read
+    document.getElementById('task-quick-add-chips').hidden = false;
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     quickAddTitle = null;
@@ -3032,6 +3033,7 @@ async function openEditTaskModal(taskId) {
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
     document.querySelector('.task-protip').hidden = true; // only a new title is read
+    document.getElementById('task-quick-add-chips').hidden = true;
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
@@ -3425,6 +3427,16 @@ function setupEventListeners() {
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
+    for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
+        // The title keeps the focus, so the keyboard stays up and nothing is read early
+        chip.onpointerdown = (e) => e.preventDefault();
+        chip.onclick = () => {
+            const before = titleInput.value.trimEnd();
+            titleInput.value = `${before}${before ? ' ' : ''}${chip.dataset.word}`;
+            titleInput.focus();
+            updateQuickAddPreview();
+        };
+    }
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         if (field === 'title' || field === 'labels') continue;
         document.getElementById(id).addEventListener('input', () => {

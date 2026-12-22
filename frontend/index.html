@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=41">
+    <link rel="stylesheet" href="styles.css?v=42">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -556,7 +556,14 @@
                 
                 <div class="form-group-col">
                     <label for="task-input-title">Task Content</label>
-                    <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries 📅 tomorrow 🔺 #shopping" required>
+                    <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries" required>
+                    <div class="quick-add-chips" id="task-quick-add-chips" role="group" aria-label="Add to the title">
+                        <button type="button" data-word="today">Today</button>
+                        <button type="button" data-word="tomorrow">Tomorrow</button>
+                        <button type="button" data-word="p1">p1</button>
+                        <button type="button" data-word="every week">Weekly</button>
+                        <button type="button" data-word="#">#</button>
+                    </div>
                     <div class="quick-add-preview" id="task-quick-add-preview" aria-live="polite" hidden>
                         <p>From the title: <strong id="task-quick-add-read"></strong></p>
                         <p class="input-tip">To keep a word as text, put it in "quotes".</p>
@@ -886,7 +893,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=43"></script>
+    <script src="app.js?v=44"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>
