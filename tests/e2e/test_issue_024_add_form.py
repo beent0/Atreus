@@ -13,7 +13,7 @@ def test_the_explanation_waits_to_be_asked_for(page):
 def test_the_tip_names_what_the_title_reads(page):
     page.click("#sidebar-quick-add-btn")
     tip = page.locator(".task-protip")
-    expect(tip).to_contain_text("#errand")
+    expect(tip).to_contain_text("@errand")
     expect(tip).not_to_contain_text("emojis")
 
 
