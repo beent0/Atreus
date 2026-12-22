@@ -37,9 +37,9 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password set
 - Over plain http the password and token cross the network as sent: use a VPN or TLS.
 
 ### Google
-On only with all of `ATREUS_GOOGLE_CLIENT_ID`, `ATREUS_GOOGLE_CLIENT_SECRET` (the host's own "Web application" client), `ATREUS_ALLOWED_EMAILS` (comma separated) and `ATREUS_PUBLIC_URL` (the https address; Google takes plain http only for localhost). The client's authorised redirect URI is `<public url>/api/auth/google/callback`.
+Offered only with all of `ATREUS_GOOGLE_CLIENT_ID`, `ATREUS_GOOGLE_CLIENT_SECRET` (the host's own "Web application" client), `ATREUS_ALLOWED_EMAILS` (comma separated) and `ATREUS_PUBLIC_URL` (the https address; Google takes plain http only for localhost). Setting any one of them closes the server, so a mistake in another leaves it shut and not open; the start-up log names what is missing. The client's authorised redirect URI is `<public url>/api/auth/google/callback`.
 
-`GET /api/auth/google/start` sends the browser to Google (state, nonce, PKCE) after moving it to the public address if it came by another. The callback accepts a verified address on the list and starts a session in `google_sessions`; anything else returns to `/?signin=not-allowed` or `failed`. Removing an address signs it out. The ID token comes straight from Google over TLS, so its signature is not checked. Not yet in the Android app.
+`GET /api/auth/google/start` sends the browser to Google (state, nonce and PKCE, kept in a signed ten-minute cookie, not on the server) after moving it to the public address if it came by another. The callback accepts a verified address on the list and starts a session in `google_sessions`; anything else returns to `/?signin=not-allowed` or `failed`. Removing an address signs it out. The ID token comes straight from Google over TLS, so its signature is not checked. Not yet in the Android app.
 
 ## Origins
 `backend/origins.py` limits what other websites can do through a visitor's browser. An `Origin` is allowed when:
