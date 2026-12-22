@@ -105,6 +105,10 @@ def get_vault_path() -> str:
             set_setting("obsidian_vault_path", path)
     return path
 
+# Year/2027.md is the plan of a year (backend/year_plan.py), not a project.
+YEAR_FOLDER = "Year"
+YEAR_NOTE = re.compile(rf"{YEAR_FOLDER}/[1-9]\d{{3}}")
+
 def is_hidden(name: str) -> bool:
     return name.startswith(".")
 
@@ -239,6 +243,8 @@ def check_project_name(name: str) -> None:
     if (not isinstance(name, str) or not name.strip() or "\0" in name or os.path.isabs(name)
             or any(part in ("", ".", "..") for part in name.split("/"))):
         raise InvalidProjectName("Invalid project name")
+    if YEAR_NOTE.fullmatch(name):
+        raise InvalidProjectName(f"{name} is the plan of a year, not a project")
 
 def project_file(name: str, base: str = None) -> str:
     """Path of a project's Markdown file in the vault, or in `base`."""
@@ -571,6 +577,8 @@ def get_all_tasks() -> List[Dict[str, Any]]:
                     filepath = os.path.join(root, f)
                     # Compute project name relative to vault path
                     project_name = os.path.splitext(os.path.relpath(filepath, vault_path))[0]
+                    if YEAR_NOTE.fullmatch(project_name):
+                        continue
                     try:
                         all_tasks.extend(parse_markdown_file(filepath, project_name))
                     except Exception as e:
@@ -594,6 +602,8 @@ def get_projects() -> List[Dict[str, Any]]:
                 filepath = os.path.join(root, f)
                 rel_path = os.path.relpath(filepath, vault_path)
                 project_name = os.path.splitext(rel_path)[0]
+                if YEAR_NOTE.fullmatch(project_name):
+                    continue
                 
                 # Check how many tasks are in this project
                 try:
