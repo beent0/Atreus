@@ -167,6 +167,7 @@ def app_code(client):
     client.nonce = sent["nonce"]
     page = come_back(client, sent["state"])
     assert page.status_code == 200 and "atreus_session" not in page.headers.get("set-cookie", "")
+    assert "<script" not in page.text  # the app gets nothing until someone taps
     return re.search(r'href="atreus://signed-in\?code=([^"]+)"', page.text).group(1)
 
 

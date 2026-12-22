@@ -63,3 +63,22 @@ def test_coming_back_trades_the_code_for_a_token(app_page):
     app_page.evaluate("window.openByLink('atreus://signed-in?code=app.abc')")
     app_page.wait_for_function("localStorage.getItem('atreus_token') === 'traded'")
     assert sent[0]["code"] == "app.abc" and len(sent[0]["verifier"]) == 43
+
+
+def test_a_link_is_answered_once_even_after_a_restart(app_page):
+    expect(link(app_page)).to_have_attribute("target", "_blank")
+    sent = []
+
+    def refuse(route):
+        sent.append(1)
+        route.fulfill(status=401, json={"detail": "no"}, headers={"Access-Control-Allow-Origin": "*"})
+
+    app_page.route("**/api/auth/google/app-token", refuse)
+    open_link = "window.openByLink('atreus://signed-in?code=app.abc')"
+    app_page.evaluate(f"{open_link}; {open_link}")
+    expect(app_page.locator("#sign-in-error")).to_have_text("no")
+    app_page.reload()  # the launch link is still there for the app to read
+    expect(link(app_page)).to_have_attribute("target", "_blank")
+    app_page.evaluate(open_link)
+    app_page.wait_for_timeout(300)
+    assert sent == [1]

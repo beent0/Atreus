@@ -75,6 +75,7 @@ function appPlugin() {
 }
 
 const VERIFIER_KEY = 'atreus_google_verifier';
+const LINK_KEY = 'atreus_google_link'; // the last one answered
 
 function base64url(bytes) {
     return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -95,7 +96,9 @@ async function offerGoogleInBrowser() {
 async function returnFromGoogle(url) {
     const code = url?.startsWith('atreus://signed-in?') && new URL(url).searchParams.get('code');
     const verifier = localStorage.getItem(VERIFIER_KEY);
-    if (!code || !verifier || !SERVER_URL) return;
+    // Android gives a launch link again after every reload, and both ways may bring the same one
+    if (!code || !verifier || !SERVER_URL || localStorage.getItem(LINK_KEY) === url) return;
+    localStorage.setItem(LINK_KEY, url);
     try {
         const response = await fetch(`${API_BASE}/auth/google/app-token`, {
             method: 'POST',
@@ -125,6 +128,7 @@ function hideSignIn() {
 // The app's way out of a server whose password is not known: its own settings are covered
 function useAnotherServer() {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(VERIFIER_KEY);
     localStorage.removeItem('atreus_server_url');
     location.reload();
 }
@@ -178,7 +182,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     another.hidden = !SERVER_URL;
     another.addEventListener('click', useAnotherServer);
     appPlugin()?.addListener?.('appUrlOpen', ({ url }) => returnFromGoogle(url));
-    // The link may be what started the app. A spent code finds no verifier and is ignored.
+    // The link may be what started the app
     appPlugin()?.getLaunchUrl?.().then(launch => returnFromGoogle(launch?.url));
     const status = await signInStatus();
     if (!status) return;

@@ -577,10 +577,11 @@ def google_callback(request: Request, code: str = "", state: str = ""):
 
 def back_to_app(code: str):
     link = f"atreus://signed-in?code={code}"  # letters, digits, dots, - and _ only
-    # A browser may not follow a link of another kind by itself, so there is one to tap too
-    return HTMLResponse(f'<!doctype html><meta name="viewport" content="width=device-width">'
-                        f'<title>Atreus</title><p>Signed in.</p><p><a href="{link}">Return to Atreus</a></p>'
-                        f'<script>location.href = "{link}"</script>')
+    # Not followed by itself: any app can start this sign-in, so someone says yes to it
+    return HTMLResponse(f'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+                        f'<title>Atreus</title><p>Sign the Atreus app on this phone in?</p>'
+                        f'<p>Tap only if you have just asked for this in the app.</p>'
+                        f'<p><a href="{link}">Sign in the app</a></p>')
 
 class AppCodeModel(BaseModel):
     code: str
