@@ -1760,6 +1760,10 @@ function deadlineDay(task) {
     return /^\d{4}-\d{2}-\d{2}/.exec(task.deadline || '')?.[0] || task.due_date;
 }
 
+// The chips a day cell has room for; a day with more shows one and how many are left.
+const CAL_CHIPS = 2;
+let calendarExpandedDate = null; // the day showing all of its tasks
+
 function renderCalendar() {
     const gridEl = document.getElementById('calendar-grid-days');
     gridEl.innerHTML = '';
@@ -1836,7 +1840,12 @@ function renderCalendar() {
             cell.appendChild(mark);
         }
         
-        dayTasks.forEach(task => {
+        const expanded = dateStr === calendarExpandedDate;
+        const capped = dayTasks.length > CAL_CHIPS && !expanded;
+        // Open tasks first, so completed ones are hidden before them
+        const shown = [...dayTasks].sort((a, b) => a.completed - b.completed)
+            .slice(0, capped ? CAL_CHIPS - 1 : undefined);
+        shown.forEach(task => {
             const dot = document.createElement('div');
             dot.className = `cal-task-dot ${task.completed ? 'completed' : ''}`;
             dot.dataset.priority = task.priority;
@@ -1863,6 +1872,20 @@ function renderCalendar() {
             
             tasksBox.appendChild(dot);
         });
+        
+        if (dayTasks.length > CAL_CHIPS) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'cal-more';
+            more.textContent = capped ? `+${dayTasks.length - shown.length} more` : 'Show less';
+            more.onclick = (e) => {
+                e.stopPropagation();
+                calendarExpandedDate = capped ? dateStr : null;
+                renderCalendar();
+                gridEl.querySelector(`[data-date="${dateStr}"] .cal-more`)?.focus();
+            };
+            tasksBox.appendChild(more);
+        }
         
         // Register drop zone for calendar day cell
         cell.addEventListener('dragover', (e) => {

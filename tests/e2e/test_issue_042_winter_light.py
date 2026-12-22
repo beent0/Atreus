@@ -95,6 +95,8 @@ def test_text_colours_contrast_with_every_surface(page, surface, text):
 def test_chips_and_badges_are_readable(page, server, selector):
     fill_vault(page, server)
     page.evaluate("view => switchView(view)", "matrix" if "badge" in selector else "calendar")
+    if "cal-" in selector:
+        page.locator(".cal-more").first.click()  # a busy day shows only some of its chips
     expect(page.locator(selector).first).to_be_attached()
     # Find and read in one step: a live sync may redraw the view and detach an element held from before.
     colour, background = page.evaluate("""selector => {
