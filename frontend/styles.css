@@ -3170,6 +3170,18 @@ body {
 }
 .year-days-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
+#plan-step { display: flex; flex-direction: column; gap: 12px; }
+#plan-title { font: 400 24px var(--font-heading); outline: none; }
+#plan-ask { color: var(--text-secondary); font-size: 14px; line-height: 1.45; }
+#plan-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+#plan-back[hidden] { display: none; }
+#plan-form .modal-footer .btn { min-height: 44px; }
+.plan-progress { color: var(--text-muted); font-size: 13px; }
+.plan-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 12px; color: var(--text-secondary); font-size: 13px; }
+.plan-row .form-control { min-height: 44px; }
+/* The Great Deed is one line, with room for its label. */
+.plan-row:has(+ .plan-row [type="date"]), .plan-row:has([type="date"]) { grid-template-columns: 1fr; gap: 6px; }
+
 .year-month-tip { display: none; }
 
 @media (max-width: 992px) {

@@ -231,10 +231,10 @@ function drawYearToolbar(today) {
     document.getElementById('year-next').setAttribute('aria-label', `Next ${step}`);
     document.getElementById('year-back').hidden = !yearMonth;
 
-    const thisYear = Number(today.slice(0, 4));
     const plan = document.getElementById('year-plan-next');
-    plan.hidden = !(today.slice(5, 7) === '12' && yearShown === thisYear) || Boolean(yearMonth);
-    plan.textContent = `Plan ${thisYear + 1}`;
+    const toPlan = yearToPlan(yearShown, today, yearPlan?.year === yearShown ? plannedItems() : null);
+    plan.hidden = !toPlan || Boolean(yearMonth);
+    if (toPlan) plan.textContent = `Plan ${toPlan}`;
 
     const hint = document.getElementById('year-hint');
     hint.hidden = !yearPick && !yearFailed;
@@ -719,7 +719,6 @@ function setupYear() {
     on('year-prev', () => stepYear(-1));
     on('year-next', () => stepYear(1));
     on('year-back', closeYearMonth);
-    on('year-plan-next', () => stepYear(1));
     on('year-add', () => openSpanForm({}));
     on('year-edit-categories', openCategories);
     on('year-hint-cancel', () => {
@@ -752,4 +751,5 @@ function setupYear() {
         if (e.key === 'Escape' && overlays.at(-1)?.name === 'year-days') closeYearDays();
     });
     setupDayPicking();
+    setupYearPlan();
 }
