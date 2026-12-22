@@ -11,6 +11,7 @@ sources:
 | Route | Does |
 | --- | --- |
 | `GET, POST /api/settings` | Read, save settings |
+| `GET, POST, DELETE /api/filters` | Saved filters as `{name, query}`, sorted by name and kept in the settings table; `POST` replaces one of the same name, `DELETE ?name=` removes one. Each answers with the list |
 | `GET /api/stats?today=` | `completed_count`: the number of archived tasks; `completed_today`: those completed on `today` (the server's date if not sent), for the Today header ([[Views]]) |
 | `GET /api/activity` | Latest 50 actions |
 

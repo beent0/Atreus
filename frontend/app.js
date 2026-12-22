@@ -277,6 +277,7 @@ async function syncAllData() {
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = hideDeletedProjects(await projRes.json());
+        await fetchFilters();
         
         const project = state.activeProject;
         const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
@@ -1999,7 +2000,7 @@ function renderLabelsCloud() {
     sortedTags.forEach(t => {
         const btn = document.createElement('span');
         btn.className = 'cloud-tag';
-        btn.innerHTML = `<i class="fa-solid fa-hashtag"></i> ${escapeHtml(t)} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
+        btn.innerHTML = `<i class="fa-solid fa-at"></i> ${escapeHtml(t)} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
         btn.onclick = () => {
             // Apply tag filter in text box
             document.getElementById('filter-query-input').value = `@${t}`;
@@ -2033,6 +2034,85 @@ function runFilterQuery() {
     document.getElementById('view-tasks').classList.add('active');
     
     renderTasksList(filtered);
+}
+
+// ----------------- SAVED FILTERS -----------------
+// An older server has none to give: then nothing about them is offered.
+async function fetchFilters() {
+    let filters = null;
+    try {
+        const res = await fetch(`${API_BASE}/filters`);
+        const body = res.ok && await res.json();
+        if (Array.isArray(body)) filters = body;
+    } catch (err) {
+        console.error("Error fetching saved filters:", err);
+    }
+    showSavedFilters(filters);
+}
+
+function showSavedFilters(filters) {
+    document.getElementById('btn-save-query').hidden = !filters;
+    document.getElementById('sidebar-filters').hidden = !filters?.length;
+    const list = document.getElementById('sidebar-filters-list');
+    // A redraw would take the focus from under the keyboard
+    const shown = JSON.stringify(filters || []);
+    if (list.dataset.shown === shown) return;
+    list.dataset.shown = shown;
+    list.innerHTML = '';
+    for (const { name, query } of filters || []) {
+        const item = document.createElement('li');
+        item.className = 'saved-filter';
+        item.innerHTML = `<button type="button" class="nav-item saved-filter-open">${escapeHtml(name)}</button>
+            <button type="button" class="btn-action-sm saved-filter-delete"><i class="fa-solid fa-xmark"></i></button>`;
+        const [open, remove] = item.querySelectorAll('button');
+        open.title = query;
+        remove.setAttribute('aria-label', `Delete filter ${name}`);
+        open.onclick = () => openSavedFilter(query);
+        remove.onclick = () => {
+            if (confirm(`Delete the filter \u201c${name}\u201d?`)) {
+                changeFilters(`/filters?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
+            }
+        };
+        list.appendChild(item);
+    }
+}
+
+async function openSavedFilter(query) {
+    await switchView('filters');
+    document.getElementById('filter-query-input').value = query;
+    runFilterQuery();
+}
+
+async function changeFilters(path, options) {
+    try {
+        const res = await fetch(`${API_BASE}${path}`, options);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showSavedFilters(await res.json());
+    } catch (err) {
+        console.error("Error saving filters:", err);
+        showToast('The filters were not saved');
+    }
+}
+
+function saveCurrentFilter() {
+    const query = document.getElementById('filter-query-input').value.trim();
+    if (!query) return;
+    const name = prompt('Name this filter', query)?.trim();
+    if (!name) return;
+    changeFilters('/filters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, query }),
+    });
+}
+
+// Chips write into the query: a symbol waits for its word, a word or operator is followed by a space
+function addToQuery(input, word) {
+    const before = input.value;
+    const glued = !before || /[\s@#!]$/.test(before);
+    input.value = `${before}${glued ? '' : ' '}${word}${/^[@#!]$/.test(word) ? '' : ' '}`;
+    input.focus();
+    input.dispatchEvent(new Event('input'));
 }
 
 // ----------------- HISTORY AND ARCHIVE RENDERER -----------------
@@ -3699,6 +3779,11 @@ function setupEventListeners() {
     
     // Filter desk buttons
     document.getElementById('btn-run-query').onclick = runFilterQuery;
+    document.getElementById('btn-save-query').onclick = saveCurrentFilter;
+    for (const chip of document.querySelectorAll('#filter-chips button')) {
+        chip.onpointerdown = (e) => e.preventDefault(); // the keyboard stays up
+        chip.onclick = () => addToQuery(document.getElementById('filter-query-input'), chip.dataset.word);
+    }
     document.getElementById('filter-query-input').oninput = () => {
         document.getElementById('filter-query-error').hidden = true;
     };
