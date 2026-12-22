@@ -18,7 +18,7 @@ sources:
 
 ## Chips
 
-Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, #) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done.
+Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, #) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done. A chip takes back or replaces the word it wrote before (tags add up), and overrides a field set by hand. A # left without a tag is dropped on save.
 
 ## Preview
 
