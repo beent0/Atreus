@@ -1,4 +1,6 @@
 """A filter can be built with chips, saved, and opened from the drawer (#29)."""
+import pytest
+import requests
 from playwright.sync_api import expect
 
 
@@ -51,3 +53,24 @@ def test_a_server_without_saved_filters_offers_no_save(open_page):
     filters(page)
     expect(page.locator("#btn-run-query")).to_be_visible()
     expect(page.locator("#btn-save-query")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width, height", [(915, 412), (412, 915)])
+def test_many_filters_hide_neither_themselves_nor_the_projects(open_page, server, width, height):
+    for i in range(20):
+        requests.post(f"{server.url}/api/filters", json={"name": f"Filter {i:02}", "query": "p1"}).raise_for_status()
+    page = open_page(viewport={"width": width, "height": height}, has_touch=True)
+    page.click("#sidebar-toggle")
+    for target in (saved(page).get_by_role("button", name="Filter 00", exact=True),
+                   saved(page).get_by_role("button", name="Filter 19", exact=True),
+                   page.locator('.project-item[data-project="Areas/Health"]')):
+        target.scroll_into_view_if_needed()
+        expect(target).to_be_in_viewport(ratio=1)
+
+
+def test_a_chip_clears_the_error_like_typing_does(page):
+    filters(page).fill("(p1)")
+    page.click("#btn-run-query")
+    expect(page.locator("#filter-query-error")).to_be_visible()
+    chip(page, "today").click()
+    expect(page.locator("#filter-query-error")).to_be_hidden()

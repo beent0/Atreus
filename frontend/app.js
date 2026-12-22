@@ -2112,6 +2112,7 @@ function addToQuery(input, word) {
     const glued = !before || /[\s@#!]$/.test(before);
     input.value = `${before}${glued ? '' : ' '}${word}${/^[@#!]$/.test(word) ? '' : ' '}`;
     input.focus();
+    input.dispatchEvent(new Event('input'));
 }
 
 // ----------------- HISTORY AND ARCHIVE RENDERER -----------------

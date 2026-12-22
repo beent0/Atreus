@@ -3319,7 +3319,7 @@ body {
 }
 
 /* Saved filters in the drawer */
-.saved-filters { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.saved-filters { flex: 0 0 auto; max-height: 30%; overflow-y: auto; }
 .saved-filters[hidden] { display: none; }
 .saved-filter { display: flex; align-items: center; gap: 4px; }
 .saved-filter .saved-filter-open { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -3327,3 +3327,7 @@ body {
     .saved-filter button { min-height: 44px; min-width: 44px; }
 }
 #btn-save-query[hidden] { display: none; }
+/* A short drawer scrolls as a whole, so the list needs no window of its own */
+@media (max-height: 700px) {
+    .sidebar .saved-filters { max-height: none; overflow: visible; }
+}
