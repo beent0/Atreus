@@ -30,3 +30,12 @@ def test_a_completed_task_is_not_shown_the_iso_date(open_page, server):
     (server.vault / "Inbox.md").write_text("## Tasks\n- [x] Water the plants ⏰ 2026-03-20 ^plant1\n")
     page = open_page(now=NOW)
     expect(row(page, "Water the plants").locator(".deadline-tag")).to_have_text("20/03/26", use_inner_text=True)
+
+
+def test_the_matrix_shows_the_same_chip(open_page, server):
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants ⏰ 2026-03-20 ^plant1\n")
+    page = open_page(now=NOW)
+    page.evaluate("switchView('matrix')")
+    tag = page.locator("#view-matrix .deadline-tag")
+    expect(tag).to_have_text("20/03/26", use_inner_text=True)
+    expect(tag.get_by_role("img", name="Deadline")).to_have_count(1)

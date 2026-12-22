@@ -103,11 +103,9 @@ function formatDateDMY(dateStr) {
 
 function formatDeadlineDMY(deadlineStr) {
     if (!deadlineStr) return '';
-    if (deadlineStr.includes(' ')) {
-        const [datePart, timePart] = deadlineStr.split(' ');
-        return `${formatDateDMY(datePart)} ${timePart}`;
-    }
-    return deadlineStr;
+    const [datePart, timePart] = deadlineStr.split(' ');
+    if (!datePart.includes('-')) return deadlineStr; // a time alone
+    return [formatDateDMY(datePart), timePart].filter(Boolean).join(' ');
 }
 
 function formatDateTimeDMY(d) {
@@ -1488,17 +1486,18 @@ function dateTags(task, impliedDate = null) {
         `;
     }
     
-    // Hard Deadline tag
-    if (task.is_deadline || task.deadline) {
-        const moment = deadlineMoment(task);
-        const left = moment && !task.completed ? moment - new Date() : null;
-        tags += `
-            <span class="task-tag date-tag deadline-tag ${left !== null && left < 0 ? 'overdue' : ''}">
-                <i class="fa-solid fa-triangle-exclamation" role="img" aria-label="Deadline" title="Deadline"></i> ${escapeHtml(deadlineText(task, left))}
-            </span>
-        `;
-    }
-    return tags;
+    return tags + deadlineTag(task);
+}
+
+function deadlineTag(task) {
+    if (!task.is_deadline && !task.deadline) return '';
+    const moment = deadlineMoment(task);
+    const left = moment && !task.completed ? moment - new Date() : null;
+    return `
+        <span class="task-tag date-tag deadline-tag ${left !== null && left < 0 ? 'overdue' : ''}">
+            <i class="fa-solid fa-triangle-exclamation" role="img" aria-label="Deadline" title="Deadline"></i> ${escapeHtml(deadlineText(task, left))}
+        </span>
+    `;
 }
 
 // What a deadline chip says beside its icon: the time left within a day of it, else its day and time.
@@ -2343,14 +2342,7 @@ function renderPriorityMatrix() {
                     </span>
                 `;
             }
-            if (task.is_deadline || task.deadline) {
-                const deadVal = task.deadline || task.due_time || 'Deadline';
-                tagsHtml += `
-                    <span class="task-tag date-tag deadline-tag">
-                        <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(deadVal)}
-                    </span>
-                `;
-            }
+            tagsHtml += deadlineTag(task);
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
