@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=43">
+    <link rel="stylesheet" href="styles.css?v=44">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -94,6 +94,13 @@
                     </button>
                 </div>
                 <ul class="project-list" id="sidebar-projects-list">
+                    <!-- Loaded dynamically via JS -->
+                </ul>
+            </div>
+
+            <div class="sidebar-section saved-filters" id="sidebar-filters" hidden>
+                <div class="section-title"><span>Saved filters</span></div>
+                <ul class="project-list" id="sidebar-filters-list">
                     <!-- Loaded dynamically via JS -->
                 </ul>
             </div>
@@ -244,6 +251,17 @@
                                 <div class="form-group">
                                     <input type="text" id="filter-query-input" placeholder="e.g. today & p1, @work & overdue" class="form-control">
                                     <button class="btn btn-primary" id="btn-run-query">Run Query</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-save-query" hidden>Save</button>
+                                </div>
+                                <div class="quick-add-chips" id="filter-chips" role="group" aria-label="Add to the query">
+                                    <button type="button" data-word="today">today</button>
+                                    <button type="button" data-word="overdue">overdue</button>
+                                    <button type="button" data-word="p1">p1</button>
+                                    <button type="button" data-word="@">@</button>
+                                    <button type="button" data-word="#">#</button>
+                                    <button type="button" data-word="&amp;">&amp;</button>
+                                    <button type="button" data-word="|">|</button>
+                                    <button type="button" data-word="!">!</button>
                                 </div>
                                 <p class="query-error" id="filter-query-error" role="alert" hidden>Parentheses are not supported. Write it without them: <code>&amp;</code> is read before <code>|</code>, so <code>p1 &amp; today | p2 &amp; today</code>.</p>
                             </div>
@@ -897,7 +915,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=46"></script>
+    <script src="app.js?v=47"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>

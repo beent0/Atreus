@@ -1,4 +1,5 @@
 import os
+import json
 import mimetypes
 import requests
 import re
@@ -554,6 +555,40 @@ def save_settings(settings: SettingsModel):
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# ----------------- Saved filters -----------------
+# Kept with the settings, so that every device has them.
+
+class FilterModel(BaseModel):
+    name: str
+    query: str
+
+def saved_filters():
+    return json.loads(get_setting("saved_filters", "[]") or "[]")
+
+def store_filters(filters):
+    filters.sort(key=lambda f: f["name"].lower())
+    set_setting("saved_filters", json.dumps(filters))
+    trigger_broadcast_sync()
+    return filters
+
+@app.get("/api/filters")
+def fetch_filters():
+    return saved_filters()
+
+@app.post("/api/filters")
+@one_writer
+def save_filter(new: FilterModel):
+    name, query = new.name.strip(), new.query.strip()
+    if not name or not query:
+        raise HTTPException(status_code=400, detail="A filter needs a name and a query")
+    others = [f for f in saved_filters() if f["name"] != name]
+    return store_filters(others + [{"name": name, "query": query}])
+
+@app.delete("/api/filters")
+@one_writer
+def delete_filter(name: str):
+    return store_filters([f for f in saved_filters() if f["name"] != name])
 
 # ----------------- Backups Endpoints -----------------
 

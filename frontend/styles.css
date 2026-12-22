@@ -3317,3 +3317,13 @@ body {
     /* One row: the × above already cancels */
     .task-actions-open:not([hidden]) ~ #btn-task-modal-cancel { display: none; }
 }
+
+/* Saved filters in the drawer */
+.saved-filters { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.saved-filters[hidden] { display: none; }
+.saved-filter { display: flex; align-items: center; gap: 4px; }
+.saved-filter .saved-filter-open { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+@media (max-width: 992px) {
+    .saved-filter button { min-height: 44px; min-width: 44px; }
+}
+#btn-save-query[hidden] { display: none; }
