@@ -147,7 +147,7 @@
                         </button>
                     </div>
                     <button class="btn btn-primary-sm" id="header-quick-add-btn">
-                        <i class="fa-solid fa-plus"></i> Quick Add
+                        <i class="fa-solid fa-plus"></i> Add Task
                     </button>
                     <button type="button" class="btn-icon header-ai-btn" id="header-ai-btn" title="Ask AI Assistant" aria-label="AI assistant">
                         <i class="fa-solid fa-wand-magic-sparkles"></i>
@@ -311,7 +311,7 @@
                     <div class="card backups-card">
                         <div class="card-header-row">
                             <div>
-                                <h3><i class="fa-solid fa-file-zipper"></i> Automated Backup Vault</h3>
+                                <h3><i class="fa-solid fa-file-zipper"></i> Backups</h3>
                                 <p class="card-desc">Your Markdown files are automatically backed up in ZIP format. You can easily roll back your changes or trigger manual backups.</p>
                             </div>
                             <button class="btn btn-primary" id="btn-create-backup">
@@ -395,7 +395,7 @@
                 <!-- 7. SETTINGS PANEL -->
                 <div class="view-content" id="view-settings">
                     <div class="card settings-card">
-                        <h3><i class="fa-solid fa-gears"></i> Core Preferences</h3>
+                        <h3><i class="fa-solid fa-gears"></i> General</h3>
                         <form id="settings-form" class="settings-form-layout">
                             <div class="form-group-col">
                                 <label for="setting-server-url">Atreus Backend Server URL</label>
@@ -469,7 +469,7 @@
                                 <span class="input-tip">Provide custom system instructions to mold the AI assistant's persona, language, and coaching style.</span>
                             </div>
 
-                            <button type="submit" class="btn btn-primary" id="btn-save-settings">Save Configurations</button>
+                            <button type="submit" class="btn btn-primary" id="btn-save-settings">Save Settings</button>
                         </form>
                     </div>
 
@@ -547,7 +547,7 @@
     <div class="modal-overlay" id="task-modal" style="display: none;">
         <div class="modal-card">
             <header class="modal-header">
-                <h3 id="task-modal-title">Add New Task</h3>
+                <h3 id="task-modal-title">Add Task</h3>
                 <button class="btn-icon btn-modal-close" id="btn-task-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="task-form">
@@ -656,7 +656,7 @@
     <div class="modal-overlay" id="project-modal" style="display: none;">
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
-                <h3>Add New Project</h3>
+                <h3>Add Project</h3>
                 <button class="btn-icon btn-modal-close" id="btn-project-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="project-form">
@@ -671,7 +671,7 @@
                 <footer class="modal-footer">
                     <p class="form-error" id="project-form-error" role="alert" hidden></p>
                     <button type="button" class="btn btn-secondary" id="btn-project-modal-cancel">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Project</button>
+                    <button type="submit" class="btn btn-primary">Add Project</button>
                 </footer>
             </form>
         </div>
@@ -681,7 +681,7 @@
     <div class="modal-overlay" id="template-modal" style="display: none;">
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
-                <h3>New Project from Template</h3>
+                <h3>Add Project from Template</h3>
                 <button class="btn-icon btn-modal-close" id="btn-template-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="template-form">
@@ -698,7 +698,7 @@
                 <footer class="modal-footer">
                     <p class="form-error" id="template-form-error" role="alert" hidden></p>
                     <button type="button" class="btn btn-secondary" id="btn-template-modal-cancel">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Project</button>
+                    <button type="submit" class="btn btn-primary">Add Project</button>
                 </footer>
             </form>
         </div>
@@ -886,7 +886,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=41"></script>
+    <script src="app.js?v=42"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>

@@ -30,7 +30,7 @@ def test_a_project_and_a_view_open_from_the_keyboard(page):
     assert focus_ring(project) == "solid"
 
     press_on(page, page.locator("#nav-backups"))
-    expect(page.locator("#current-view-title")).to_have_text("Backup Manager")
+    expect(page.locator("#current-view-title")).to_have_text("Backups")
 
 
 def test_a_focused_project_shows_its_menu_button(page):
