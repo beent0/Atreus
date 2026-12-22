@@ -16,6 +16,10 @@ sources:
 - A backslash before a word (`\today`) keeps it as text. `unescapeQuickAdd` drops the backslash when a new task is saved, only where quick add would have read what follows. Other backslashes (`\int`, `\1`) and any inside quotes stay.
 - Names are not guessed: `USA Today` is read as today and `John 3:16` as 03:16. The preview shows it, and quotes undo it.
 
+## Chips
+
+Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, #) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done.
+
 ## Preview
 
 While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat and tags, with a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
