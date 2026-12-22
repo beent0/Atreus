@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=29">
+    <link rel="stylesheet" href="styles.css?v=30">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -676,6 +676,9 @@
                     <input type="text" id="project-input-name" class="form-control" placeholder="e.g. Shopping, Fitness" required>
                     <span class="input-tip">Avoid spaces in project names if you want cleaner Markdown file references.</span>
                 </div>
+                <button type="button" class="btn btn-secondary-sm" id="btn-from-template" hidden>
+                    <i class="fa-solid fa-file-import"></i> Start from a template
+                </button>
                 <footer class="modal-footer">
                     <p class="form-error" id="project-form-error" role="alert" hidden></p>
                     <button type="button" class="btn btn-secondary" id="btn-project-modal-cancel">Cancel</button>
@@ -689,12 +692,12 @@
     <div class="modal-overlay" id="template-modal" style="display: none;">
         <div class="modal-card modal-card-sm">
             <header class="modal-header">
-                <h3>Import Project from Template</h3>
+                <h3>New Project from Template</h3>
                 <button class="btn-icon btn-modal-close" id="btn-template-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="template-form">
                 <div class="form-group-col">
-                    <label for="template-select-file">Select Reusable Template</label>
+                    <label for="template-select-file">Template</label>
                     <select id="template-select-file" class="form-control" required>
                         <!-- Loaded dynamically -->
                     </select>
@@ -704,8 +707,9 @@
                     <input type="text" id="template-input-project" class="form-control" placeholder="e.g. NewCampCampaign" required>
                 </div>
                 <footer class="modal-footer">
+                    <p class="form-error" id="template-form-error" role="alert" hidden></p>
                     <button type="button" class="btn btn-secondary" id="btn-template-modal-cancel">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Import Template</button>
+                    <button type="submit" class="btn btn-primary">Create Project</button>
                 </footer>
             </form>
         </div>
@@ -893,7 +897,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="app.js?v=32"></script>
+    <script src="app.js?v=33"></script>
     <script src="year.js?v=3"></script>
     <script src="plan-year.js?v=1"></script>
     <script src="versions.js?v=1"></script>
