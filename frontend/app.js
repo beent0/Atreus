@@ -2838,6 +2838,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     newForm('task');
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add New Task";
+    document.querySelector('.task-protip').hidden = false; // only a new title is read
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
     quickAddTitle = null;
@@ -3005,6 +3006,7 @@ async function openEditTaskModal(taskId) {
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
+    document.querySelector('.task-protip').hidden = true; // only a new title is read
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
