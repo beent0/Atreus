@@ -915,12 +915,12 @@ function renderHeader() {
                 subtitleEl.textContent = "Completed and archived tasks";
                 break;
             case 'backups':
-                titleEl.textContent = "Backup Manager";
+                titleEl.textContent = "Backups";
                 subtitleEl.textContent = "Saved copies of your notes";
                 break;
             case 'settings':
-                titleEl.textContent = "Preferences";
-                subtitleEl.textContent = "Settings and installing the app";
+                titleEl.textContent = "Settings";
+                subtitleEl.textContent = "How Atreus works, and installing the app";
                 break;
             case 'workload':
                 titleEl.textContent = "Workload";
@@ -2860,7 +2860,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     newForm('task');
     showFormError('task-form-error', '');
-    document.getElementById('task-modal-title').textContent = "Add New Task";
+    document.getElementById('task-modal-title').textContent = "Add Task";
     document.querySelector('.task-protip').hidden = false; // only a new title is read
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -3713,7 +3713,7 @@ function setupEventListeners() {
                     auto_archive_completed,
                     ai_custom_instructions
                 };
-                alert("Vault configurations saved successfully!");
+                alert("Settings saved.");
                 await syncAllData();
             } else {
                 alert("Error saving settings: " + result.detail);

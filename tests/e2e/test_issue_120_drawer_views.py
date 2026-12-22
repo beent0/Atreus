@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
-VIEWS = {"filters": "Filters & Tags", "analytics": "Archive & Activity", "backups": "Backup Manager"}
+VIEWS = {"filters": "Filters & Tags", "analytics": "Archive & Activity", "backups": "Backups"}
 
 
 @pytest.mark.parametrize("view, title", VIEWS.items())

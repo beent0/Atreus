@@ -27,7 +27,7 @@ def test_slash_goes_to_the_filter_query(page):
 def test_g_and_a_letter_changes_view(page):
     for key, name in [("t", "Today"), ("u", "Upcoming"), ("c", "Calendar"), ("m", "Priority Matrix"),
                       ("w", "Workload"), ("f", "Filters & Tags"), ("a", "Archive & Activity"),
-                      ("b", "Backup Manager"), ("s", "Preferences"), ("i", "Inbox")]:
+                      ("b", "Backups"), ("s", "Settings"), ("i", "Inbox")]:
         page.evaluate("document.activeElement.blur()")
         press(page, "g", key)
         expect(title(page)).to_have_text(name)

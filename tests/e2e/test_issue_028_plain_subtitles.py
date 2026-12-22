@@ -7,7 +7,7 @@ VIEWS = {
     "calendar": "Your tasks by date",
     "analytics": "Completed and archived tasks",
     "backups": "Saved copies of your notes",
-    "settings": "Settings and installing the app",
+    "settings": "How Atreus works, and installing the app",
     "filters": "Search your tasks",
     "workload": "How busy each day is",
     "matrix": "What is urgent and what is important",
