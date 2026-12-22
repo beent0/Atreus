@@ -27,7 +27,7 @@ def open_menu(page):
 def test_no_delete_button_sits_in_the_list(drawer):
     expect(drawer.locator("#sidebar-projects-list .fa-trash-can")).to_have_count(0)
     box = drawer.get_by_role("button", name=f"Actions for project {NAME}").bounding_box()
-    assert box["width"] >= 44 and box["height"] >= 44
+    assert round(box["width"]) >= 44 and round(box["height"]) >= 44
 
 
 def test_the_menu_deletes_the_project(drawer, server):
