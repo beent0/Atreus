@@ -220,6 +220,7 @@ function drawYear() {
     board.classList.toggle('one-month', Boolean(yearMonth));
     board.appendChild(weekdayRow(rows[0].days.length, mondayStart));
     rows.forEach(({ days, label }) => board.appendChild(dayRow(days, label, shown, deadlines, today)));
+    growBars(board, `${yearShown}-${yearMonth}`);
 }
 
 function drawYearToolbar(today) {
@@ -348,6 +349,7 @@ function dayRow(days, label, items, deadlines, today) {
     for (const { item, start, end, lane } of bars) {
         const bar = make('button', `year-bar ${item.kind}`);
         bar.dataset.color = categoryColor(item.category);
+        bar.dataset.item = `${item.year}-${item.id}`;
         bar.classList.toggle('pencilled', item.pencilled);
         bar.classList.toggle('from-before', item.first < days[start]);
         bar.classList.toggle('goes-on', item.last > days[end]);
@@ -402,19 +404,28 @@ function miniMonth(month, mondayStart, items, deadlines, today) {
     return button;
 }
 
+function monthTile(month) {
+    return document.querySelector(`.year-mini[data-month="${month}"]`)?.getBoundingClientRect();
+}
+
 function openYearMonth(month) {
+    const tile = monthTile(month);
     yearMonth = month;
     openOverlay('year-month', closeYearMonth); // so that Back returns to the overview
     drawYear();
     document.getElementById('view-viewport').scrollTop = 0;
+    zoomBoard(document.getElementById('year-board'), tile, true);
 }
 
 function closeYearMonth() {
     if (!yearMonth) return;
+    const month = yearMonth;
     yearMonth = null;
     yearPick = null;
     closeOverlay('year-month');
-    if (state.activeView === 'year') drawYear();
+    if (state.activeView !== 'year') return;
+    drawYear();
+    zoomBoard(document.getElementById('year-board'), monthTile(month), false);
 }
 
 // The Year opens on the current one again.
@@ -422,15 +433,18 @@ function leaveYear() {
     closeYearMonth();
     yearShown = null;
     yearPick = null;
+    yearDrawn = '';
+    forgetBars();
 }
 
 function stepYear(by) {
     if (!yearMonth) {
         showYear(yearShown + by);
-        return;
+    } else {
+        const month = yearMonth - 1 + by;
+        showYear(yearShown + Math.floor(month / 12), (month + 12) % 12 + 1);
     }
-    const month = yearMonth - 1 + by;
-    showYear(yearShown + Math.floor(month / 12), (month + 12) % 12 + 1);
+    slideIn(document.getElementById('year-board'), by);
 }
 
 // ----------------- Choosing days -----------------
@@ -522,7 +536,7 @@ function openYearDays(first, last) {
 }
 
 function closeYearDays() {
-    document.getElementById('year-days-sheet').style.display = 'none';
+    hideDialog('year-days-sheet');
     closeOverlay('year-days');
 }
 
@@ -580,7 +594,7 @@ function updateSpanForm() {
 }
 
 function closeSpanForm() {
-    document.getElementById('span-modal').style.display = 'none';
+    hideDialog('span-modal');
     editingSpan = null;
     closeOverlay('span');
 }
@@ -675,7 +689,7 @@ function openCategories() {
 }
 
 function closeCategories() {
-    document.getElementById('categories-modal').style.display = 'none';
+    hideDialog('categories-modal');
     closeOverlay('categories');
 }
 
@@ -705,7 +719,7 @@ function setupYear() {
     on('year-prev', () => stepYear(-1));
     on('year-next', () => stepYear(1));
     on('year-back', closeYearMonth);
-    on('year-plan-next', () => showYear(yearShown + 1));
+    on('year-plan-next', () => stepYear(1));
     on('year-add', () => openSpanForm({}));
     on('year-edit-categories', openCategories);
     on('year-hint-cancel', () => {

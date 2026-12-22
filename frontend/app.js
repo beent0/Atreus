@@ -874,7 +874,8 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     document.getElementById('view-viewport').scrollTop = 0;
     
     renderHeader();
-    renderActiveView();
+    drawActiveView();
+    enterView(document.getElementById(targetPanelId));
 }
 
 function renderHeader() {
@@ -977,7 +978,11 @@ function compactHeaderOnScroll() {
 
 // ================= VIEW RENDERING ENGINES =================
 
-function renderActiveView() {
+function renderActiveView(completedId = null) {
+    moveRows(drawActiveView, completedId);
+}
+
+function drawActiveView() {
     switch (state.activeView) {
         case 'inbox':
             renderProjectTasks('Inbox');
@@ -1844,6 +1849,7 @@ function renderCalendar() {
             const dot = document.createElement('div');
             dot.className = `cal-task-dot ${task.completed ? 'completed' : ''}`;
             dot.dataset.priority = task.priority;
+            dot.dataset.taskId = task.id;
             dot.textContent = task.title;
             
             // Enable calendar task dragging
@@ -2495,9 +2501,9 @@ function hideDeletedSections(project, sections) {
     return sections.filter(name => !gone.includes(name));
 }
 
-function renderTasksChanged() {
+function renderTasksChanged(completedId = null) {
     renderSidebar();
-    renderActiveView();
+    renderActiveView(completedId);
     renderDayStatus();
 }
 
@@ -2529,7 +2535,7 @@ function completeTask(task) {
     pendingAction = { task, archive, timer: setTimeout(commitPending, UNDO_MS) };
     completing.add(pendingAction);
     state.tasks = applyPendingCompletion(state.tasks, pendingAction);
-    renderTasksChanged();
+    renderTasksChanged(task.id);
     // This toast goes when the completion is committed, not on a timer of its own.
     showToast(`Completed \u201c${task.title}\u201d`, { undo: undoPending, sticky: true });
 }
@@ -3195,14 +3201,21 @@ async function mayOverwrite(opened) {
         || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
 }
 
+// It fades out for a moment longer, so the focus must leave it now.
+function hideDialog(id) {
+    const dialog = document.getElementById(id);
+    if (dialog.contains(document.activeElement)) document.activeElement.blur();
+    dialog.style.display = 'none';
+}
+
 function closeTaskModal() {
-    document.getElementById('task-modal').style.display = 'none';
+    hideDialog('task-modal');
     activeEditingTask = null;
     closeOverlay('task');
 }
 
 function closeProjectModal() {
-    document.getElementById('project-modal').style.display = 'none';
+    hideDialog('project-modal');
     closeOverlay('project');
 }
 
@@ -3295,6 +3308,10 @@ function setupEventListeners() {
     window.matchMedia('(max-width: 992px)').addEventListener('change', (e) => {
         if (!e.matches) closeDrawer();
     });
+    
+    const motion = document.getElementById('setting-motion');
+    motion.value = motionChoice();
+    motion.onchange = () => chooseMotion(motion.value);
     
     setupDrawerSwipe();
     setupRescheduleSheet();
@@ -3560,11 +3577,13 @@ function setupEventListeners() {
         // From the 1st, so a short month is not overflowed.
         calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1, 1);
         renderCalendar();
+        slideIn(document.querySelector('#view-calendar .calendar-grid'), -1);
     };
     document.getElementById('cal-next-month').onclick = () => {
         // From the 1st, so a short month is not overflowed.
         calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1, 1);
         renderCalendar();
+        slideIn(document.querySelector('#view-calendar .calendar-grid'), 1);
     };
     
     // Save Settings
@@ -3763,7 +3782,7 @@ function setupAIChatEventListeners() {
     const panel = document.getElementById('ai-chat-panel');
     
     const close = () => {
-        panel.style.display = 'none';
+        hideDialog('ai-chat-panel');
         closeOverlay('ai');
     };
     const toggle = () => {
@@ -3951,7 +3970,7 @@ function openRescheduleSheet(taskId) {
 }
 
 function closeRescheduleSheet() {
-    document.getElementById('reschedule-sheet').style.display = 'none';
+    hideDialog('reschedule-sheet');
     closeOverlay('reschedule');
 }
 
@@ -4037,6 +4056,7 @@ function positionAndShowMenu(e, menuEl) {
         menuEl.classList.add('submenu-left');
     }
     
+    menuEl.style.transformOrigin = `${e.clientX - posX}px ${e.clientY - posY}px`; // it opens from the press
     menuEl.style.left = posX + 'px';
     menuEl.style.top = posY + 'px';
     menuEl.style.display = 'block';
