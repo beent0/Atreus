@@ -1201,7 +1201,7 @@ body {
 .calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    grid-auto-rows: 76px;
+    grid-auto-rows: minmax(76px, auto);
     gap: 8px;
 }
 
@@ -3298,3 +3298,6 @@ body {
     .task-explain summary { padding: 13px 0; }
 }
 .task-protip[hidden] { display: none; }
+
+.cal-more { flex-shrink: 0; border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; text-align: left; padding: 2px 4px; cursor: pointer; }
+.cal-more:hover { color: var(--accent); }
