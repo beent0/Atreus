@@ -86,8 +86,6 @@ class RenameSectionModel(BaseModel):
 
 class SettingsModel(BaseModel):
     obsidian_vault_path: str
-    daily_goal: int
-    weekly_goal: int
     ollama_url: Optional[str] = "http://localhost:11434"
     ollama_model: Optional[str] = "llama3"
     week_start: Optional[str] = "monday"
@@ -613,8 +611,6 @@ def fetch_settings():
     ollama_model = os.environ.get("OLLAMA_MODEL") or get_setting("ollama_model", "llama3")
     return {
         "obsidian_vault_path": get_setting("obsidian_vault_path"),
-        "daily_goal": int(get_setting("daily_goal", "5")),
-        "weekly_goal": int(get_setting("weekly_goal", "30")),
         "ollama_url": ollama_url,
         "ollama_model": ollama_model,
         "week_start": get_setting("week_start", "monday"),
@@ -633,8 +629,6 @@ def save_settings(settings: SettingsModel):
     try:
         if path is not None:
             set_setting("obsidian_vault_path", path)
-        set_setting("daily_goal", str(settings.daily_goal))
-        set_setting("weekly_goal", str(settings.weekly_goal))
         if settings.ollama_url:
             set_setting("ollama_url", settings.ollama_url.strip())
         if settings.ollama_model:

@@ -64,11 +64,11 @@ def test_projects_and_sections(client, make_task):
 
 def test_settings_are_saved(client, vault):
     settings = ok(client.get("/api/settings"))
-    settings.update(obsidian_vault_path=str(vault), daily_goal=9, week_start="sunday",
+    settings.update(obsidian_vault_path=str(vault), week_start="sunday",
                     auto_archive_completed=False)
     ok(client.post("/api/settings", json=settings))
     saved = ok(client.get("/api/settings"))
-    assert (saved["daily_goal"], saved["week_start"], saved["auto_archive_completed"]) == (9, "sunday", False)
+    assert (saved["week_start"], saved["auto_archive_completed"]) == ("sunday", False)
 
 
 def test_a_theme_stored_by_an_older_version_is_ignored(client, vault):
@@ -76,8 +76,8 @@ def test_a_theme_stored_by_an_older_version_is_ignored(client, vault):
     settings = ok(client.get("/api/settings"))
     assert "theme" not in settings
     # A cached older page still sends one.
-    ok(client.post("/api/settings", json={**settings, "theme": "obsidian-glass", "daily_goal": 7}))
-    assert ok(client.get("/api/settings"))["daily_goal"] == 7
+    ok(client.post("/api/settings", json={**settings, "theme": "obsidian-glass", "week_start": "monday"}))
+    assert ok(client.get("/api/settings"))["week_start"] == "monday"
 
 
 def test_fonts_are_served_with_their_type(client):
