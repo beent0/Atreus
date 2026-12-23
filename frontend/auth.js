@@ -57,13 +57,65 @@ function offerSignIn(status) {
     const password = status.password !== false;
     document.getElementById('sign-in-with-password').hidden = !password;
     document.getElementById('sign-in-password').required = password;
-    // The app's own way through the phone's browser is not here yet
-    document.getElementById('btn-sign-in-google').hidden = !status.google || Boolean(SERVER_URL);
-    document.getElementById('sign-in-none').hidden = password || (status.google && !SERVER_URL);
+    // The app goes through the phone's browser; a page on another address has no way back
+    const google = status.google && (!SERVER_URL || Boolean(appPlugin()));
+    if (google && SERVER_URL) offerGoogleInBrowser();
+    else document.getElementById('btn-sign-in-google').hidden = !google;
+    document.getElementById('sign-in-none').hidden = password || google;
     const refused = new URLSearchParams(location.search).get('signin');
     if (refused) {
         document.getElementById('sign-in-error').textContent = SIGN_IN_REFUSALS[refused] || SIGN_IN_REFUSALS.failed;
         history.replaceState(history.state, '', location.pathname + location.hash);
+    }
+}
+
+// The app, not a browser: Google refuses to sign anyone in inside an app's own web view
+function appPlugin() {
+    return window.Capacitor?.Plugins?.App;
+}
+
+const VERIFIER_KEY = 'atreus_google_verifier';
+const LINK_KEY = 'atreus_google_link'; // the last one answered
+
+function base64url(bytes) {
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// The link leaves for the browser with a challenge only this app can answer
+async function offerGoogleInBrowser() {
+    const verifier = localStorage.getItem(VERIFIER_KEY) || base64url(crypto.getRandomValues(new Uint8Array(32)));
+    localStorage.setItem(VERIFIER_KEY, verifier);
+    const hashed = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const link = document.getElementById('btn-sign-in-google');
+    link.href = `${SERVER_URL}/api/auth/google/start?app=${base64url(new Uint8Array(hashed))}`;
+    link.target = '_blank';
+    link.hidden = false;
+}
+
+// atreus://signed-in?code=…, the way back from the browser
+async function returnFromGoogle(url) {
+    const code = url?.startsWith('atreus://signed-in?') && new URL(url).searchParams.get('code');
+    const verifier = localStorage.getItem(VERIFIER_KEY);
+    // Android gives a launch link again after every reload, and both ways may bring the same one
+    if (!code || !verifier || !SERVER_URL || localStorage.getItem(LINK_KEY) === url) return;
+    localStorage.setItem(LINK_KEY, url);
+    try {
+        const response = await fetch(`${API_BASE}/auth/google/app-token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, verifier }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            document.getElementById('sign-in-error').textContent = result.detail;
+            return;
+        }
+        localStorage.removeItem(VERIFIER_KEY);
+        localStorage.setItem(TOKEN_KEY, result.token);
+        location.reload();
+    } catch (err) {
+        console.error("Google sign-in failed:", err);
+        document.getElementById('sign-in-error').textContent = 'The server did not answer';
     }
 }
 
@@ -76,6 +128,7 @@ function hideSignIn() {
 // The app's way out of a server whose password is not known: its own settings are covered
 function useAnotherServer() {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(VERIFIER_KEY);
     localStorage.removeItem('atreus_server_url');
     location.reload();
 }
@@ -128,6 +181,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const another = document.getElementById('btn-another-server');
     another.hidden = !SERVER_URL;
     another.addEventListener('click', useAnotherServer);
+    appPlugin()?.addListener?.('appUrlOpen', ({ url }) => returnFromGoogle(url));
+    // The link may be what started the app
+    appPlugin()?.getLaunchUrl?.().then(launch => returnFromGoogle(launch?.url));
     const status = await signInStatus();
     if (!status) return;
     document.getElementById('btn-sign-out').hidden = !status.required;

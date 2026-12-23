@@ -716,7 +716,7 @@
                 <input type="password" id="sign-in-password" class="form-control" autocomplete="current-password" required>
                 <button type="submit" class="btn btn-primary">Sign in</button>
             </div>
-            <p id="sign-in-none" hidden>This server cannot be signed in to from here: it takes no password, and the app cannot use Google yet.</p>
+            <p id="sign-in-none" hidden>This server cannot be signed in to from here: it takes no password, and this page cannot use Google.</p>
             <p class="form-error" id="sign-in-error" role="alert"></p>
             <a class="btn btn-secondary" id="btn-sign-in-google" href="/api/auth/google/start" hidden>Sign in with Google</a>
             <button type="button" class="btn btn-secondary" id="btn-another-server" hidden>Use another server</button>
@@ -932,7 +932,7 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="auth.js?v=4"></script>
+    <script src="auth.js?v=6"></script>
     <script src="app.js?v=49"></script>
     <script src="datefields.js?v=3"></script>
     <script src="year.js?v=3"></script>

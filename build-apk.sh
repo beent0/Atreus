@@ -78,6 +78,8 @@ npx capacitor-assets generate --android
 echo -e ""
 echo -e "${BLUE}[3/4] Syncing front-end assets and plugins to Android...${NC}"
 npx cap sync
+# atreus://signed-in brings Google sign-in back to the app
+python3 scripts/android_deep_link.py
 
 # 4. Compilation Instructions
 echo -e ""

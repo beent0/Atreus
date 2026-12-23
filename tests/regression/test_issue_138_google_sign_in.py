@@ -1,6 +1,8 @@
 """Sign in with Google, for the addresses the host allows (#138). Google is faked."""
 import base64
+import hashlib
 import json
+import re
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -153,3 +155,51 @@ def test_with_none_of_them_there_is_no_login(client, monkeypatch):
     for name in google_auth.SETTINGS:
         monkeypatch.delenv(name, raising=False)
     assert client.get("/api/auth/status").json()["required"] is False
+
+
+VERIFIER = "v" * 43
+CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+
+
+def app_code(client):
+    response = client.get(f"/api/auth/google/start?app={CHALLENGE}", follow_redirects=False)
+    sent = {key: values[0] for key, values in parse_qs(urlsplit(response.headers["location"]).query).items()}
+    client.nonce = sent["nonce"]
+    page = come_back(client, sent["state"])
+    assert page.status_code == 200 and "atreus_session" not in page.headers.get("set-cookie", "")
+    assert "<script" not in page.text  # the app gets nothing until someone taps
+    return re.search(r'href="atreus://signed-in\?code=([^"]+)"', page.text).group(1)
+
+
+def exchange_code(client, code, verifier=VERIFIER):
+    client.cookies.clear()
+    return client.post("/api/auth/google/app-token", json={"code": code, "verifier": verifier},
+                       headers={"Origin": "http://localhost"})
+
+
+def test_the_app_trades_its_code_for_a_token_once(google):
+    code = app_code(google)
+    token = exchange_code(google, code).json()["token"]
+    assert google.get("/api/tasks", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert exchange_code(google, code).status_code == 401
+
+
+def test_a_code_is_no_use_without_the_verifier_of_who_asked(google):
+    code = app_code(google)
+    assert exchange_code(google, code, "w" * 43).status_code == 401
+    assert exchange_code(google, code + "x").status_code == 401
+    assert exchange_code(google, "nonsense").status_code == 401
+
+
+def test_a_code_goes_stale(google, monkeypatch):
+    code = app_code(google)
+    later = time.time() + 600
+    monkeypatch.setattr(google_auth.time, "time", lambda: later)
+    assert exchange_code(google, code).status_code == 401
+
+
+def test_the_apps_challenge_survives_the_move_to_the_public_address(google):
+    google.base_url = "http://100.74.212.17:8010"
+    first = google.get(f"/api/auth/google/start?app={CHALLENGE}", follow_redirects=False)
+    assert first.headers["location"] == f"{PUBLIC}/api/auth/google/start?moved=1&app={CHALLENGE}"
+    assert google.get('/api/auth/google/start?app=<script>', follow_redirects=False).status_code == 400
