@@ -18,7 +18,7 @@ NOTE = """# 2027
 ## Spans
 - 2027-02-05 → 2027-02-10 Ski trip [category:: Adventure] ^ski001
 """
-INBOX = "## Tasks\n- [ ] Water the plants ^plant1\n- [ ] Essay 📅 2027-03-19 ⏰ 23:59 ^essay1\n"
+INBOX = "## Tasks\n- [ ] Water the plants ^plant1\n- [ ] Essay [due:: 2027-03-19] [deadline:: 23:59] ^essay1\n"
 
 
 @pytest.fixture
@@ -179,7 +179,7 @@ def test_an_oath_becomes_a_repeating_task(desk, server):
     expect(desk.locator("#task-input-title")).to_have_value("Read")
     expect(desk.locator("#task-input-due")).to_have_value("2027-07-01")
     desk.click("#btn-task-modal-save")
-    eventually(desk, lambda: "Read 📅 2027-07-01 🔁 every day" in (server.vault / "Inbox.md").read_text())
+    eventually(desk, lambda: "Read [due:: 2027-07-01] [repeat:: every day]" in (server.vault / "Inbox.md").read_text())
 
 
 def test_deadlines_show_and_open_their_task(desk):

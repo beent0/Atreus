@@ -7,7 +7,7 @@ from test_app import row
 
 @pytest.mark.parametrize("view", ["inbox", "upcoming", "matrix"])
 def test_no_inbox_chip(open_page, server, view):
-    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants 📅 2026-03-04 ^plant1\n")
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants [due:: 2026-03-04] ^plant1\n")
     page = open_page(now="2026-03-04T12:00:00Z", viewport={"width": 412, "height": 915}, has_touch=True)
     page.evaluate("view => switchView(view)", view)
     task = page.locator(".view-content.active .task-item", has_text="Water the plants")

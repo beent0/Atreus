@@ -9,10 +9,10 @@ NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
 
 @pytest.fixture
 def calendar(open_page, server):
-    lines = "".join(f"- [ ] Task {i} 📅 2026-03-10 ^busy0{i}\n" for i in range(5))
+    lines = "".join(f"- [ ] Task {i} [due:: 2026-03-10] ^busy0{i}\n" for i in range(5))
     (server.vault / "Inbox.md").write_text(
         f"## Tasks\n- [ ] Water the plants ^plant1\n{lines}"
-        "- [ ] A 📅 2026-03-11 ^pair01\n- [ ] B 📅 2026-03-11 ^pair02\n")
+        "- [ ] A [due:: 2026-03-11] ^pair01\n- [ ] B [due:: 2026-03-11] ^pair02\n")
     page = open_page(now=NOW, viewport={"width": 1280, "height": 900})
     page.evaluate("switchView('calendar')")
     return page

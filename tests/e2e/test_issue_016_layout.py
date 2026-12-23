@@ -9,7 +9,7 @@ LONG_NAME = "A very long project name that cannot possibly fit on a phone"
 
 def fill_vault(page, server):
     """Enough tasks to overflow the screen, and a project with many board columns."""
-    tasks = "".join(f"- [ ] Task number {i} 📅 2020-01-01 ^long{i:03}\n" for i in range(60))
+    tasks = "".join(f"- [ ] Task number {i} [due:: 2020-01-01] ^long{i:03}\n" for i in range(60))
     (server.vault / "Inbox.md").write_text(f"## Tasks\n{tasks}")
     sections = "".join(f"## Column {i}\n- [ ] Card {i} ^card{i:03}\n\n" for i in range(8))
     (server.vault / f"{LONG_NAME}.md").write_text(sections)

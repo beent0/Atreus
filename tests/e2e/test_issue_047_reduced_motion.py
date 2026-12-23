@@ -69,7 +69,7 @@ def test_undo_at_once_shows_the_task_only_once(page):
 
 def test_rows_slide_to_their_new_place(page, server):
     (server.vault / "Inbox.md").write_text(
-        "# Inbox\n\n## Tasks\n- [ ] Alpha 🔺 ^aaaaaa\n- [ ] Beta ^bbbbbb\n- [ ] Gamma ^cccccc\n")
+        "# Inbox\n\n## Tasks\n- [ ] Alpha [priority:: 1] ^aaaaaa\n- [ ] Beta ^bbbbbb\n- [ ] Gamma ^cccccc\n")
     expect(page.get_by_text("Gamma")).to_be_visible()
     page.wait_for_function("document.getAnimations().length === 0")
     top = "id => document.querySelector(`[data-task-id=${id}]`).getBoundingClientRect().top"
@@ -80,7 +80,7 @@ def test_rows_slide_to_their_new_place(page, server):
 
 
 def test_a_sync_does_not_cut_a_completion_short(page, server):
-    (server.vault / "Inbox.md").write_text("# Inbox\n\n## Tasks\n- [ ] Alpha 🔺 ^aaaaaa\n- [ ] Beta ^bbbbbb\n")
+    (server.vault / "Inbox.md").write_text("# Inbox\n\n## Tasks\n- [ ] Alpha [priority:: 1] ^aaaaaa\n- [ ] Beta ^bbbbbb\n")
     expect(page.get_by_text("Beta")).to_be_visible()
     page.wait_for_function("document.getAnimations().length === 0")
     was, now = page.evaluate("""() => {

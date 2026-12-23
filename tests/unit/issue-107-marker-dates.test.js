@@ -1,36 +1,39 @@
-// Quick add reads an ISO date after a date or deadline marker (#107).
+// Quick add reads a typed ISO date, and a deadline in braces, as Todoist does (#94, was #107).
 const test = require('node:test');
 const assert = require('node:assert');
 const loadApp = require('./load-app');
 
 const app = loadApp(); // Wednesday 2026-03-04
-const reads = (text, title, due_date, due_time, is_deadline) => {
+const reads = (text, expected) => {
     const r = app.parseNaturalLanguageTask(text);
-    assert.deepStrictEqual([r.title, r.due_date, r.due_time, r.is_deadline],
-        [title, due_date, due_time, is_deadline], text);
+    const got = Object.fromEntries(Object.keys(expected).map(key => [key, r[key]]));
+    assert.deepStrictEqual(got, expected, text);
 };
 
-test('a date after a deadline marker is the deadline', () => {
-    reads('Ship 🚨 2026-12-25', 'Ship', '2026-12-25', null, true);
-    reads('Ship ⏰2026-12-25 14:00', 'Ship', '2026-12-25', '14:00', true);
+test('an ISO date is the due date, with a time if one follows', () => {
+    reads('Ship 2026-12-20', { title: 'Ship', due_date: '2026-12-20', is_deadline: false });
+    reads('Ship 2026-12-20 9:30', { title: 'Ship', due_date: '2026-12-20', due_time: '09:30' });
 });
 
-test('a date after the date marker is the due date', () => {
-    reads('Ship 📅 2026-12-20', 'Ship', '2026-12-20', null, false);
-    reads('Ship 📅 2026-12-20 9:30', 'Ship', '2026-12-20', '09:30', false);
+test('a date in braces is the hard deadline, apart from the due date', () => {
+    reads('Ship {2026-12-25}', { title: 'Ship', due_date: null, is_deadline: true, deadline_date: '2026-12-25' });
+    reads('Ship tomorrow {friday}', { title: 'Ship', due_date: '2026-03-05', deadline_date: '2026-03-06' });
+    reads('Ship {in 3 days}', { title: 'Ship', deadline_date: '2026-03-07' });
+    reads('Ship {2026-12-25 14:00}', { title: 'Ship', due_time: '14:00', deadline_date: '2026-12-25' });
 });
 
-test('two different dates leave the deadline as written', () =>
-    reads('Ship 📅 2026-12-20 ⏰ 2026-12-25 14:00', 'Ship ⏰ 2026-12-25 14:00', '2026-12-20', null, false));
+test('braces holding no date are text', () => {
+    reads('Fix {name} template', { title: 'Fix {name} template', is_deadline: false });
+    reads('Ship {2026-02-30}', { title: 'Ship {2026-02-30}', is_deadline: false });
+    reads('Quote "{tomorrow}"', { title: 'Quote "{tomorrow}"', is_deadline: false });
+});
 
-test('the same date twice is one deadline', () =>
-    reads('Ship 📅 2026-12-25 ⏰ 2026-12-25 14:00', 'Ship', '2026-12-25', '14:00', true));
+test('emoji and the word deadline are text', () => {
+    reads('Buy ⭐ 📅 ⏰ stickers', { title: 'Buy ⭐ 📅 ⏰ stickers', priority: null, is_deadline: false });
+    reads('Read deadline cutoff notes', { title: 'Read deadline cutoff notes', is_deadline: false });
+});
 
-test('an impossible date stays in the title', () =>
-    reads('Ship ⏰ 2026-02-30', 'Ship ⏰ 2026-02-30', null, null, false));
-
-test('a date picked by hand leaves the marker and its date', () => {
-    const result = app.applyQuickAdd({ title: 'Ship ⏰ 2026-12-25 14:00', due_date: '2030-01-01', labels: '' },
-        new Set(['due_date']));
-    assert.deepStrictEqual([result.title, result.due_time], ['Ship ⏰ 2026-12-25 14:00', undefined]);
+test('a deadline set by hand leaves the braces', () => {
+    const result = app.applyQuickAdd({ title: 'Ship {2026-12-25}', labels: '' }, new Set(['deadline_date']));
+    assert.strictEqual(result.title, 'Ship {2026-12-25}');
 });

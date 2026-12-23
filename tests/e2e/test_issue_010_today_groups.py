@@ -8,11 +8,11 @@ from test_app import eventually, row
 
 NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
 TASKS = (
-    "- [ ] Untimed 📅 2026-03-04 🔺 ^now001\n"
-    "- [ ] Evening 📅 2026-03-04 18:00 ^now002\n"
-    "- [ ] Morning 📅 2026-03-04 08:00 ^now003\n"
-    "- [ ] Late 📅 2026-03-02 ^late01\n"
-    "- [ ] Taxes 📅 2026-03-01 ⏰ 17:00 ^late02\n")
+    "- [ ] Untimed [due:: 2026-03-04] [priority:: 1] ^now001\n"
+    "- [ ] Evening [due:: 2026-03-04 18:00] ^now002\n"
+    "- [ ] Morning [due:: 2026-03-04 08:00] ^now003\n"
+    "- [ ] Late [due:: 2026-03-02] ^late01\n"
+    "- [ ] Taxes [due:: 2026-03-01] [deadline:: 17:00] ^late02\n")
 
 
 def today(phone, server, tasks=TASKS):
@@ -39,7 +39,7 @@ def test_overdue_comes_first_then_today_by_time(phone, server):
 
 
 def test_without_overdue_tasks_there_are_no_headings(phone, server):
-    flow = today(phone, server, "- [ ] Untimed 📅 2026-03-04 ^now001\n")
+    flow = today(phone, server, "- [ ] Untimed [due:: 2026-03-04] ^now001\n")
     expect(flow.locator(".task-title")).to_have_text(["Untimed"])
     expect(flow.locator(".section-block-title")).to_have_count(0)
 
@@ -53,8 +53,8 @@ def test_move_all_to_today_keeps_deadlines_and_can_be_undone(phone, server):
     toast = phone.locator("#undo-toast")
     expect(toast).to_contain_text("Moved 2 tasks to today")
     expect(flow.locator(".section-block-title")).to_have_count(0)
-    eventually(phone, lambda: "Late 📅 2026-03-04 ^late01" in inbox())
-    assert "Taxes 📅 2026-03-04 ⏰ 2026-03-01 17:00" in inbox()
+    eventually(phone, lambda: "Late [due:: 2026-03-04] ^late01" in inbox())
+    assert "Taxes [due:: 2026-03-04] [deadline:: 2026-03-01 17:00]" in inbox()
     toast.get_by_role("button", name="Undo").tap()
     expect(group(flow, "Overdue").locator(".task-title")).to_have_count(2)
-    eventually(phone, lambda: "Late 📅 2026-03-02 ^late01" in inbox())
+    eventually(phone, lambda: "Late [due:: 2026-03-02] ^late01" in inbox())

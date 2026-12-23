@@ -64,7 +64,7 @@ def test_deleting_one_of_two_tasks_with_an_id_leaves_the_other(open_page, server
 
 
 def test_unticking_under_completed_reopens_the_task_of_that_note(page, server):
-    (server.vault / "Inbox.md").write_text("## Tasks\n- [x] Water the plants ✅ 2026-01-01 ^plant1\n")
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [x] Water the plants [completion:: 2026-01-01] ^plant1\n")
     shared(page, server, mark="x")
     page.evaluate("switchView('inbox')")
     row(page, "Water the plants").locator(".task-checkbox").click()

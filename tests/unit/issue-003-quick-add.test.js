@@ -6,15 +6,15 @@ const loadApp = require('./load-app');
 const app = loadApp();
 const blank = {
     title: '', priority: 4, due_date: null, due_time: null,
-    is_deadline: false, recurring: null, labels: '',
+    is_deadline: false, deadline_date: null, recurring: null, labels: '',
 };
 // A JSON round trip drops the other context's prototypes.
 const apply = (fields) => JSON.parse(JSON.stringify(app.applyQuickAdd({ ...blank, ...fields })));
 
 test('a full phrase fills every field it names', () => {
-    assert.deepStrictEqual(apply({ title: 'Pay rent p1 #home tomorrow at 9:30 deadline every month' }), {
+    assert.deepStrictEqual(apply({ title: 'Pay rent p1 #home tomorrow at 9:30 {friday} every month' }), {
         title: 'Pay rent', priority: 1, due_date: '2026-03-05', due_time: '09:30',
-        is_deadline: true, recurring: 'every month', labels: 'home',
+        is_deadline: true, deadline_date: '2026-03-06', recurring: 'every month', labels: 'home',
     });
 });
 
@@ -39,6 +39,6 @@ test('no p word sets no priority', () =>
 
 test('a time with no date means today, unless it is a deadline', () => {
     assert.strictEqual(apply({ title: 'Call at 9:30' }).due_date, app.getTodayISO());
-    assert.strictEqual(apply({ title: 'Call at 9:30 deadline' }).due_date, null);
+    assert.strictEqual(apply({ title: 'Call at 9:30 {friday}' }).due_date, null);
     assert.strictEqual(apply({ title: 'Call at 9:30', due_date: '2026-04-01' }).due_date, '2026-04-01');
 });

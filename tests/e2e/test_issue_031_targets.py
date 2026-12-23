@@ -19,7 +19,7 @@ def assert_touch_sized(locator):
 def show(page, server, view):
     """One task due today, so every list-like view holds it."""
     today = page.evaluate("getTodayISO()")
-    (server.vault / "Inbox.md").write_text(f"## Tasks\n- [ ] Water the plants 📅 {today} ^plant1\n")
+    (server.vault / "Inbox.md").write_text(f"## Tasks\n- [ ] Water the plants [due:: {today}] ^plant1\n")
     page.reload()
     expect(row(page, "Water the plants").locator(".date-tag")).to_be_visible()
     page.evaluate("view => switchView(view)", view)
@@ -72,7 +72,7 @@ def test_menu_items_are_touch_sized_and_submenus_open_below(phone, server):
     assert first.bounding_box()["y"] >= label["y"] + label["height"]
     expect(menu).to_be_in_viewport(ratio=1)
     first.tap()
-    eventually(phone, lambda: "🔺 ^plant1" in (server.vault / "Inbox.md").read_text())
+    eventually(phone, lambda: "[priority:: 1] ^plant1" in (server.vault / "Inbox.md").read_text())
 
 
 def test_every_submenu_can_be_reached(phone):

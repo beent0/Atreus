@@ -31,7 +31,7 @@ def test_today_prefills_today_and_says_where_the_task_went(phone, server):
     toast = phone.locator("#undo-toast")
     expect(toast).to_contain_text("Added to Inbox, due Today")
     expect(toast.get_by_role("button", name="Undo")).to_be_hidden()
-    eventually(phone, lambda: "Buy milk 📅 2026-03-04" in (server.vault / "Inbox.md").read_text())
+    eventually(phone, lambda: "Buy milk [due:: 2026-03-04]" in (server.vault / "Inbox.md").read_text())
 
 
 def test_a_date_in_the_title_beats_the_prefill(phone, server):

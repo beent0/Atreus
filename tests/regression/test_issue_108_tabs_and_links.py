@@ -37,7 +37,7 @@ def test_toggling_a_tab_indented_subtask_keeps_its_tabs(vault):
 
     vault_parser.set_completed("child1", True)
 
-    assert "\n\t- [x] Child ✅ " in read(vault)
+    assert "\n\t- [x] Child [completion:: " in read(vault)
 
 
 @pytest.mark.parametrize("target", [{"project": "Work"}, {"section": "Later"}])
@@ -82,7 +82,7 @@ def test_changed_comments_are_written_once_and_the_subtask_stays(vault):
 
 
 def test_the_next_occurrence_keeps_the_tabs(vault):
-    put(vault, "## Tasks\n- [ ] Cook 🔁 every day ^task01\n\t- [x] Child ✅ 2026-01-01 ^child1\n")
+    put(vault, "## Tasks\n- [ ] Cook [repeat:: every day] ^task01\n\t- [x] Child [completion:: 2026-01-01] ^child1\n")
 
     vault_parser.set_completed("task01", True)
 

@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 def workload(phone, server, now, *dates):
     (server.vault / "Work.md").write_text("## Tasks\n" + "".join(
-        f"- [ ] Task {i} 📅 {date} ^work{i:02}\n" for i, date in enumerate(dates)))
+        f"- [ ] Task {i} [due:: {date}] ^work{i:02}\n" for i, date in enumerate(dates)))
     phone.clock.set_fixed_time(now)
     phone.reload()
     phone.wait_for_function(f"state.tasks.filter(t => t.project === 'Work').length === {len(dates)}")

@@ -5,9 +5,9 @@ from test_app import eventually, row
 
 
 @pytest.mark.parametrize("marker", [
-    "⏰ 2026-12-25",
-    "⏰ 2026-12-25 14:00",
-    "📅 2026-12-20 ⏰ 2026-12-25 14:00",
+    "[deadline:: 2026-12-25]",
+    "[deadline:: 2026-12-25 14:00]",
+    "[due:: 2026-12-20] [deadline:: 2026-12-25 14:00]",
 ])
 def test_editing_the_title_keeps_the_deadline(page, server, marker):
     inbox = server.vault / "Inbox.md"

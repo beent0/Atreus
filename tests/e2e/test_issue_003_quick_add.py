@@ -26,7 +26,7 @@ def test_enter_saves_the_parsed_task(form, server):
     expect(form.locator("#task-input-due-time")).to_have_value("09:30")
     expect(form.locator("#task-modal")).to_be_hidden()
     line = saved_line(form, server, "Pay rent")
-    assert line.startswith("- [ ] Pay rent #home 📅 ") and " 09:30 🔺 ^" in line, line
+    assert line.startswith("- [ ] Pay rent #home [due:: ") and " 09:30] [priority:: 1] ^" in line, line
 
 
 def test_save_keeps_a_priority_picked_after_the_words_were_read(form, server):
@@ -36,7 +36,7 @@ def test_save_keeps_a_priority_picked_after_the_words_were_read(form, server):
     form.select_option("#task-input-priority", "3")
     form.click("#btn-task-modal-save")
     line = saved_line(form, server, "Pay rent")
-    assert "🔵" in line and "🔺" not in line, line
+    assert "[priority:: 3]" in line and "[priority:: 1]" not in line, line
 
 
 def test_save_does_not_read_the_words_left_in_the_title_again(form, server):
@@ -47,4 +47,4 @@ def test_save_does_not_read_the_words_left_in_the_title_again(form, server):
     due = form.locator("#task-input-due").input_value()
     form.click("#btn-task-modal-save")
     line = saved_line(form, server, "Prepare monday meeting")
-    assert f"📅 {due}" in line, line
+    assert f"[due:: {due}]" in line, line

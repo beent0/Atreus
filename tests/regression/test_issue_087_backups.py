@@ -28,7 +28,7 @@ def test_restoring_leaves_the_database_alone_and_out_of_the_vault(client, app_di
 
     assert response.status_code == 200, response.text
     assert (app_dirs.vault / "Inbox.md").read_text() == "old\n"
-    assert sorted(p.name for p in app_dirs.vault.rglob("*")) == ["Inbox.md"]
+    assert sorted(p.name for p in app_dirs.vault.rglob("*") if p.name != ".atreus-fields") == ["Inbox.md"]
     assert activity_db.get_setting("daily_goal") == "9"
 
 

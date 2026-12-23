@@ -9,12 +9,12 @@ NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
 def test_opens_on_the_coming_weeks(page, server):
     (server.vault / "Work.md").write_text(
         "## Tasks\n"
-        "- [ ] Old one 📅 2026-01-12 ^old001\n"
-        "- [ ] Old two 📅 2026-01-12 ^old002\n"
-        "- [ ] Soon one 📅 2026-04-29 ^soon01\n"
-        "- [ ] Soon two 📅 2026-04-29 ^soon02\n"
-        "- [ ] Far one 📅 2026-07-01 ^far001\n"
-        "- [ ] Far two 📅 2026-07-01 ^far002\n")
+        "- [ ] Old one [due:: 2026-01-12] ^old001\n"
+        "- [ ] Old two [due:: 2026-01-12] ^old002\n"
+        "- [ ] Soon one [due:: 2026-04-29] ^soon01\n"
+        "- [ ] Soon two [due:: 2026-04-29] ^soon02\n"
+        "- [ ] Far one [due:: 2026-07-01] ^far001\n"
+        "- [ ] Far two [due:: 2026-07-01] ^far002\n")
     page.clock.set_fixed_time(NOW)
     page.reload()
     page.wait_for_function("state.tasks.filter(t => t.project === 'Work').length === 6")

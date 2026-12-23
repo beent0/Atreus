@@ -38,7 +38,7 @@ Completing an open task through `toggle`, `archive` or the assistant's `COMPLETE
 - The new task takes the old one's place: same project, section, parent and position, with a new ID, the same priority, labels, time and comments. Its subtasks are copied unchecked with new IDs, their dates moved too. A past occurrence of a recurring subtask, with its block, is left out: one marked `[repeated:: yes]`, or a finished one with a rule whose open twin (same parent, title and rule) is there.
 - The date steps from the scheduled one (due, else the deadline's) until it is after today, on the server's clock. A month end is clamped (31 January to 28 February); the next one is counted from that date, so it stays on the 28th. With no date, it counts from today and becomes the due date.
 - A deadline moves with the due date. With a weekday rule, other dates keep their distance from the due date.
-- The completed task is marked `[repeated:: yes]`, and it and the subtasks left with it lose their `🔁` rules, so unticking and ticking it again, or archiving it, creates nothing more. Unticking it does not remove the new one.
+- The completed task is marked `[repeated:: yes]`, and it and the subtasks left with it lose their `repeat` fields, so unticking and ticking it again, or archiving it, creates nothing more. Unticking it does not remove the new one.
 - Ticking a task through `POST /api/tasks` creates nothing.
 
 ## Behaviour

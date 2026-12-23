@@ -17,9 +17,9 @@ def day(offset):
 def dated(page, server):
     (server.vault / "Work.md").write_text(
         "## Tasks\n"
-        f"- [ ] Late report 📅 {day(-2)} 🔺 ^late01\n"
-        f"- [ ] Due now #deep 📅 {day(0)} ⭐ ^now001\n"
-        f"- [ ] Due soon 📅 {day(2)} ^soon01\n")
+        f"- [ ] Late report [due:: {day(-2)}] [priority:: 1] ^late01\n"
+        f"- [ ] Due now #deep [due:: {day(0)}] [priority:: 2] ^now001\n"
+        f"- [ ] Due soon [due:: {day(2)}] ^soon01\n")
     page.clock.set_fixed_time(NOW)
     page.reload()
     expect(page.locator("#badge-today-count")).to_have_text("2")
@@ -71,7 +71,7 @@ def test_filter_query_lists_matches(dated):
 
 
 def test_workload_lists_days_with_several_tasks(page, server):
-    (server.vault / "Work.md").write_text("- [ ] One 📅 2026-03-04 ^one001\n- [ ] Two 📅 2026-03-04 ^two001\n- [ ] Alone 📅 2026-03-06 ^alone1\n")
+    (server.vault / "Work.md").write_text("- [ ] One [due:: 2026-03-04] ^one001\n- [ ] Two [due:: 2026-03-04] ^two001\n- [ ] Alone [due:: 2026-03-06] ^alone1\n")
     page.clock.set_fixed_time(datetime(2026, 3, 1, 12, tzinfo=timezone.utc))
     page.reload()
     expect(page.locator('.project-item[data-project="Work"]')).to_be_visible()

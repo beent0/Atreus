@@ -97,9 +97,9 @@ def get_vault_path() -> str:
         if not os.path.exists(path):
             os.makedirs(path)
             # Create default files
-            write_atomic(os.path.join(path, "Inbox.md"), "# Inbox\n\n## Tasks\n- [ ] Welcome to Atreus! 📅 2026-05-30 🔺 🔁 every day ^welcome\n  - This task is stored directly inside Obsidian!\n  - Double-click to edit.\n")
-            write_atomic(os.path.join(path, "Work.md"), "# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing 📅 2026-06-01 ⭐ ^slide123\n- [ ] Code review for team pull request 🔵 ^code456\n")
-            write_atomic(os.path.join(path, "Personal.md"), "# Personal\n\n## Health\n- [ ] Go for a 5km run 📅 2026-05-30 🔺 ^run789\n")
+            write_atomic(os.path.join(path, "Inbox.md"), "# Inbox\n\n## Tasks\n- [ ] Welcome to Atreus! [due:: 2026-05-30] [priority:: 1] [repeat:: every day] ^welcome\n  - This task is stored directly inside Obsidian!\n  - Double-click to edit.\n")
+            write_atomic(os.path.join(path, "Work.md"), "# Work\n\n## Project Alpha\n- [ ] Finish slide deck for marketing [due:: 2026-06-01] [priority:: 2] ^slide123\n- [ ] Code review for team pull request [priority:: 3] ^code456\n")
+            write_atomic(os.path.join(path, "Personal.md"), "# Personal\n\n## Health\n- [ ] Go for a 5km run [due:: 2026-05-30] [priority:: 1] ^run789\n")
         # A stored folder that is only missing for now, such as an unmounted drive, is kept.
         if not stored:
             set_setting("obsidian_vault_path", path)
@@ -354,97 +354,46 @@ def parse_markdown_file(filepath: str, project_name: str,
                 # Should not happen as ensure_block_ids_in_file is run first, but fallback
                 block_id = f"gen-{line_idx}"
                 
-            # 2. Parse Completion Date (✅ YYYY-MM-DD)
-            completion_date = None
-            if "✅" in task_text:
-                match = re.search(r"✅\s*(\d{4}-\d{2}-\d{2})", task_text)
-                if match:
-                    completion_date = match.group(1)
-                    task_text = task_text.replace(match.group(0), "").strip()
-                    
-            # 3. Parse Due Date & Time (📅 YYYY-MM-DD HH:MM or 📅 YYYY-MM-DD or [due:: ...])
-            due_date = None
-            due_time = None
-            if "📅" in task_text:
-                match_dt = re.search(r"📅\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})", task_text)
-                if match_dt:
-                    due_date = match_dt.group(1)
-                    due_time = match_dt.group(2)
-                    task_text = task_text.replace(match_dt.group(0), "").strip()
-                else:
-                    match_d = re.search(r"📅\s*(\d{4}-\d{2}-\d{2})", task_text)
-                    if match_d:
-                        due_date = match_d.group(1)
-                        task_text = task_text.replace(match_d.group(0), "").strip()
-            elif "[due::" in task_text:
-                start = task_text.find("[due::")
-                end = task_text.find("]", start)
-                if end != -1:
-                    due_val = task_text[start+6:end].strip()
-                    if " " in due_val:
-                        parts = due_val.split()
-                        due_date = parts[0]
-                        due_time = parts[1]
-                    else:
-                        due_date = due_val
-                    task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
-                    
-            # 3c. Parse Section Override (like [section:: In Progress] from archive files)
+            def take(name):
+                """The value of the first `[name:: value]`, which leaves the text."""
+                nonlocal task_text
+                match = re.search(rf"\[{name}::([^\]]*)\]", task_text)
+                if not match:
+                    return None
+                task_text = task_text[:match.start()].strip() + " " + task_text[match.end():].strip()
+                return match[1].strip()
+
+            # 2. Completion date
+            completion_date = take("completion") or None
+
+            # 3. Due date, with a time if it has one
+            due_date, due_time = ((take("due") or "").split() + [None, None])[:2]
+
+            # Section override (like [section:: In Progress] from archive files)
             match = SECTION_TAG.search(task_text)
             if match:
                 section_override = match[1].replace("\\]", "]").strip()
                 task_text = task_text[:match.start()].strip() + " " + task_text[match.end():].strip()
-                    
+
             # A recurring task's past occurrence: its successor carries the rule.
             repeated = "[repeated::" in task_text
             if repeated:
                 task_text = re.sub(r"\s*\[repeated::[^\]]*\]", "", task_text).strip()
 
-            # 3b. Parse Deadline (⏰ YYYY-MM-DD HH:MM or ⏰ HH:MM or 🚨 ...)
-            deadline = None
-            is_deadline = False
-            if "⏰" in task_text or "🚨" in task_text:
-                is_deadline = True
-                match = re.search(r"[⏰🚨]\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}:\d{2}|\d{4}-\d{2}-\d{2})", task_text)
-                if match:
-                    deadline = match.group(1)
-                    task_text = task_text.replace(match.group(0), "").strip()
-                    
-            # 4. Parse Priority (🔺 P1, ⭐ P2, 🔵 P3, default P4)
+            # Hard deadline: a date, a time or both
+            deadline = take("deadline") or None
+            is_deadline = bool(deadline)
+
+            # 4. Priority, 1 to 3 (none = 4)
             priority = 4
-            if "🔺" in task_text:
-                priority = 1
-                task_text = task_text.replace("🔺", "").strip()
-            elif "⭐" in task_text:
-                priority = 2
-                task_text = task_text.replace("⭐", "").strip()
-            elif "🔵" in task_text:
-                priority = 3
-                task_text = task_text.replace("🔵", "").strip()
-            elif "[priority::" in task_text:
-                start = task_text.find("[priority::")
-                end = task_text.find("]", start)
-                if end != -1:
-                    try:
-                        priority = int(task_text[start+11:end].strip())
-                    except:
-                        pass
-                    task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
-                    
-            # 5. Parse Recurring (🔁 rule or [repeat:: rule])
-            recurring = None
-            if "🔁" in task_text:
-                match = re.search(r"🔁\s*([^🎰📅🔺⭐🔵^]+)", task_text)
-                if match:
-                    recurring = match.group(1).strip()
-                    task_text = task_text.replace(match.group(0), "").strip()
-            elif "[repeat::" in task_text:
-                start = task_text.find("[repeat::")
-                end = task_text.find("]", start)
-                if end != -1:
-                    recurring = task_text[start+9:end].strip()
-                    task_text = task_text[:start].strip() + " " + task_text[end+1:].strip()
-                    
+            try:
+                priority = int(take("priority") or 4)
+            except ValueError:
+                pass
+
+            # 5. Recurrence
+            recurring = take("repeat") or None
+
             # 6. Parse Tags/Labels
             labels = []
             words = task_text.split()
@@ -676,36 +625,35 @@ def build_markdown_line(task: Dict[str, Any]) -> str:
         
     # Priority
     prio = ""
-    p_val = task.get("priority", 4)
-    if p_val == 1: prio = " 🔺"
-    elif p_val == 2: prio = " ⭐"
-    elif p_val == 3: prio = " 🔵"
+    if task.get("priority", 4) in (1, 2, 3):
+        prio = f" [priority:: {task['priority']}]"
     
     # Recurrence
     rec = ""
     if task.get("recurring"):
-        rec = f" 🔁 {task['recurring']}"
+        rec = f" [repeat:: {task['recurring']}]"
         
     # Deadline
     dead = dead_val = ""
     if task.get("is_deadline") or task.get("deadline"):
         dead_val = task.get("deadline") or task.get("due_time") or task.get("due_date") or ""
         if dead_val:
-            dead = f" ⏰ {dead_val}"
+            dead = f" [deadline:: {dead_val}]"
 
     # Date & Time. The time is left off when the deadline already says it for that day.
     due = ""
     if task.get("due_date"):
-        due = f" 📅 {task['due_date']}"
+        value = task['due_date']
         time = task.get("due_time")
         if time and dead_val not in (time, f"{task['due_date']} {time}"):
-            due += f" {time}"
+            value += f" {time}"
+        due = f" [due:: {value}]"
         
     # Completion
     comp = ""
     if task.get("completed"):
         comp_date = task.get("completion_date") or date.today().isoformat()
-        comp = f" ✅ {comp_date}"
+        comp = f" [completion:: {comp_date}]"
         
     # History of a recurring task; a new rule starts a new series
     past = " [repeated:: yes]" if task.get("repeated") and not task.get("recurring") else ""
@@ -750,7 +698,7 @@ def _prefix(line: str) -> str:
 
 def drop_rules(lines: List[str]) -> List[str]:
     """Subtasks left in a completed block, whose series now runs in the next occurrence."""
-    rule = r"\s*(?:🔁[^📅⏰🚨🔺⭐🔵✅#\[^]*|\[repeat::[^\]]*\])\s*"
+    rule = r"\s*\[repeat::[^\]]*\]\s*"
     fenced = fenced_children(lines)
     return [re.sub(rule, " ", line).rstrip() if i not in fenced and _is_checkbox(line) else line
             for i, line in enumerate(lines)]
@@ -814,7 +762,7 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
             continue
         if not task:  # a checkbox the parser does not read
             line = re.sub(r"- \[.\]", "- [ ]", line, count=1)
-            line = re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", line)
+            line = re.sub(r"\s*\[completion::[^\]]*\]", "", line)
             copied.append(re.sub(r"\^[\w-]+\s*$", lambda _: f"^{generate_block_id()}", line))
             continue
         again = {**task, "id": generate_block_id(), "completed": False, "completion_date": None,

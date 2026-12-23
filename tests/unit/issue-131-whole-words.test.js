@@ -5,7 +5,7 @@ const loadApp = require('./load-app');
 
 const app = loadApp(); // Wednesday 2026-03-04
 const parse = (text) => JSON.parse(JSON.stringify(app.parseNaturalLanguageTask(text)));
-const nothing = { priority: null, due_date: null, due_time: null, is_deadline: false, recurring: null, labels: [] };
+const nothing = { priority: null, due_date: null, due_time: null, is_deadline: false, deadline_date: null, recurring: null, labels: [] };
 const untouched = (text) => assert.deepStrictEqual(parse(text), { title: text, ...nothing });
 
 test('words inside other words are left alone', () => {
@@ -32,7 +32,7 @@ test('a backslash keeps a word as text, and is dropped on save', () => {
     for (const [typed, saved] of [
         ['Buy USA \\Today', 'Buy USA Today'], ['\\tomorrow!', 'tomorrow!'], ['\\#home, \\p1.', '#home, p1.'],
         ['\\next week \\in 3 days', 'next week in 3 days'], ['\\at 9:30 \\every day', 'at 9:30 every day'],
-        ['\\📅 2026-12-20', '📅 2026-12-20'], ['\\monday today', 'monday today'],
+        ['\\{friday}', '{friday}'], ['\\2026-12-20', '2026-12-20'], ['\\monday today', 'monday today'],
     ]) assert.strictEqual(app.unescapeQuickAdd(typed), saved, typed);
     assert.strictEqual(app.unescapeQuickAdd('Path C:\\today \\\\server'), 'Path C:\\today \\\\server');
 });
@@ -61,8 +61,8 @@ test('a field picked by hand keeps its value and the words stay', () => {
 
 test('the preview lists what will be read', () => {
     const preview = (title) => [...app.quickAddPreview({ title, due_date: '', labels: '' })];
-    assert.deepStrictEqual(preview('Pay rent p1 #home at 9:30 deadline every month'),
-        ['09:30', 'Hard deadline', 'Priority 1', 'every month', '@home']);
+    assert.deepStrictEqual(preview('Pay rent p1 #home at 9:30 {friday} every month'),
+        ['09:30', 'Deadline Friday 6 March', 'Priority 1', 'every month', '@home']);
     assert.deepStrictEqual(preview('Call at 9:30'), ['Wednesday 4 March', '09:30']);
     assert.deepStrictEqual(preview('Read USA Today'), ['Wednesday 4 March']);
     assert.deepStrictEqual(preview('Read "USA Today"'), []);

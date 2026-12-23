@@ -26,4 +26,4 @@ def test_a_date_picked_by_hand_is_not_replaced(form, server):
     expect(form.locator("#task-quick-add-preview")).to_be_hidden()
     title.press("Enter")
     line = saved_line(form, server, "Call today")
-    assert "📅 2030-01-02" in line, line
+    assert "[due:: 2030-01-02]" in line, line
