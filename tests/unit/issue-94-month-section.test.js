@@ -36,3 +36,19 @@ test('a slash word that is no section of the project is text', () => {
 
 test('a backslash keeps a section word as text', () =>
     assert.strictEqual(app.unescapeQuickAdd('Pay \\/admin', 'Work'), 'Pay /admin'));
+
+test('a comma before the year is read, and 29 February finds its leap year', () => {
+    assert.strictEqual(parse('Pay March 30, 2028').due_date, '2028-03-30');
+    assert.strictEqual(parse('Pay feb 29').due_date, '2028-02-29');
+});
+
+test('"may" the verb is not the month', () => {
+    assert.strictEqual(parse('Ask if 2 may attend').title, 'Ask if 2 may attend');
+    assert.strictEqual(parse('Ship 2 May').due_date, '2026-05-02');
+});
+
+test('a section does not follow the task into another project', () => {
+    const form = (title) => app.applyQuickAdd({ title, project: 'Work', section: 'Admin', labels: '' });
+    assert.strictEqual(form('Buy milk #Inbox').section, 'Default');
+    assert.strictEqual(form('Buy milk').section, 'Admin');
+});

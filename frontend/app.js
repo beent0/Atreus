@@ -442,8 +442,21 @@ function projectNamed(word) {
 // The section of `project` that `word` names, spaces written as hyphens. Inbox shows none.
 function sectionNamed(project, word) {
     if (!project || project === 'Inbox') return null;
-    const sections = state.projects.find(p => p.name === project)?.sections || [];
+    const sections = hideDeletedSections(project, state.projects.find(p => p.name === project)?.sections || []);
     return sections.find(name => name.toLowerCase().replace(/\s+/g, '-') === word.toLowerCase()) || null;
+}
+
+// The first /word of `title` that names a section of `project`, and the title without it.
+function takeSection(title, project) {
+    let section = null;
+    title = title.replace(/(^|\s)\/(\S+)/g, (match, before, word) => {
+        const name = word.replace(/[.,;:!?)]+$/, '');
+        const named = !section && sectionNamed(project, name);
+        if (!named) return match;
+        section = named;
+        return before + word.slice(name.length);
+    });
+    return { title, section };
 }
 
 const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -460,16 +473,20 @@ function monthDate(month, day, year) {
         return toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null;
     };
     if (year) return on(year);
+    // Up to eight years on, for 29 February
     const now = new Date().getFullYear();
-    const this_year = on(now);
-    return this_year && this_year >= getTodayISO() ? this_year : on(now + 1);
+    for (let y = now; y <= now + 8; y++) {
+        const date = on(y);
+        if (date && date >= getTodayISO()) return date;
+    }
+    return null;
 }
 
 // The ways a day can be typed, each with the date it means; the first that matches wins.
 const DATE_WORDS = [
     ['\\d{4}-\\d{2}-\\d{2}', ([iso]) => toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null],
-    [`(${MONTH})\\s+${DAY}(?:\\s+(\\d{4}))?`, ([, month, day, year]) => monthDate(month, day, year)],
-    [`${DAY}\\s+(${MONTH})(?:\\s+(\\d{4}))?`, ([, day, month, year]) => monthDate(month, day, year)],
+    [`(${MONTH})\\s+${DAY}(?:,?\\s+(\\d{4}))?`, ([, month, day, year]) => monthDate(month, day, year)],
+    [`${DAY}\\s+(?!may\\s+[a-z])(${MONTH})(?:,?\\s+(\\d{4}))?`, ([, day, month, year]) => monthDate(month, day, year)],
     ['today', () => getTodayISO()],
     ['tomorrow', () => getTomorrowISO()],
     ['in\\s+(\\d+)\\s+(day|week)s?', ([, n, unit]) => addDaysISO(n * (unit.toLowerCase() === 'week' ? 7 : 1))],
@@ -534,15 +551,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
 
     // /Name is a section of the project typed, or already chosen
     let section = null;
-    if (!keep.has('section')) {
-        title = title.replace(/(^|\s)\/(\S+)/g, (match, before, word) => {
-            const name = word.replace(/[.,;:!?)]+$/, '');
-            const named = !section && sectionNamed(project || chosen, name);
-            if (!named) return match;
-            section = named;
-            return before + word.slice(name.length);
-        });
-    }
+    if (!keep.has('section')) ({ title, section } = takeSection(title, project || chosen));
 
     // 2. A date in braces is the hard deadline, as in Todoist: {friday}, {2026-12-25}
     let deadline_date = null;
@@ -612,6 +621,8 @@ function applyQuickAdd(form, keep = new Set()) {
     for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'project', 'section']) {
         if (parsed[field]) result[field] = parsed[field];
     }
+    // A section is its project's, and does not go along to another
+    if (parsed.project && parsed.project !== form.project && !parsed.section && form.section) result.section = 'Default';
     if (parsed.labels.length) {
         result.labels = normalizeLabels([form.labels, ...parsed.labels].join(', ')).join(', ');
     }
@@ -2988,6 +2999,8 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     }
     // Asked for again meanwhile
     if (request !== sectionsRequest) return;
+    // One picked by hand while waiting stays picked
+    selectedSection = select.value || selectedSection;
     select.innerHTML = '';
     
     if (!sections.includes('Default')) {
@@ -3659,8 +3672,21 @@ function setupEventListeners() {
         const selectedProject = e.target.value;
         if (selectedProject) {
             const task = activeEditingTask;
-            updateSectionsDropdownForProject(selectedProject,
-                (task?.project === selectedProject && task.section) || 'Default');
+            let section = (task?.project === selectedProject && task.section) || 'Default';
+            // A /Section typed before its project was picked
+            const title = document.getElementById('task-input-title');
+            if (!document.getElementById('task-input-id').value && !quickAddKept.has('section')) {
+                const quoted = [];
+                const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
+                    selectedProject);
+                if (read.section) {
+                    section = read.section;
+                    title.value = read.title.replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i])
+                        .replace(/\s+/g, ' ').trim();
+                    quickAddTitle = title.value;
+                }
+            }
+            updateSectionsDropdownForProject(selectedProject, section);
         }
     };
     

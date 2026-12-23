@@ -16,3 +16,14 @@ def test_a_typed_section_is_where_the_task_goes(open_page, server, title):
     note = server.vault / "Areas/Health.md"
     eventually(page, lambda: "Pay" in note.read_text())
     assert "Pay" in note.read_text().split("## Admin")[1], note.read_text()
+
+
+def test_a_section_typed_before_the_project_is_picked_still_counts(open_page, server):
+    (server.vault / "Areas/Health.md").write_text("## Tasks\n- [ ] Run 5k ^run001\n\n## Admin\n")
+    page = open_page()
+    page.locator("#sidebar-quick-add-btn").click()
+    page.locator("#task-input-title").fill("Pay /admin")
+    page.locator("#task-input-project").focus()
+    page.locator("#task-input-project").select_option("Areas/Health")
+    expect(page.locator("#task-input-section")).to_have_value("Admin")
+    expect(page.locator("#task-input-title")).to_have_value("Pay")
