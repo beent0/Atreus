@@ -3555,6 +3555,13 @@ function setupEventListeners() {
     setupYear();
     document.addEventListener('keydown', handleShortcut);
     
+    // Capacitor's App plugin swallows Android's Back where there is no history, unless the app
+    // answers it. Minimizing keeps the page, and so what is still being sent.
+    appPlugin()?.addListener?.('backButton', ({ canGoBack }) => {
+        if (canGoBack) history.back();
+        else appPlugin().minimizeApp();
+    });
+    
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
     window.addEventListener('pagehide', () => commitPending({ keepalive: true }));
