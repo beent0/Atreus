@@ -197,7 +197,9 @@ async def startup_event():
     # Lines from an older version are rewritten before anything reads them. If the backup
     # for that fails, the server does not start.
     convert_vault(get_vault_path(), create_zip_backup)
-    convert_vault(templates_folder(), None)
+    templates = templates_folder()
+    os.makedirs(templates, exist_ok=True)  # marked now, so what is exported later stays as typed
+    convert_vault(templates, None)
     
     # Trigger an auto-backup on launch, then keep making them
     try:
@@ -641,9 +643,14 @@ def save_settings(settings: SettingsModel):
         require_vault_dir(path, 400)
     try:
         if path is not None:
+            previous = get_setting("obsidian_vault_path")
             set_setting("obsidian_vault_path", path)
             if path:  # a vault newly pointed at may hold older lines
-                convert_vault(path, create_zip_backup)
+                try:
+                    convert_vault(path, create_zip_backup)
+                except Exception:
+                    set_setting("obsidian_vault_path", previous)
+                    raise
         set_setting("daily_goal", str(settings.daily_goal))
         set_setting("weekly_goal", str(settings.weekly_goal))
         if settings.ollama_url:
@@ -703,7 +710,7 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`."""
     vault_path = get_vault_path()
     files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
-    if not files:
+    if all(os.path.basename(f) == DONE for f in files):
         raise RuntimeError("Nothing to back up: the vault is empty")
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -736,7 +743,8 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
         [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")],
         key=os.path.getmtime
     )
-    for oldest in backups[:-10]:
+    # The only copy of the lines as they were before bracket fields is never dropped.
+    for oldest in [] if prefix == "pre_fields_" else backups[:-10]:
         if oldest != keep:
             os.remove(oldest)
         

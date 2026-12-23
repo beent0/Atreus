@@ -506,16 +506,14 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         return rest;
     });
 
-    // 2. A date in braces is the hard deadline, as in Todoist: {friday}, {2026-12-25 14:00}
+    // 2. A date in braces is the hard deadline, as in Todoist: {friday}, {2026-12-25}
     let deadline_date = null;
     if (!keep.has('is_deadline') && !keep.has('deadline_date')) {
         title = title.replace(/(?<!\S)\{([^{}]*)\}(?=[.,;:!?)]*(?!\S))/g, (match, inside) => {
-            const [, words, hh, mm] = inside.trim().match(/^(.*?)(?:\s+(?:at\s+)?([01]?\d|2[0-3])[:h]([0-5]\d))?$/);
-            const date = !deadline_date && dateNamed(words);
-            if (!date || (hh && keep.has('due_time'))) return match;
+            const date = !deadline_date && dateNamed(inside.trim());
+            if (!date) return match;
             deadline_date = date;
             is_deadline = true;
-            if (hh) due_time = `${hh.padStart(2, '0')}:${mm}`;
             return '';
         });
     }

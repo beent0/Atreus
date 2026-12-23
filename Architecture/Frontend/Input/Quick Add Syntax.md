@@ -34,7 +34,7 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | --- | --- |
 | `#Project` | project |
 | `@word` at the start or after a space, or a `#word` naming no project | label |
-| `{2026-12-25}`, `{friday}`, `{in 3 days 17:00}` | hard deadline on that date, apart from the due date |
+| `{2026-12-25}`, `{friday}`, `{in 3 days}` (a day only; a typed time is the task's one time) | hard deadline on that date, apart from the due date |
 | `2026-12-20` | due date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
 | `p1` to `p4` | priority |

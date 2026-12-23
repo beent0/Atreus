@@ -19,11 +19,11 @@ test('a date in braces is the hard deadline, apart from the due date', () => {
     reads('Ship {2026-12-25}', { title: 'Ship', due_date: null, is_deadline: true, deadline_date: '2026-12-25' });
     reads('Ship tomorrow {friday}', { title: 'Ship', due_date: '2026-03-05', deadline_date: '2026-03-06' });
     reads('Ship {in 3 days}', { title: 'Ship', deadline_date: '2026-03-07' });
-    reads('Ship {2026-12-25 14:00}', { title: 'Ship', due_time: '14:00', deadline_date: '2026-12-25' });
 });
 
 test('braces holding no date are text', () => {
     reads('Fix {name} template', { title: 'Fix {name} template', is_deadline: false });
+    reads('Ship tomorrow {friday 17:00}', { due_date: '2026-03-05', due_time: null, is_deadline: false });
     reads('Ship {2026-02-30}', { title: 'Ship {2026-02-30}', is_deadline: false });
     reads('Quote "{tomorrow}"', { title: 'Quote "{tomorrow}"', is_deadline: false });
 });
