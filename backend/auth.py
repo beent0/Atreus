@@ -15,6 +15,7 @@ from starlette.requests import cookie_parser
 from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketClose
 
+from backend import google_auth
 from backend.activity_db import get_db
 
 COOKIE = "atreus_session"
@@ -29,7 +30,7 @@ def password() -> str:
 
 
 def required() -> bool:
-    return bool(password())
+    return bool(password()) or google_auth.wanted()
 
 
 def _digest(value: str) -> str:
@@ -49,6 +50,7 @@ def _mark(token: str) -> str:
 def _sessions():
     db = get_db()
     db.execute("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL, mark TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS google_sessions (token TEXT PRIMARY KEY, expires REAL, email TEXT)")
     return db
 
 
@@ -59,7 +61,8 @@ def check_password(given: str, address: str) -> str:
     failures[address] = recent
     if len(recent) >= TRIES:
         return "wait"
-    if hmac.compare_digest(_bytes(given), _bytes(password())):
+    # Where no password is set, none is right: not even an empty one
+    if password() and hmac.compare_digest(_bytes(given), _bytes(password())):
         return "ok"
     recent.append(now)
     return "wrong"
@@ -74,15 +77,29 @@ def start_session() -> str:
     return token
 
 
+def start_google_session(email: str) -> str:
+    token = secrets.token_urlsafe(32)
+    with _sessions() as db:
+        db.execute("DELETE FROM google_sessions WHERE expires < ?", (time.time(),))
+        db.execute("INSERT INTO google_sessions VALUES (?, ?, ?)", (_digest(token), time.time() + LIFETIME, email))
+    return token
+
+
 def end_session(token: str):
     with _sessions() as db:
         db.execute("DELETE FROM sessions WHERE token = ?", (_digest(token),))
+        db.execute("DELETE FROM google_sessions WHERE token = ?", (_digest(token),))
 
 
 def is_session(token: str) -> bool:
     with _sessions() as db:
-        return db.execute("SELECT 1 FROM sessions WHERE token = ? AND expires > ? AND mark = ?",
-                          (_digest(token), time.time(), _mark(token))).fetchone() is not None
+        if password() and db.execute("SELECT 1 FROM sessions WHERE token = ? AND expires > ? AND mark = ?",
+                                     (_digest(token), time.time(), _mark(token))).fetchone():
+            return True
+        row = db.execute("SELECT email FROM google_sessions WHERE token = ? AND expires > ?",
+                         (_digest(token), time.time())).fetchone()
+    # Taking an address off the list signs it out
+    return bool(row) and google_auth.enabled() and row[0] in google_auth.allowed_emails()
 
 
 def tokens(headers: Headers):

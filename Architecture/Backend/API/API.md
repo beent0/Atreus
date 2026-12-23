@@ -5,6 +5,7 @@ sources:
   - backend/main.py
   - backend/origins.py
   - backend/auth.py
+  - backend/google_auth.py
   - frontend/auth.js
 ---
 
@@ -34,6 +35,11 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password set
 - The web app on the server's own address uses the cookie. The Android app, on another origin, keeps the token (`atreus_token`), sends it as a bearer (`frontend/auth.js` wraps `fetch`) and offers it to the socket as a subprotocol, so that it is not written in an address.
 - Signing in again with a form open keeps the form; the app's sign-in screen can also drop the server address.
 - Over plain http the password and token cross the network as sent: use a VPN or TLS.
+
+### Google
+Offered only with all of `ATREUS_GOOGLE_CLIENT_ID`, `ATREUS_GOOGLE_CLIENT_SECRET` (the host's own "Web application" client), `ATREUS_ALLOWED_EMAILS` (comma separated) and `ATREUS_PUBLIC_URL` (the https address; Google takes plain http only for localhost). Setting any one of them closes the server, so a mistake in another leaves it shut and not open; the start-up log names what is missing. The client's authorised redirect URI is `<public url>/api/auth/google/callback`.
+
+`GET /api/auth/google/start` sends the browser to Google (state, nonce and PKCE, kept in a signed ten-minute cookie, not on the server) after moving it to the public address if it came by another. The callback accepts a verified address on the list and starts a session in `google_sessions`; anything else returns to `/?signin=not-allowed` or `failed`. Removing an address signs it out. The ID token comes straight from Google over TLS, so its signature is not checked. Not yet in the Android app.
 
 ## Origins
 `backend/origins.py` limits what other websites can do through a visitor's browser. An `Origin` is allowed when:
