@@ -46,6 +46,14 @@ def test_the_environment_wins_and_locks_the_field(client, monkeypatch):
     assert (settings["ollama_url"], settings["ollama_url_locked"]) == ("http://from-env:11434", True)
 
 
+def test_the_environment_wins_over_a_signed_in_change(client, monkeypatch):
+    monkeypatch.setenv("ATREUS_PASSWORD", "open sesame")
+    monkeypatch.setenv("OLLAMA_URL", "http://from-env:11434")
+    client.cookies.update(client.post("/api/auth/login", json={"password": "open sesame"}).cookies)
+    assert save(client).status_code == 200
+    assert activity_db.get_setting("ollama_url") == LOCAL
+
+
 def test_the_assistant_uses_the_same_address(client, monkeypatch):
     from backend import main
     monkeypatch.delenv("ATREUS_PASSWORD", raising=False)

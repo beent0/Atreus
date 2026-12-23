@@ -666,7 +666,7 @@ function populateSettingsForm() {
         ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
         ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
         document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
-            ? 'Set on the server with OLLAMA_URL. It can be changed here once signing in is required.'
+            ? 'Set on the server. To change it here, require signing in and leave OLLAMA_URL unset.'
             : 'Ensure your local Ollama is active (`ollama serve`).';
         document.getElementById('setting-ollama-model').value = state.settings.ollama_model || 'llama3';
         document.getElementById('setting-week-start').value = state.settings.week_start || 'monday';
