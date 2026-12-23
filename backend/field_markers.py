@@ -75,7 +75,8 @@ def convert_line(line: str) -> str:
     else:
         written = field("priority")
         priority = int(written) if written and written.isdigit() else 4
-    rule = take(r"🔁\ufe0f?\s*([^🎰📅🔺⭐🔵^\0]+)")
+    # A rule with brackets cannot go inside a field. It was never one the app knew, so it stays.
+    rule = None if re.search(r"🔁[^🎰📅🔺⭐🔵^\0]*[\[\]]", text) else take(r"🔁\ufe0f?\s*([^🎰📅🔺⭐🔵^\0]+)")
     recurring = rule[1].strip() if rule else field("repeat")
     if not found:
         return line
@@ -92,6 +93,8 @@ def convert_line(line: str) -> str:
         "is_deadline": marked or bool(deadline), "completed": bool(completion),
         "completion_date": completion, "id": "id",
     })[len("- [ ] "):-len(" ^id")]
+    if due_date and due_time:  # kept even where the deadline says the same
+        written = written.replace(f"[due:: {due_date}]", f"[due:: {due_date} {due_time}]")
     if repeated:
         written = written.replace(" [repeated:: yes]", "") + " [repeated:: yes]"
     if section:
@@ -159,10 +162,18 @@ def convert_vault(path: str, back_up, force: bool = False) -> None:
         linked = os.path.islink(os.path.join(path, "Archive"))
         if back_up and any(not (linked and name.startswith("Archive" + os.sep)) for name, *_ in changes):
             back_up(prefix="pre_fields_")
+        # What is left to do is written down as it goes, so that a conversion cut short
+        # never reads a line it has already written.
+        left = waiting + [name for name, *_ in changes]
+        if changes:
+            write_atomic(done, "".join(f"{name}\n" for name in left))
         for name, file, old, new in changes:
             original = os.path.join(path, ORIGINALS, name)
             os.makedirs(os.path.dirname(original), exist_ok=True)
             if not os.path.exists(original):  # the first copy is the one worth having
                 write_atomic(original, old.encode("utf-8"))
             write_atomic(file, new.encode("utf-8"))
-        write_atomic(done, "".join(f"{name}\n" for name in waiting))
+            left.remove(name)
+            write_atomic(done, "".join(f"{name}\n" for name in left))
+        if not changes:
+            write_atomic(done, "".join(f"{name}\n" for name in waiting))

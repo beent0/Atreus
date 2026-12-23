@@ -31,6 +31,8 @@ def read(vault, name="Inbox.md"):
     ("- [ ] Read [the ⭐ list](https://x/⭐) 🔺 ^a", "- [ ] Read [the ⭐ list](https://x/⭐) [priority:: 1] ^a"),
     ("- [ ] Buy 📅 stickers ^a", "- [ ] Buy 📅 stickers ^a"),  # no date: it was text, and stays
     ("A note about 📅 2026-03-04", "A note about 📅 2026-03-04"),
+    ("- [ ] Gym 🔁 every week [note] ^a", "- [ ] Gym 🔁 every week [note] ^a"),
+    ("- [ ] Call 📅 2026-05-01 23:00 ⏰ 23:00 ^a", "- [ ] Call [due:: 2026-05-01 23:00] [deadline:: 23:00] ^a"),
 ])
 def test_a_line_is_converted(old, new):
     assert convert_line(old) == new
@@ -173,3 +175,27 @@ def test_templates_are_copied_before_they_are_converted(app_dirs):
     with TestClient(main.app):
         pass
     assert "🔺" in (templates / ".atreus-before-fields" / "Trip_template.md").read_text()
+
+
+def test_a_conversion_cut_short_does_not_redo_what_it_wrote(app_dirs, monkeypatch):
+    from backend import field_markers
+
+    vault = app_dirs.vault
+    (vault / "A.md").write_text("- [ ] Pay 🔺 ⭐ ^a\n")
+    (vault / "B.md").write_text("- [ ] Run 🔺 ^b\n")
+    write = field_markers.write_atomic
+
+    def full_disk(path, content):
+        if path == str(vault / "B.md"):
+            raise OSError("disk full")
+        write(path, content)
+
+    monkeypatch.setattr(field_markers, "write_atomic", full_disk)
+    monkeypatch.setattr(field_markers, "_notes", lambda path: ["A.md", "B.md"])
+    with pytest.raises(OSError):
+        convert_vault(str(vault), main.create_zip_backup)
+    first = read(vault, "A.md")
+    monkeypatch.setattr(field_markers, "write_atomic", write)
+    convert_vault(str(vault), main.create_zip_backup)
+    assert read(vault, "A.md") == first
+    assert "[priority:: 1]" in read(vault, "B.md")
