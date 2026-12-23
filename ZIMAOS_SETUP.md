@@ -28,10 +28,14 @@ Separate several with commas, each with its `http://` or `https://`. Without thi
 ```sh
 docker compose pull && docker compose up -d
 ```
+An address set in Settings on an install without sign-in is no longer used: replace your `docker-compose.yml` with the new one and set `OLLAMA_URL` (see [AI assistant](#ai-assistant-optional)).
+
 `latest` is the newest release. To stay on one, replace `latest` in `docker-compose.yml` with its tag, such as `v1.0.0`. The Android APK of each release is on the [releases page](https://github.com/beent0/Atreus/releases).
 
 ## AI assistant (optional)
-Run Ollama on the host with `OLLAMA_HOST=0.0.0.0`, then set the Ollama URL in Settings to `http://host.docker.internal:11434`.
+Run Ollama on the host with `OLLAMA_HOST=0.0.0.0`, then put `OLLAMA_URL=http://host.docker.internal:11434` in a `.env` file beside `docker-compose.yml`.
+
+Where Atreus requires signing in and `OLLAMA_URL` is not set, the address can be set in Settings. Without sign-in it cannot, so that nobody who merely reaches the app can redirect your task data.
 
 ## Moving from CouchDB
 Do this once. CouchDB is only read, so keep it until you are happy with the result.

@@ -13,6 +13,8 @@ services:
       - TZ=${TZ:-UTC}
       # Set to require a password. Empty leaves Atreus open to anyone who can reach it.
       - ATREUS_PASSWORD=${ATREUS_PASSWORD:-}
+      # Where the assistant's Ollama is. With no sign-in this is the only way to set it.
+      - OLLAMA_URL=${OLLAMA_URL:-}
       # Sign in with Google: your own OAuth client, who may enter, and the https address you use.
       - ATREUS_GOOGLE_CLIENT_ID=${ATREUS_GOOGLE_CLIENT_ID:-}
       - ATREUS_GOOGLE_CLIENT_SECRET=${ATREUS_GOOGLE_CLIENT_SECRET:-}

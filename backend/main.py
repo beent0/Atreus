@@ -607,15 +607,25 @@ def logout(request: Request):
 
 # ----------------- Settings Endpoints -----------------
 
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+
+def ollama_address():
+    """Task data is sent there, so a stored address counts only where a sign-in guards who stores it (#59)."""
+    stored = get_setting("ollama_url") if auth.required() else ""
+    return os.environ.get("OLLAMA_URL") or stored or DEFAULT_OLLAMA_URL
+
+def ollama_address_locked():
+    return bool(os.environ.get("OLLAMA_URL")) or not auth.required()
+
 @app.get("/api/settings")
 def fetch_settings():
-    ollama_url = os.environ.get("OLLAMA_URL") or get_setting("ollama_url", "http://localhost:11434")
     ollama_model = os.environ.get("OLLAMA_MODEL") or get_setting("ollama_model", "llama3")
     return {
         "obsidian_vault_path": get_setting("obsidian_vault_path"),
         "daily_goal": int(get_setting("daily_goal", "5")),
         "weekly_goal": int(get_setting("weekly_goal", "30")),
-        "ollama_url": ollama_url,
+        "ollama_url": ollama_address(),
+        "ollama_url_locked": ollama_address_locked(),
         "ollama_model": ollama_model,
         "week_start": get_setting("week_start", "monday"),
         "carry_over_overdue": get_setting("carry_over_overdue", "true") == "true",
@@ -635,7 +645,7 @@ def save_settings(settings: SettingsModel):
             set_setting("obsidian_vault_path", path)
         set_setting("daily_goal", str(settings.daily_goal))
         set_setting("weekly_goal", str(settings.weekly_goal))
-        if settings.ollama_url:
+        if settings.ollama_url and not ollama_address_locked():
             set_setting("ollama_url", settings.ollama_url.strip())
         if settings.ollama_model:
             set_setting("ollama_model", settings.ollama_model.strip())
@@ -1263,7 +1273,7 @@ def apply_assistant_actions(request: AssistantActions):
 async def assistant_chat(request: ChatRequest):
     import json
     
-    ollama_url = os.environ.get("OLLAMA_URL") or get_setting("ollama_url", "http://localhost:11434")
+    ollama_url = ollama_address()
     ollama_model = os.environ.get("OLLAMA_MODEL") or get_setting("ollama_model", "llama3")
     
     # Compile messages including system prompt
@@ -1303,7 +1313,7 @@ async def assistant_chat(request: ChatRequest):
                 f"Server `{ollama_url}`, model `{ollama_model}`.\n\n"
                 f"**Quick Troubleshooting Guide:**\n"
                 f"1. **Is Ollama running?** Start it with `ollama serve` (or run the Ollama app).\n"
-                f"2. **Docker Network:** If this app is running in Docker, set the Ollama URL to `http://host.docker.internal:11434` in Settings.\n"
+                f"2. **Docker Network:** If this app is running in Docker, set `OLLAMA_URL=http://host.docker.internal:11434` for it.\n"
                 f"3. **Bind Address:** Make sure Ollama accepts outside requests by setting the environment variable `OLLAMA_HOST=0.0.0.0` before running it on the host."
             )
         return {"response": summary, "error": f"{details}\n\n{err_str}"}
