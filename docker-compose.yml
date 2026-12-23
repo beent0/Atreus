@@ -4,6 +4,8 @@ services:
     image: ghcr.io/beent0/atreus:latest
     build: .
     container_name: atreus
+    # Root unless you say otherwise. See "Run as your own user" in ZIMAOS_SETUP.md first.
+    user: "${ATREUS_UID:-0}:${ATREUS_GID:-0}"
     ports:
       - "8000:8000"
     environment:

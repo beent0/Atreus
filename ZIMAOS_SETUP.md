@@ -11,6 +11,19 @@ Open `http://<server-ip>:8000`. There is no login: keep the port off the interne
 
 Tasks are Markdown files in `./data/vault`, which you can open in Obsidian. Settings, backups and templates are also under `./data`; copy that folder to back up the server.
 
+## Run as your own user (optional)
+The container runs as root, so the files under `./data` belong to root. To run it as your own user instead, do this in the folder that holds `docker-compose.yml`:
+
+```sh
+docker compose down
+mkdir -p data/vault data/backups data/templates
+sudo chown -R "$(id -u):$(id -g)" data
+printf 'ATREUS_UID=%s\nATREUS_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
+docker compose up -d
+```
+
+Create the folders before the first start: Docker makes a missing one as root, which your user cannot write to. To go back to root, remove the two lines from `.env`.
+
 ## Timezone
 The server dates completions, counts repeats and tells the assistant today's date by its own clock, which in Docker is UTC. Set your timezone before starting, either in a `.env` file beside `docker-compose.yml` (`TZ=Europe/Lisbon`) or in its `environment`.
 
