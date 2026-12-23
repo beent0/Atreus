@@ -19,7 +19,7 @@ sources:
 Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchived`, `project_created`, `project_deleted`, `section_created`, `section_renamed`, `section_deleted`, `backup_created`, `backup_restored`, `template_exported` and `template_imported`. The app words each one in `describeActivity`; one it does not know is shown by its name.
 
 ## Settings
-`obsidian_vault_path`, `daily_goal`, `weekly_goal`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
+`obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
 `year_categories` is stored beside them but has its own route ([[Year Note#Categories]]).
 

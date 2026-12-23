@@ -6,8 +6,6 @@ const state = {
     activeProject: null,
     settings: {
         obsidian_vault_path: '',
-        daily_goal: 5,
-        weekly_goal: 30,
         ollama_url: 'http://localhost:11434',
         ollama_model: 'llama3'
     },
@@ -3858,8 +3856,6 @@ function setupEventListeners() {
         }
         
         const obsidian_vault_path = document.getElementById('setting-vault-path').value.trim();
-        const daily_goal = 5;
-        const weekly_goal = 30;
         const ollama_url = document.getElementById('setting-ollama-url').value.trim();
         const ollama_model = document.getElementById('setting-ollama-model').value.trim();
         const week_start = document.getElementById('setting-week-start').value;
@@ -3875,8 +3871,6 @@ function setupEventListeners() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     obsidian_vault_path,
-                    daily_goal,
-                    weekly_goal,
                     ollama_url,
                     ollama_model,
                     week_start,
@@ -3892,8 +3886,6 @@ function setupEventListeners() {
                 state.settings = {
                     ...state.settings,
                     obsidian_vault_path,
-                    daily_goal,
-                    weekly_goal,
                     ollama_url,
                     ollama_model,
                     week_start,
