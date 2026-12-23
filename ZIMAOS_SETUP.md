@@ -18,7 +18,7 @@ The container runs as root, so the files under `./data` belong to root. To run i
 docker compose down
 mkdir -p data/vault data/backups data/templates
 sudo chown -R "$(id -u):$(id -g)" data
-printf '\\nATREUS_UID=%s\nATREUS_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
+printf '\nATREUS_UID=%s\nATREUS_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
 docker compose up -d
 docker compose exec atreus id   # should show your own uid
 ```
