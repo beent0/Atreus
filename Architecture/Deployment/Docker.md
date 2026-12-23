@@ -11,7 +11,7 @@ sources:
 
 # Docker
 
-`Dockerfile` copies `backend/` and `frontend/` onto `python:3.11-slim`, installing the versions pinned in `backend/requirements.txt`. The container runs as root: the files under `./data` in existing installs are root's.
+`Dockerfile` copies `backend/` and `frontend/` onto `python:3.11-slim`, installing the versions pinned in `backend/requirements.txt`. The container runs as root by default: the files under `./data` in existing installs are root's. Compose runs it as `ATREUS_UID:ATREUS_GID` when those are set; `ZIMAOS_SETUP.md` says how to hand `./data` over first. The image itself has no other user.
 
 `docker-compose.yml` is the only Compose file. It names `ghcr.io/beent0/atreus:latest` and can also build the checkout.
 
