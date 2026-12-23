@@ -662,7 +662,12 @@ function populateSettingsForm() {
     if (state.settings) {
         document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
         document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
-        document.getElementById('setting-ollama-url').value = state.settings.ollama_url || 'http://localhost:11434';
+        const ollamaUrl = document.getElementById('setting-ollama-url');
+        ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
+        ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
+        document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
+            ? 'Set on the server with OLLAMA_URL. It can be changed here once signing in is required.'
+            : 'Ensure your local Ollama is active (`ollama serve`).';
         document.getElementById('setting-ollama-model').value = state.settings.ollama_model || 'llama3';
         document.getElementById('setting-week-start').value = state.settings.week_start || 'monday';
         document.getElementById('setting-task-sort').value = state.settings.task_sort_order || 'priority_then_due';
@@ -3878,6 +3883,7 @@ function setupEventListeners() {
             const result = await res.json();
             if (result.status === 'success') {
                 state.settings = {
+                    ...state.settings,
                     obsidian_vault_path,
                     daily_goal,
                     weekly_goal,
