@@ -29,7 +29,8 @@ let API_BASE = SERVER_URL ? `${SERVER_URL}/api` : '/api';
 async function reachesServer(url) {
     try {
         const res = await fetch(`${url}/api/settings`, { signal: AbortSignal.timeout(8000) });
-        return res.ok && typeof (await res.json()) === 'object';
+        // A refusal is Atreus too: it asks who this is once the address is saved
+        return (res.ok || res.status === 401) && typeof (await res.json()) === 'object';
     } catch (err) {
         console.error("Server check failed:", err);
         return false;
@@ -188,7 +189,7 @@ function setupWebSocket() {
     const wsUrl = `${base.replace(/^http/i, 'ws')}/ws`;
     
     try {
-        state.ws = new WebSocket(wsUrl);
+        state.ws = new WebSocket(wsUrl, socketProtocols());
     } catch (err) {
         console.error("WebSocket init error:", err);
         wsReconnectTimeout = setTimeout(setupWebSocket, 5000);
@@ -320,7 +321,7 @@ async function fetchSections(project) {
 async function fetchSettings() {
     try {
         const res = await fetch(`${API_BASE}/settings`);
-        state.settings = await res.json();
+        if (res.ok) state.settings = await res.json();
     } catch (err) {
         console.error("Error fetching settings:", err);
     }
@@ -2746,8 +2747,10 @@ async function sendCompletion(entry, keepalive) {
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
+            // Refused for want of a session: the server has not judged it, so it is kept as unsent
+            if (res.status === 401) answered = false;
             // A subtask goes with its parent: not found and no longer listed is no failure.
-            if (!res.ok) done = await isGone(id);
+            else if (!res.ok) done = await isGone(id);
         }
     } catch (err) {
         answered = false;
@@ -3835,6 +3838,7 @@ function setupEventListeners() {
                 alert(`Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
+            localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();

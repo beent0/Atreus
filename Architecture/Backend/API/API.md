@@ -4,11 +4,13 @@ tags: [architecture]
 sources:
   - backend/main.py
   - backend/origins.py
+  - backend/auth.py
+  - frontend/auth.js
 ---
 
 # API
 
-JSON over HTTP under `/api`, plus one WebSocket at `/ws`. There is **no authentication**: anyone who can reach port 8000 has full access. Web pages from other origins are kept out ([[API#Origins]]).
+JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password set there is **no authentication**: anyone who can reach port 8000 has full access ([[API#Sign-in]]). Web pages from other origins are kept out ([[API#Origins]]).
 
 | Group | Detail |
 | --- | --- |
@@ -18,6 +20,20 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. There is **no authenti
 | The Year | [[Year Note#Routes]] |
 | `POST /api/assistant/chat`, `POST /api/assistant/actions` | [[Assistant]] |
 | `/ws` | [[Sync]] |
+
+## Sign-in
+`ATREUS_PASSWORD` turns the login on. `backend/auth.py` then answers 401 (the socket: 1008) to `/api/…`, `/ws`, `/docs`, `/redoc` and `/openapi.json` without a session. The app's files and `/api/auth/…` stay open.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/auth/status` | `{required, signed_in}` |
+| `POST /api/auth/login` | `{password}` to `{token}` and an HttpOnly, SameSite=Lax cookie (Secure over https); 429 after 5 wrong ones in a minute from one address, which holds off the right one too (behind a proxy whose forwarded address is not trusted, that is everyone) |
+| `POST /api/auth/logout` | Ends the session |
+
+- A session lasts 90 days. The settings database, which backups include, keeps only the token's hash and a mark of the password keyed by the token, so a new password signs every device out and a backup gives nothing to guess it against.
+- The web app on the server's own address uses the cookie. The Android app, on another origin, keeps the token (`atreus_token`), sends it as a bearer (`frontend/auth.js` wraps `fetch`) and offers it to the socket as a subprotocol, so that it is not written in an address.
+- Signing in again with a form open keeps the form; the app's sign-in screen can also drop the server address.
+- Over plain http the password and token cross the network as sent: use a VPN or TLS.
 
 ## Origins
 `backend/origins.py` limits what other websites can do through a visitor's browser. An `Origin` is allowed when:

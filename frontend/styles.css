@@ -3349,3 +3349,21 @@ body {
 @media (max-width: 992px) {
     .date-pick { min-width: 44px; min-height: 44px; }
 }
+
+/* Sign-in covers the app until the server says who this is */
+.sign-in {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: var(--bg-app, var(--bg-card));
+}
+.sign-in[hidden] { display: none; }
+.sign-in form { display: flex; flex-direction: column; gap: 10px; width: min(360px, 100%); }
+.sign-in .btn { justify-content: center; min-height: 44px; }
+.sign-in .form-error:empty { display: none; }
+.sign-in .btn[hidden] { display: none; }
+#btn-sign-out { align-self: flex-start; }
+#btn-sign-out[hidden] { display: none; }

@@ -26,7 +26,7 @@ from backend.vault_parser import (
     outlasts_the_notes, one_writer, vault_lock, write_atomic,
     set_completed, duplicate_task
 )
-from backend import year_plan
+from backend import auth, year_plan
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, copy_db,
     get_setting, set_setting
@@ -39,6 +39,8 @@ if os.environ.get("COUCHDB_URL"):
 
 app = FastAPI(title="Atreus (Obsidian Backend) API")
 
+# The last added runs first: CORS, then the origin, then the login, so that a refusal can be read
+app.add_middleware(auth.LoginGuard)
 app.add_middleware(OriginGuard)
 app.add_middleware(ListedCORS, allow_methods=["*"], allow_headers=["*"])
 
@@ -124,7 +126,8 @@ async def stale_task(request: Request, error: StaleTask):
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    await websocket.accept()
+    offered = websocket.scope.get("subprotocols", [])
+    await websocket.accept(subprotocol=auth.SOCKET_PROTOCOL if auth.SOCKET_PROTOCOL in offered else None)
     active_connections.add(websocket)
     try:
         while True:
@@ -509,6 +512,38 @@ def fetch_activity():
         return get_activity_log()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# ----------------- Sign-in -----------------
+
+class LoginModel(BaseModel):
+    password: str
+
+@app.get("/api/auth/status")
+def login_status(request: Request):
+    return {"required": auth.required(), "signed_in": auth.signed_in(request.headers)}
+
+@app.post("/api/auth/login")
+def login(given: LoginModel, request: Request):
+    if not auth.required():
+        raise HTTPException(status_code=400, detail="This server asks for no password")
+    outcome = auth.check_password(given.password, request.client.host if request.client else "")
+    if outcome == "wait":
+        raise HTTPException(status_code=429, detail="Too many wrong passwords. Wait a minute.")
+    if outcome == "wrong":
+        raise HTTPException(status_code=401, detail="Wrong password")
+    token = auth.start_session()
+    response = JSONResponse({"token": token})
+    response.set_cookie(auth.COOKIE, token, max_age=auth.LIFETIME, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https")
+    return response
+
+@app.post("/api/auth/logout")
+def logout(request: Request):
+    for token in auth.tokens(request.headers):
+        auth.end_session(token)
+    response = JSONResponse({"status": "success"})
+    response.delete_cookie(auth.COOKIE)
+    return response
 
 # ----------------- Settings Endpoints -----------------
 
