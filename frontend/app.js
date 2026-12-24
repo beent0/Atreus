@@ -249,11 +249,16 @@ async function sendChange(path, body, method = 'POST', keepalive = false) {
     }
 }
 
-// Says in the toast how a change went, then fetches the data: after a refusal too, as a
-// dragged task has already moved here.
+// Says in the toast how a change went, then fetches the data.
 async function sayChange(result, done, failed) {
     reportChanges(done, result.error && `${failed}: ${result.error}`);
     await syncAllData();
+}
+
+// Saves a dropped task. What is on screen waits for the server, which may refuse.
+async function moveTask(task, updates) {
+    await sayChange(await sendChange('/tasks', { ...task, ...updates }),
+        `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
 }
 
 let lastSync = 0;    // numbers each sync as it starts
@@ -1174,11 +1179,7 @@ function renderSidebar() {
             const task = state.tasks.find(t => t.id === taskId);
             if (!task || task.project === p.name) return;
             
-            task.project = p.name;
-            task.section = ''; // Reset section to top-level of the new project
-            
-            await sayChange(await sendChange('/tasks', task),
-                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
+            await moveTask(task, { project: p.name, section: '' }); // top level of the new project
         });
         
         li.onclick = () => switchView('project', p.name);
@@ -1355,16 +1356,7 @@ function renderTasksList(taskList, completed = []) {
             if (!task || !takesDrops) return;
             if (task.project === state.activeProject && (task.section || 'Default') === secName) return;
             
-            // Set the target section
-            task.section = secName === 'Default' ? '' : secName;
-            
-            // If the task was dragged from another project and we're looking at a custom project
-            if (state.activeProject) {
-                task.project = state.activeProject;
-            }
-            
-            await sayChange(await sendChange('/tasks', task),
-                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
+            await moveTask(task, { project: state.activeProject, section: secName === 'Default' ? '' : secName });
         });
         
         if (isDone) {
@@ -1777,12 +1769,7 @@ function renderUpcomingTimeline() {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            if (!task) return;
-            
-            task.due_date = day.dateStr;
-            
-            await sayChange(await sendChange('/tasks', task),
-                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
+            if (task) await moveTask(task, { due_date: day.dateStr });
         });
         
         listEl.appendChild(block);
@@ -1994,12 +1981,7 @@ function renderCalendar() {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            if (!task) return;
-            
-            task.due_date = dateStr;
-            
-            await sayChange(await sendChange('/tasks', task),
-                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
+            if (task) await moveTask(task, { due_date: dateStr });
         });
         
         // A click adds a task on that day; on a phone it lists the day's tasks.
@@ -4074,11 +4056,7 @@ function setupEventListeners() {
             const task = state.tasks.find(t => t.id === taskId);
             if (!task || task.project === 'Inbox') return;
             
-            task.project = 'Inbox';
-            task.section = ''; // Reset section to top-level of Inbox
-            
-            await sayChange(await sendChange('/tasks', task),
-                `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
+            await moveTask(task, { project: 'Inbox', section: '' });
         });
     }
     
