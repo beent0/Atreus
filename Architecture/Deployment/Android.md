@@ -18,7 +18,7 @@ sources:
 
 # Android
 
-Capacitor wrapper (`com.bento.atreus`) around `frontend/`. `build-apk.sh` creates the `android/` project (not committed) and syncs the assets and plugins (`npx cap sync`); Gradle or Android Studio builds the APK. The script stops at the first step that fails.
+Capacitor wrapper (`com.bento.atreus`) around `frontend/`. `build-apk.sh` creates the `android/` project (not committed) and syncs the assets and plugins (`npx cap sync`); Gradle or Android Studio builds the APK. The script stops at the first step that fails. It needs JDK 21 (from `JAVA_HOME`, else the `PATH`), as the release workflow uses: Capacitor compiles for 21, and its Gradle cannot run on the newest Java. It refuses any other, and a Java without `javac`. Both builds install the versions in `package-lock.json` with `npm ci`. Building with Gradle also needs the Android SDK, with `ANDROID_HOME` set.
 
 It includes `@capacitor/app`, so the system Back button steps back through the app's history and, from the first screen, sends the app to the background: [[Views]].
 
