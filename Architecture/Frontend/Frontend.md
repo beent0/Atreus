@@ -12,6 +12,7 @@ sources:
   - frontend/plan-year.js
   - frontend/motion.js
   - frontend/focus.js
+  - frontend/focus-timer.js
   - frontend/versions.js
   - frontend/older-lines.js
   - frontend/sw.js
@@ -32,6 +33,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `plan-year.js` | "Plan 2027", the steps that fill the Great Deed, Raids and Oaths ([[Year#Planning a year]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |
 | `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |
+| `focus-timer.js` | The focus timer ([[Views#Focus timer]]), nothing to do with `focus.js`; loaded after `app.js` and shares its globals |
 | `versions.js` | The App Version card in Settings ([[Android#Choosing a version]]) |
 | `older-lines.js` | Says what an upgrade could not do with older task lines, and asks ([[Task Line Format#Older lines]]) |
 | `styles.css` | Styles: the one theme, Winter light |
