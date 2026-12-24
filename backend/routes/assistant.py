@@ -140,8 +140,10 @@ Be helpful, concise, and focused on maximum productivity. Your responses are ren
         prompt += f"\n\nADDITIONAL USER INSTRUCTIONS & PERSONA CONTROLS:\n{custom_inst}\n"
     return prompt
 
-# A value may hold a pair of brackets, as in "Fix [bug] today".
-ACTION_PATTERN = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
+# A value may hold a pair of brackets, as in "Fix [bug] today", but not the start of another action.
+ACTION_PATTERN = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[(?!ACTION:)[^\[\]]*\]|(?!\[ACTION:)[^\]])+)\]"
+# What is left of one that was cut off or has no values
+UNREADABLE_ACTION = r"\[ACTION:(?:[^\]\n]*\]|[^\n]*)"
 
 class ActionFailed(Exception):
     """Why one of the assistant's actions could not be done, for the user to read."""
@@ -176,7 +178,12 @@ def parse_assistant_actions(response_text: str):
             tasks = get_all_tasks()
         actions.append({"type": action_type, "params": params,
                         "summary": describe_action(action_type, params, tasks)})
-    return re.sub(ACTION_PATTERN, "", response_text).strip(), actions
+    reply, unreadable = re.subn(UNREADABLE_ACTION, "", re.sub(ACTION_PATTERN, "", response_text))
+    if unreadable:
+        left_out = ("One proposed change could not be read and is" if unreadable == 1
+                    else f"{unreadable} proposed changes could not be read and are")
+        reply = f"{reply.strip()}\n\n({left_out} left out.)"
+    return reply.strip(), actions
 
 def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
     """One line saying what an action would change."""
