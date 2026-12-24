@@ -42,3 +42,10 @@ def test_an_older_app_that_does_not_say_still_flips(client, vault):
     assert states(client) == [(True, "Water")]
     tick(client)
     assert states(client) == [(False, "Water")]
+
+
+def test_a_tick_sent_twice_is_logged_once(client, vault):
+    (vault / "Inbox.md").write_text(DAILY)
+    tick(client, True)
+    tick(client, True)
+    assert [a["action"] for a in client.get("/api/activity").json()] == ["completed"]
