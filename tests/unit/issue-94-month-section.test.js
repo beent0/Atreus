@@ -6,7 +6,7 @@ const loadApp = require('./load-app');
 
 const app = loadApp(); // Wednesday 2026-03-04
 vm.runInContext(`state.projects = [
-    { name: 'Work', sections: ['Default', 'Admin', 'Next week'] }, { name: 'Inbox', sections: ['Admin'] }]`, app);
+    { name: 'Work', sections: ['Default', 'Admin', 'Next week', 'Done', 'Done!', 'Phase 1 (old)', 'A.B.'] }, { name: 'Inbox', sections: ['Admin'] }]`, app);
 const parse = (text, project) => app.parseNaturalLanguageTask(text, new Set(), project);
 
 test('a month and a day is that date, this year or the next', () => {
@@ -52,3 +52,50 @@ test('a section does not follow the task into another project', () => {
     assert.strictEqual(form('Buy milk #Inbox').section, 'Default');
     assert.strictEqual(form('Buy milk').section, 'Admin');
 });
+
+// Each title with the date it gives and what is left of it
+const reads = (rows) => {
+    for (const [text, date, title] of rows) {
+        const { due_date, title: left } = parse(text);
+        assert.deepStrictEqual([due_date, left], [date, title], text);
+    }
+};
+
+test('an amount after a date is not its year', () => reads([
+    ['Pay rent jan 5 1200 euros', '2027-01-05', 'Pay rent 1200 euros'],
+    ['Pay rent 5 jan 1200 euros', '2027-01-05', 'Pay rent 1200 euros'],
+    ['Order march 30, 1000 flyers', '2026-03-30', 'Order, 1000 flyers'],
+    ['Ship 30 Mar 2027', '2027-03-30', 'Ship'],
+]));
+
+test('the preview shows the year when it is not this one', () => {
+    const preview = (title) => [...app.quickAddPreview({ title, project: 'Work', labels: '' })];
+    assert.deepStrictEqual(preview('Pay jan 5'), ['Tuesday 5 January 2027']);
+    assert.deepStrictEqual(preview('Pay march 30'), ['Monday 30 March']);
+    assert.deepStrictEqual(preview('Pay {jan 5}'), ['Deadline Tuesday 5 January 2027']);
+});
+
+test('a number after a day-first date is not the day', () => reads([
+    ['Dinner 30 march 8 people', '2026-03-30', 'Dinner 8 people'],
+    ['Pay 5 jan 10 euros', '2027-01-05', 'Pay 10 euros'],
+    ['Pay 30 Mar 27', '2026-03-30', 'Pay 27'],
+    ['Dinner march 8 30 people', '2026-03-08', 'Dinner 30 people'],
+    ['Book room 45 march 8', '2026-03-08', 'Book room 45'],
+    ['Dinner 31 april 8 people', null, 'Dinner 31 april 8 people'],
+]));
+
+test('an ordinal or a capital makes May the month', () => reads([
+    ['Dentist 2 May with Ana', '2026-05-02', 'Dentist with Ana'],
+    ['15 May meeting', '2026-05-15', 'meeting'],
+    ['5th may lunch', '2026-05-05', 'lunch'],
+    ['Ask if 2 may come', null, 'Ask if 2 may come'],
+    ['Se 2 may é', null, 'Se 2 may é'],
+    ['Ask if 2 may come 5 april', '2026-04-05', 'Ask if 2 may come'],
+]));
+
+test('a relative day beats a month date, which beats a weekday', () => reads([
+    ['Buy gift today for Jan 5 party', '2026-03-04', 'Buy gift for Jan 5 party'],
+    ['Finish tomorrow the march 30 report', '2026-03-05', 'Finish the march 30 report'],
+    ['Plan next week the Jan 5 party', '2026-03-11', 'Plan the Jan 5 party'],
+    ['Meet monday march 30', '2026-03-30', 'Meet monday'],
+]));

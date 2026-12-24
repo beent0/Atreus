@@ -461,7 +461,11 @@ const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', '
 
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?'
     + '|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-const DAY = '(\\d{1,2})(?:st|nd|rd|th)?';
+const DAY = '(0?[1-9]|[12]\\d|3[01])';
+// Only a year of this century, so an amount after the day is not one
+const YEAR = '(?:,?\\s+(20\\d{2}))?';
+// Either order in one pattern: where two dates overlap, the one that starts first is read.
+const MONTH_DATE = `(${MONTH})\\s+${DAY}(?:st|nd|rd|th)?${YEAR}|${DAY}(st|nd|rd|th)?\\s+(${MONTH})${YEAR}`;
 
 // A month and a day with no year is the next such date, today included. No such day, no date.
 function monthDate(month, day, year) {
@@ -480,15 +484,24 @@ function monthDate(month, day, year) {
     return null;
 }
 
+// The date a MONTH_DATE match means. "2 may" before a word is the verb, unless written 2nd or May.
+function monthDateOf(match) {
+    const [whole, month, day, year, dayFirst, ordinal, monthAfter, yearAfter] = match;
+    if (month) return monthDate(month, day, year);
+    const verb = monthAfter === 'may' && !ordinal && !yearAfter
+        && /^\s+\p{L}/u.test(match.input.slice(match.index + whole.length));
+    return verb ? null : monthDate(monthAfter, dayFirst, yearAfter);
+}
+
 // The ways a day can be typed, each with the date it means; the first that matches wins.
 const DATE_WORDS = [
     ['\\d{4}-\\d{2}-\\d{2}', ([iso]) => toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null],
-    [`(${MONTH})\\s+${DAY}(?:,?\\s+(\\d{4}))?`, ([, month, day, year]) => monthDate(month, day, year)],
-    [`${DAY}\\s+(?!may\\s+[a-z])(${MONTH})(?:,?\\s+(\\d{4}))?`, ([, day, month, year]) => monthDate(month, day, year)],
     ['today', () => getTodayISO()],
     ['tomorrow', () => getTomorrowISO()],
     ['in\\s+(\\d+)\\s+(day|week)s?', ([, n, unit]) => addDaysISO(n * (unit.toLowerCase() === 'week' ? 7 : 1))],
     ['next\\s+week', () => getNextWeekISO()],
+    // After the relative days ("today for Jan 5 party") and before a weekday ("monday march 30")
+    [MONTH_DATE, monthDateOf],
     // The next occurrence, never today; Sunday is looked for last
     ...[1, 2, 3, 4, 5, 6, 0].map(day => [`(?:(?:next|on)\\s+)?${WEEKDAY_NAMES[day]}`,
         () => addDaysISO((day - new Date().getDay() + 7) % 7 || 7)]),
@@ -587,11 +600,10 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     // 6. Extract Due Dates (2026-12-20, today, tomorrow, in X days, monday, etc.)
     if (!keep.has('due_date')) {
         for (const [pattern, dateOf] of DATE_WORDS) {
-            const match = title.match(quickAddWord(pattern));
-            const date = match && dateOf(match);
-            if (!date) continue;
+            const match = [...title.matchAll(quickAddWord(pattern, 'giu'))].find(dateOf);
+            if (!match) continue;
             cut(match);
-            due_date = date;
+            due_date = dateOf(match);
             break;
         }
     }
@@ -636,11 +648,12 @@ function quickAddPreview(form, keep = new Set()) {
     const result = applyQuickAdd(form, keep);
     if (!result) return [];
     const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
+    const day = (iso) => formatDateLong(iso) + (iso.slice(0, 4) === getTodayISO().slice(0, 4) ? '' : ` ${iso.slice(0, 4)}`);
     const date = parsed.due_date || (result.due_date !== form.due_date && result.due_date);
     return [
-        date && formatDateLong(date),
+        date && day(date),
         parsed.due_time,
-        parsed.is_deadline && `Deadline ${formatDateLong(parsed.deadline_date)}`,
+        parsed.is_deadline && `Deadline ${day(parsed.deadline_date)}`,
         parsed.priority && `Priority ${parsed.priority}`,
         parsed.recurring,
         parsed.project && `#${parsed.project}`,
