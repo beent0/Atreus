@@ -23,7 +23,7 @@ sources:
 | Backups | `fetchBackups`, `renderBackups` |
 | Settings | `populateSettingsForm` |
 
-Lists (Inbox, Today, project, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu.
+Lists (Inbox, Today, project, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu. On a phone the Priority Matrix's 2x2 leaves them out until a box is opened ([[View Rules#Matrix on a phone]]).
 
 Rows show the date, time and deadline as chips (`dateTags`). A row names its project only when it is not the Inbox (`projectTag`; the archive still names it). A list headed by a day (Today's, a day in Upcoming, the phone calendar's day list) does not repeat that date. In Upcoming each day runs by time (`timeOfDay`) and Overdue by date, then time.
 
@@ -46,7 +46,7 @@ A task added from Today starts with today's date (`openAddTaskModal`). After any
 ## Routes and Back
 The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`. A reload opens it again (`parseRoute`; anything unknown is the Inbox), and Back returns to the view before. If the first load fails there is no project list to check against, and a project address is kept. A view still loading when another is opened is not drawn.
 
-Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the template form, the Reschedule sheet, the task menu, the assistant, the drawer, or in the Year an open month, form or sheet. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
+Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the template form, the Reschedule sheet, the task menu, the assistant, the drawer, an opened Priority Matrix box, or in the Year an open month, form or sheet. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
 In the Android app `app.js` answers Back itself: it goes back while there is history, and on the first screen sends the app to the background (`minimizeApp`), as the `@capacitor/app` plugin would otherwise ignore the press.
 

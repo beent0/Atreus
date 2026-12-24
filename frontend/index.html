@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=54">
+    <link rel="stylesheet" href="styles.css?v=56">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -361,24 +361,30 @@
                 <!-- 8. PRIORITY MATRIX (EISENHOWER MATRIX) VIEW -->
                 <div class="view-content" id="view-matrix">
                     <div class="matrix-layout">
-                        <!-- Q1 & Q2 Row -->
+                        <div class="matrix-axis-top" aria-hidden="true">
+                            <span>Urgent</span>
+                            <span>Not urgent</span>
+                        </div>
+
                         <div class="matrix-row">
-                            <!-- Quadrant 1: Urgent & Important -->
-                            <div class="card matrix-quadrant q-urgent-important">
+                            <span class="matrix-axis-side" aria-hidden="true">Important</span>
+                            <div class="card matrix-quadrant q-urgent-important" data-quadrant="q1" role="group" aria-label="Do: urgent and important">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q1-badge">Q1</span>
-                                    <h4>Urgent & Important</h4>
+                                    <h4>Do</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Do" title="Open Do"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Do" title="Close Do"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q1-tasks">
                                     <!-- Loaded dynamically via JS -->
                                 </div>
                             </div>
-
-                            <!-- Quadrant 2: Important & Not Urgent -->
-                            <div class="card matrix-quadrant q-not-urgent-important">
+                            <div class="card matrix-quadrant q-not-urgent-important" data-quadrant="q2" role="group" aria-label="Plan: important, not urgent">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q2-badge">Q2</span>
-                                    <h4>Important & Not Urgent</h4>
+                                    <h4>Plan</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Plan" title="Open Plan"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Plan" title="Close Plan"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q2-tasks">
                                     <!-- Loaded dynamically via JS -->
@@ -386,24 +392,25 @@
                             </div>
                         </div>
 
-                        <!-- Q3 & Q4 Row -->
                         <div class="matrix-row">
-                            <!-- Quadrant 3: Urgent & Not Important -->
-                            <div class="card matrix-quadrant q-urgent-not-important">
+                            <span class="matrix-axis-side" aria-hidden="true">Not important</span>
+                            <div class="card matrix-quadrant q-urgent-not-important" data-quadrant="q3" role="group" aria-label="Delegate: urgent, not important">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q3-badge">Q3</span>
-                                    <h4>Urgent & Not Important</h4>
+                                    <h4>Delegate</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Delegate" title="Open Delegate"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Delegate" title="Close Delegate"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q3-tasks">
                                     <!-- Loaded dynamically via JS -->
                                 </div>
                             </div>
-
-                            <!-- Quadrant 4: Not Urgent & Not Important -->
-                            <div class="card matrix-quadrant q-not-urgent-not-important">
+                            <div class="card matrix-quadrant q-not-urgent-not-important" data-quadrant="q4" role="group" aria-label="Drop: not urgent, not important">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q4-badge">Q4</span>
-                                    <h4>Not Urgent & Not Important</h4>
+                                    <h4>Drop</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Drop" title="Open Drop"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Drop" title="Close Drop"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q4-tasks">
                                     <!-- Loaded dynamically via JS -->
@@ -939,7 +946,7 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
     <script src="auth.js?v=12"></script>
-    <script src="app.js?v=70"></script>
+    <script src="app.js?v=73"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=7"></script>
