@@ -3559,6 +3559,7 @@ async function triggerRestoreBackup(filename) {
         if (result.status === 'success') {
             alert("Obsidian database rolled back and restored successfully!");
             await syncAllData();
+            await loadOlderLines();
         } else {
             alert("Error: " + result.detail);
         }
