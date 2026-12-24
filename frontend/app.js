@@ -3004,7 +3004,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     for (const name of new Set(['Default', ...known, selectedSection || 'Default'])) {
         select.appendChild(new Option(name, name));
     }
-    select.value = selectedSection || 'Default';
+    select.value = select.dataset.chosen = selectedSection || 'Default';
     
     let sections = ['Default'];
     if (projectName) {
@@ -3047,7 +3047,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     createOpt.textContent = '+ Create New Section...';
     select.appendChild(createOpt);
 
-    select.value = selectedSection || 'Default';
+    select.value = select.dataset.chosen = selectedSection || 'Default';
 }
 
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
@@ -3755,9 +3755,10 @@ function setupEventListeners() {
                 }
                 select.value = cleanName;
             } else {
-                e.target.value = 'Default';
+                e.target.value = e.target.dataset.chosen; // as it was before the prompt
             }
         }
+        e.target.dataset.chosen = e.target.value;
     };
     
     // Task modal submit
