@@ -1,0 +1,423 @@
+"""One note as a model: its lines, and the headings, tasks and code blocks among them.
+
+`Note(text)` reads a note, its methods change it, and `text()` is the only way back to a file.
+Lines that are not understood (prose, tables, code) are carried along as they were written.
+No files are read or written here; see backend/vault_parser.py.
+"""
+import random
+import re
+import string
+from typing import Any, Dict, List, Optional, Tuple
+
+
+def generate_block_id() -> str:
+    """Generates a 6-character alphanumeric block reference ID."""
+    chars = string.ascii_lowercase + string.digits
+    return "".join(random.choice(chars) for _ in range(6))
+
+FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])(?:\s|$)")
+
+def _item_indent(lines: List[str], index: int):
+    """The indentation of the list item that line `index` is inside, or None."""
+    indent = indent_of(lines[index])
+    below = indent
+    for line in reversed(lines[:index]):
+        if not below:
+            break
+        if line.strip() and indent_of(line) < below:
+            if LIST_ITEM.match(line):
+                return indent_of(line) if indent >= indent_of(line) + 2 else None
+            below = indent_of(line)
+    return None
+
+def fenced_lines(lines: List[str]) -> Dict[int, int]:
+    """The lines of fenced code blocks, each with the block's last line. What they hold
+    is text, not headings or tasks. A block inside a list item ends where the item does;
+    any other fence that is never closed hides nothing."""
+    fenced = {}
+    i = 0
+    while i < len(lines):
+        opening = FENCE.match(lines[i])
+        if opening:
+            mark = opening[1]
+            closing = re.compile(rf"\s*{mark[0]}{{{len(mark)},}}\s*$")
+            item = _item_indent(lines, i)
+            last, end = i, None
+            for j in range(i + 1, len(lines)):
+                if item is not None and lines[j].strip() and indent_of(lines[j]) <= item:
+                    end = last
+                    break
+                if closing.match(lines[j]):
+                    end = j
+                    break
+                if lines[j].strip():
+                    last = j
+            else:
+                if item is not None:
+                    end = last
+            if end is not None:
+                fenced.update(dict.fromkeys(range(i, end + 1), end))
+                i = end
+        i += 1
+    return fenced
+
+def fenced_children(children: List[str]) -> Dict[int, int]:
+    """`fenced_lines` of the lines under a task, which are all inside its list item."""
+    fenced = fenced_lines(["- task"] + children)
+    return {i - 1: end - 1 for i, end in fenced.items()}
+
+def indent_of(line: str) -> int:
+    """How deep a line sits, a tab reaching the next fourth column as in Markdown."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip())
+
+# Any other mark needs a space after it, or a link such as "- [a](url)" would be a task.
+CHECKBOX = re.compile(r"\s*- \[(?:[ xXvV]\]|.\](?=\s|$))")
+
+def is_checkbox(line: str) -> bool:
+    return CHECKBOX.match(line) is not None
+
+def prefix_of(line: str) -> str:
+    """A line's indentation, spaces or tabs, to write it back as it was."""
+    return line[:len(line) - len(line.lstrip())]
+
+def section_name(value: str) -> str:
+    """The section a value names; a blank one means Default."""
+    return (value or "").strip() or "Default"
+
+# A "]" in the name is written "\]", so it does not end the tag. Older versions wrote it bare,
+# so a bracketed pair such as "[x]" in the name is read whole too.
+SECTION_TAG = re.compile(r"\[section::((?:\\\]|\[[^\[\]]*\]|[^\]])*)\]")
+
+def section_tag(name: str) -> str:
+    escaped = name.replace("]", "\\]")
+    return f"[section:: {escaped}]"
+
+def task_line(task: Dict[str, Any]) -> str:
+    """Builds a standard markdown checkbox line for a task."""
+    indent = " " * task.get("indent_level", 0)
+    checkbox = "- [x]" if task.get("completed") else "- [ ]"
+    
+    # Title & tags
+    title = task.get("title", "")
+    tag_suffix = ""
+    if task.get("labels"):
+        tag_suffix = " " + " ".join(f"#{t}" for t in task["labels"])
+        
+    # Priority
+    prio = ""
+    if task.get("priority", 4) in (1, 2, 3):
+        prio = f" [priority:: {task['priority']}]"
+    
+    # Recurrence
+    rec = ""
+    if task.get("recurring"):
+        rec = f" [repeat:: {task['recurring']}]"
+        
+    # Deadline
+    dead = dead_val = ""
+    if task.get("is_deadline") or task.get("deadline"):
+        dead_val = task.get("deadline") or task.get("due_time") or task.get("due_date") or ""
+        if dead_val:
+            dead = f" [deadline:: {dead_val}]"
+
+    # Date & Time. The time is left off when the deadline already says it for that day.
+    due = ""
+    if task.get("due_date"):
+        value = task['due_date']
+        time = task.get("due_time")
+        if time and dead_val not in (time, f"{task['due_date']} {time}"):
+            value += f" {time}"
+        due = f" [due:: {value}]"
+        
+    # Completion
+    comp = ""
+    if task.get("completed") and task.get("completion_date"):
+        comp = f" [completion:: {task['completion_date']}]"
+        
+    # History of a recurring task; a new rule starts a new series
+    past = " [repeated:: yes]" if task.get("repeated") and not task.get("recurring") else ""
+
+    # Section override
+    sec = ""
+    section = section_name(task.get("section"))
+    if section not in ("Default", "Tasks"):
+        sec = f" {section_tag(section)}"
+        
+    return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}"
+
+def id_on(line: str) -> Optional[str]:
+    """The block ID a line ends with, or None."""
+    word = (line.split() or [""])[-1]
+    return word[1:] if word.startswith("^") and len(word) > 1 else None
+
+def read_task_line(line: str) -> Dict[str, Any]:
+    """The fields of a checkbox line. `section` is its own tag's, or None; the note says the project."""
+    marker = line.find("- [")
+    completed = line[marker + 3].lower() in ("x", "v")
+    text = line[marker + 5:].strip()
+    if text.startswith("]"):
+        text = text[1:].strip()
+
+    task_id = id_on(text)
+    if task_id is not None:
+        text = text[:-len(task_id) - 1].strip()
+
+    def take(name):
+        """The value of the first `[name:: value]`, which leaves the text."""
+        nonlocal text
+        match = re.search(rf"\[{name}::([^\]]*)\]", text)
+        if not match:
+            return None
+        text = text[:match.start()].strip() + " " + text[match.end():].strip()
+        return match[1].strip()
+
+    completion_date = take("completion") or None
+    due_date, due_time = ((take("due") or "").split() + [None, None])[:2]
+
+    # Such as [section:: In Progress] in archive files
+    section = None
+    match = SECTION_TAG.search(text)
+    if match:
+        section = match[1].replace("\\]", "]").strip()
+        text = text[:match.start()].strip() + " " + text[match.end():].strip()
+
+    # A recurring task's past occurrence: its successor carries the rule.
+    repeated = "[repeated::" in text
+    if repeated:
+        text = re.sub(r"\s*\[repeated::[^\]]*\]", "", text).strip()
+
+    deadline = take("deadline") or None  # a date, a time or both
+    priority = 4  # none; else 1 to 3
+    try:
+        priority = int(take("priority") or 4)
+    except ValueError:
+        pass
+    recurring = take("repeat") or None
+
+    labels, title = [], []
+    for word in text.split():
+        if word.startswith("#") and len(word) > 1 and not word[1:].isdigit():
+            labels.append(word[1:])
+        else:
+            title.append(word)
+
+    return {"id": task_id, "title": " ".join(title), "completed": completed, "priority": priority,
+            "due_date": due_date, "due_time": due_time, "deadline": deadline,
+            "is_deadline": bool(deadline), "recurring": recurring, "repeated": repeated,
+            "completion_date": completion_date, "labels": labels, "project": None, "section": section}
+
+def comment_text(line: str) -> str:
+    """A comment without its indentation and bullet."""
+    text = line.strip()
+    if text.startswith(("- ", "* ")):
+        return text[2:]
+    return text[3:] if text.startswith("1. ") else text
+
+def write_comments(children: List[str], comments: List[str], written: List[str] = (),
+                   prefix: str = "") -> List[str]:
+    """The lines under a task with these comments. While they are the ones read from the
+    file (`written`), the lines stay as they are; changed ones go above the subtasks."""
+    if comments == written:
+        return children
+    fenced = fenced_children(children)
+    first = next((i for i, line in enumerate(children)
+                  if i not in fenced and is_checkbox(line)), len(children))
+    # Code blocks are not read as comments, so they are kept here.
+    return ([f"{prefix}  - {comment}" for comment in comments]
+            + [line for i, line in enumerate(children[:first]) if i in fenced] + children[first:])
+
+
+class Note:
+    """A note's lines. A task's block is its line and every deeper line under it: comments,
+    subtasks and code. The other lines are only moved over, never rewritten."""
+
+    def __init__(self, text: str):
+        self.lines = text.splitlines()
+
+    def text(self) -> str:
+        return "\n".join(self.lines) + "\n"
+
+    # ---- Reading
+
+    def headings(self) -> List[Tuple[int, str]]:
+        """(index, name) of each H2 and H3."""
+        fenced = fenced_lines(self.lines)
+        return [(i, line.lstrip("#").strip()) for i, line in enumerate(self.lines)
+                if line.startswith(("## ", "### ")) and i not in fenced]
+
+    def tasks(self, project: str, keep_subtask_sections: bool = False) -> List[Dict[str, Any]]:
+        """Every task, in order. A subtask is in its parent's section; with
+        `keep_subtask_sections` (archive files) its own tag wins."""
+        found, above = [], []  # above: the tasks the next line may be under
+        headings = dict(self.headings())
+        fenced = fenced_lines(self.lines)
+        current_section, last = "Default", None
+        for i, line in enumerate(self.lines):
+            if i in fenced:
+                continue
+            if i in headings:
+                current_section, last, above = section_name(headings[i]), None, []
+                continue
+            indent = indent_of(line)
+            if is_checkbox(line):
+                task = read_task_line(line)
+                while above and above[-1]["indent_level"] >= indent:
+                    above.pop()
+                parent = above[-1] if above else None
+                section = parent["section"] if parent else task["section"] or current_section
+                if keep_subtask_sections and task["section"]:
+                    section = task["section"]
+                last = {**task, "id": task["id"] or f"gen-{i}", "project": project,
+                        "section": section, "parent_id": parent["id"] if parent else None,
+                        "comments": [], "indent_level": indent}
+                found.append(last)
+                above.append(last)
+            elif last and line.strip() and indent > last["indent_level"]:
+                last["comments"].append(comment_text(line))
+        return found
+
+    def _used_ids(self) -> set:
+        fenced = fenced_lines(self.lines)
+        return {id_on(line) for i, line in enumerate(self.lines) if i not in fenced} - {None}
+
+    def _find(self, task_id: str) -> Optional[Tuple[int, int]]:
+        """Where a task's block starts and ends (exclusive), or None."""
+        fenced = fenced_lines(self.lines)
+        start = next((i for i, line in enumerate(self.lines)
+                      if i not in fenced and id_on(line) == task_id), None)
+        if start is None:
+            return None
+        end = i = start + 1
+        while i < len(self.lines):
+            # Blank lines belong to the block only if more of it follows.
+            if self.lines[i].strip():
+                if indent_of(self.lines[i]) <= indent_of(self.lines[start]):
+                    break
+                # A code block goes whole, however its own lines are indented.
+                i = fenced.get(i, i)
+                end = i + 1
+            i += 1
+        return start, end
+
+    def block(self, task_id: str) -> Optional[List[str]]:
+        """A task's line and the lines under it, or None if there is no such task."""
+        found = self._find(task_id)
+        return self.lines[slice(*found)] if found else None
+
+    # ---- Changing
+
+    def give_ids(self) -> bool:
+        """Gives every task its own block ID; returns whether any changed. A copied line
+        carries its ID along, so a later one gets a new ID."""
+        changed, taken = False, set()
+        fenced = fenced_lines(self.lines)
+        for i, line in enumerate(self.lines):
+            if i in fenced or not is_checkbox(line):
+                continue
+            task_id = id_on(line)
+            if task_id and task_id not in taken:
+                taken.add(task_id)
+                continue
+            if task_id:
+                line = line.rstrip()[:-len(task_id) - 1].rstrip()
+            self.lines[i] = f"{line} ^{generate_block_id()}"
+            changed = True
+        return changed
+
+    def replace(self, task_id: str, block: List[str]) -> None:
+        """Puts `block` where the task's block is."""
+        self.lines[slice(*self._find(task_id))] = block
+        self.lines = self.lines or [""]  # as an emptied note reads back
+
+    def take(self, task_id: str, replacement: List[str] = ()) -> List[str]:
+        """Removes a task's block, or puts `replacement` there. Returns the lines that were
+        under the task, indented as under a top-level one."""
+        line, *children = self.block(task_id)
+        prefix = prefix_of(line)
+
+        def outdent(child):
+            if child.startswith(prefix):
+                return child[len(prefix):]
+            return " " * max(indent_of(child) - indent_of(prefix), 0) + child.lstrip()
+
+        self.replace(task_id, replacement)
+        return [outdent(child) for child in children]
+
+    def put(self, block: List[str], section: str = "Default") -> None:
+        """Writes a top-level task's block first in a section, which is made if need be."""
+        wanted = (section, "Tasks") if section == "Default" else (section,)
+        heading = next((i for i, name in self.headings() if name in wanted), None)
+        if heading is None:
+            self._append("## Tasks" if section == "Default" else f"## {section}", "", *block)
+            return
+        # After any indented lines that start the section: placed above them, the task would
+        # adopt them, and deleting it would delete them.
+        at = heading + 1
+        for i in range(at, len(self.lines)):
+            if self.lines[i].strip():
+                if not self.lines[i][0].isspace():
+                    break
+                at = i + 1
+        self.lines[at:at] = [""] + block
+
+    def unused_id(self, task_id: str) -> str:
+        """The ID, or a new one if this note already uses it."""
+        return generate_block_id() if task_id in self._used_ids() else task_id
+
+    def with_unused_ids(self, children: List[str]) -> List[str]:
+        """Lines about to arrive under a task here, with a new ID for each this note uses."""
+        used, fenced = self._used_ids(), fenced_children(children)
+        return [f"{line.rstrip()[:-len(id_on(line))]}{generate_block_id()}"
+                if i not in fenced and is_checkbox(line) and id_on(line) in used else line
+                for i, line in enumerate(children)]
+
+    def duplicate(self, task_id: str) -> Optional[str]:
+        """Copies a task's block below it under new IDs. Returns the copy's ID, or None."""
+        found = self._find(task_id)
+        if not found:
+            return None
+        block = self.lines[slice(*found)]
+        fenced = fenced_lines(block)
+        copy = [re.sub(r"\^\S+\s*$", lambda _: f"^{generate_block_id()}", line)
+                if i not in fenced and is_checkbox(line) else line for i, line in enumerate(block)]
+        self.lines[found[1]:found[1]] = copy
+        return id_on(copy[0])
+
+    def _append(self, *lines: str) -> None:
+        """Adds lines at the end, after a blank one."""
+        if self.lines and self.lines[-1].strip():
+            self.lines.append("")
+        self.lines.extend(lines)
+
+    def add_section(self, name: str) -> bool:
+        """Adds an H2, unless there is a section of that name in any case."""
+        if any(found.lower() == name.lower() for _, found in self.headings()):
+            return False
+        self._append(f"## {name}", "")
+        return True
+
+    def rename_section(self, old: str, new: str) -> bool:
+        index = next((i for i, name in self.headings() if name == old), None)
+        if index is None:
+            return False
+        level = "###" if self.lines[index].startswith("### ") else "##"
+        self.lines[index] = f"{level} {new}"
+        # Task lines repeat their section, which would otherwise keep the old name.
+        # Also the unescaped form, as written before "]" was escaped.
+        fenced = fenced_lines(self.lines)
+        for tag in (section_tag(old), f"[section:: {old}]"):
+            self.lines = [line if i in fenced else line.replace(tag, section_tag(new))
+                          for i, line in enumerate(self.lines)]
+        return True
+
+    def delete_section(self, name: str) -> bool:
+        """Removes a heading and everything up to the next one."""
+        found = self.headings()
+        start = next((i for i, heading in found if heading == name), None)
+        if start is None:
+            return False
+        end = next((i for i, _ in found if i > start), len(self.lines))
+        del self.lines[start:end]
+        return True
