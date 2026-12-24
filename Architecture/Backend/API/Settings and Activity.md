@@ -19,11 +19,13 @@ sources:
 Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchived`, `project_created`, `project_deleted`, `section_created`, `section_renamed`, `section_deleted`, `backup_created`, `backup_restored`, `template_exported` and `template_imported`. The app words each one in `describeActivity`; one it does not know is shown by its name.
 
 ## Settings
-`obsidian_vault_path`, `daily_goal`, `weekly_goal`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
+`obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
 `year_categories` is stored beside them but has its own route ([[Year Note#Categories]]).
 
 The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored values.
+
+The Ollama address is where task data is sent, so without a sign-in ([[API]]) nobody can set it through the API: a posted `ollama_url` is ignored, and so is a stored one, leaving `OLLAMA_URL` or `http://localhost:11434` (`ollama_address`). `ollama_url_locked` says so in `GET /api/settings`, and also when `OLLAMA_URL` is set; Settings then shows the field read-only.
 
 ## Vault path
 With `OBSIDIAN_VAULT_PATH` set, a posted `obsidian_vault_path` is ignored and the stored value stays. Otherwise an empty or unchanged value is saved as it is, and a new one must pass `check_vault_dir`, else 400 with nothing saved:

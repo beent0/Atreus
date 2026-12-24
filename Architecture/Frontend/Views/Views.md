@@ -46,6 +46,8 @@ The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`
 
 Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the template form, the Reschedule sheet, the task menu, the assistant, the drawer, or in the Year an open month, form or sheet. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
+In the Android app `app.js` answers Back itself: it goes back while there is history, and on the first screen sends the app to the background (`minimizeApp`), as the `@capacitor/app` plugin would otherwise ignore the press.
+
 On a phone (992px or narrower) a swipe to the right opens the drawer in any view (`setupDrawerSwipe`). `isDrawerSwipe` wants 64px or more to the right, no steeper than half that, within 800ms. It ignores a touch that starts on a task (anything draggable), a field, an open sheet or the drawer, on something that scrolls sideways, or while any overlay is open. The menu logo is `icons/icon-192.png`, the same icon as the app.
 
 ## Comments
