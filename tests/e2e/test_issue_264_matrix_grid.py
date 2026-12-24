@@ -101,3 +101,82 @@ def test_a_tap_on_a_box_row_ticks_or_edits(matrix, server):
     page.locator("#btn-task-modal-close").tap()
     row.locator(".task-checkbox").tap()
     expect(box(page, "q1")).not_to_contain_text("File taxes")
+
+
+def open_box(page, quadrant):
+    box(page, quadrant).locator(".quadrant-open").tap()
+
+
+def expect_all_four(page):
+    for i in range(1, 5):
+        expect(box(page, f"q{i}")).to_be_visible()
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_heading_opens_its_box_full_screen(matrix, size):
+    page = matrix(*SIZES[size])
+    heading = box(page, "q1").get_by_role("button", name="Open Do")
+    assert heading.bounding_box()["height"] >= 44
+    heading.tap()
+    for other in ("q2", "q3", "q4"):
+        expect(box(page, other)).to_be_hidden()
+    expect(page.locator(".matrix-axis-top")).to_be_hidden()
+    row = box(page, "q1").locator(".task-item", has_text="File taxes")
+    expect(row.locator(".task-meta .date-tag")).to_be_visible()
+    expect(row.get_by_role("button", name="More actions")).to_be_visible()
+    assert box(page, "q1").bounding_box()["width"] >= page.viewport_size["width"] * 0.7
+    close = box(page, "q1").get_by_role("button", name="Close Do")
+    expect(close).to_be_focused()
+    at = close.bounding_box()
+    assert at["width"] >= 44 and at["height"] >= 44
+
+
+@pytest.mark.parametrize("way", ["close", "escape", "back"])
+def test_the_opened_box_closes(matrix, way):
+    page = matrix()
+    open_box(page, "q2")
+    if way == "close":
+        box(page, "q2").get_by_role("button", name="Close Plan").tap()
+    elif way == "escape":
+        page.keyboard.press("Escape")
+    else:
+        page.go_back()
+    expect_all_four(page)
+    expect(box(page, "q2").get_by_role("button", name="Open Plan")).to_be_focused()
+    assert page.evaluate("location.hash") == "#/matrix"
+
+
+def test_escape_closes_the_menu_and_the_task_before_the_box(matrix):
+    page = matrix()
+    open_box(page, "q1")
+    row = box(page, "q1").locator(".task-item", has_text="File taxes")
+    row.get_by_role("button", name="More actions").tap()
+    page.keyboard.press("Escape")
+    expect(page.locator("#custom-context-menu")).to_be_hidden()
+    expect(box(page, "q2")).to_be_hidden()
+    row.locator(".task-title").tap()
+    expect(page.locator("#task-modal")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#task-modal")).to_be_hidden()
+    expect(box(page, "q2")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect_all_four(page)
+
+
+def test_another_view_leaves_the_box_closed(matrix):
+    page = matrix()
+    open_box(page, "q1")
+    page.evaluate("switchView('inbox')")
+    page.evaluate("switchView('matrix')")
+    expect_all_four(page)
+    page.go_back()
+    expect(page.locator("#view-tasks")).to_be_visible()
+
+
+def test_widening_the_window_closes_the_box(matrix):
+    page = matrix()
+    open_box(page, "q1")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    expect_all_four(page)
+    expect(page.locator(".quadrant-open").first).to_be_hidden()
+    expect(page.locator(".quadrant-close").first).to_be_hidden()

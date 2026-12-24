@@ -974,6 +974,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
     closeDrawer();
+    closeMatrixBox();
     if (viewName !== 'year') leaveYear();
     writeEntry(routeHash({ view: viewName, project: project_name }), mode);
     
@@ -2554,6 +2555,46 @@ function moveToQuadrant(task, quadrant) {
     }
 }
 
+// The phone's 2x2, upright or turned; styles.css uses the same query.
+const MATRIX_PHONE = '(max-width: 576px), (max-height: 500px) and (pointer: coarse)';
+
+const openedBox = () => document.querySelector('#view-matrix .matrix-quadrant.expanded');
+
+function openMatrixBox(box) {
+    box.classList.add('expanded');
+    document.getElementById('view-matrix').classList.add('box-open');
+    openOverlay('matrix-box', closeMatrixBox);
+    document.getElementById('view-viewport').scrollTop = 0;
+    box.querySelector('.quadrant-close').focus({ preventScroll: true });
+}
+
+function closeMatrixBox() {
+    const box = openedBox();
+    if (!box) return;
+    const hadFocus = box.contains(document.activeElement);
+    box.classList.remove('expanded');
+    document.getElementById('view-matrix').classList.remove('box-open');
+    if (hadFocus) box.querySelector('.quadrant-open').focus({ preventScroll: true });
+    closeOverlay('matrix-box');
+}
+
+function setupMatrixBoxes() {
+    document.querySelectorAll('#view-matrix .matrix-quadrant').forEach(box => {
+        box.querySelector('.quadrant-open').onclick = () => openMatrixBox(box);
+        box.querySelector('.quadrant-close').onclick = closeMatrixBox;
+    });
+    window.matchMedia(MATRIX_PHONE).addEventListener('change', (e) => {
+        if (!e.matches) closeMatrixBox(); // a wide screen shows all four
+    });
+    // Captured, so that what was on top when the key went down is what it closes.
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && overlays.at(-1)?.name === 'matrix-box') {
+            e.preventDefault();
+            closeMatrixBox();
+        }
+    }, true);
+}
+
 function renderPriorityMatrix() {
     const todayStr = getTodayISO();
     
@@ -3744,6 +3785,7 @@ function setupEventListeners() {
     
     setupDrawerSwipe();
     setupRescheduleSheet();
+    setupMatrixBoxes();
     setupYear();
     document.addEventListener('keydown', handleShortcut);
     

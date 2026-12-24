@@ -2389,6 +2389,11 @@ body {
     display: none; /* a full row says it on its date chip */
 }
 
+.quadrant-open,
+.quadrant-close {
+    display: none; /* a phone's: a wide screen shows every box in full */
+}
+
 /* Phones, upright or turned: the whole 2x2 on one screen, each box scrolling on its own.
    app.js has the same query (MATRIX_PHONE). */
 @media (max-width: 576px), (max-height: 500px) and (pointer: coarse) {
@@ -2410,6 +2415,7 @@ body {
         padding: 4px 6px;
     }
     .quadrant-header {
+        position: relative;
         flex-wrap: wrap;
         gap: 6px;
         min-height: 44px;
@@ -2427,22 +2433,59 @@ body {
         overscroll-behavior: contain;
         padding-right: 0;
     }
+    /* The whole heading opens its box. */
+    .quadrant-open {
+        display: block;
+        position: absolute;
+        inset: 0 0 -1px; /* over the rule under the heading too */
+        width: 100%;
+        border: none;
+        border-radius: var(--border-radius-sm);
+        background: transparent;
+        cursor: pointer;
+    }
+
+    /* One box, the whole view: full rows, and the viewport scrolls them. */
+    #view-matrix.box-open.active {
+        height: auto;
+    }
+    .box-open .matrix-axis-top,
+    .box-open .matrix-axis-side,
+    .box-open .matrix-row:not(:has(.expanded)),
+    .box-open .matrix-quadrant:not(.expanded),
+    .box-open .quadrant-open {
+        display: none;
+    }
+    .box-open .quadrant-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        margin-left: auto;
+    }
+    .box-open .quadrant-tasks-flow {
+        flex: 1 0 auto;
+        overflow: visible;
+    }
+
     /* A tick and a title; the opened box has the rest. */
-    .matrix-task.task-item {
+    #view-matrix:not(.box-open) .matrix-task.task-item {
         flex-shrink: 0;
         align-items: center;
         gap: 6px;
         min-height: 44px;
         padding: 4px 0 4px 12px;
     }
-    .matrix-task .task-meta,
-    .matrix-task .task-actions {
+    #view-matrix:not(.box-open) .matrix-task .task-meta,
+    #view-matrix:not(.box-open) .matrix-task .task-actions,
+    .row-leaving.matrix-task :is(.task-meta, .task-actions) {
         display: none !important; /* the row's own style sets display */
     }
-    .matrix-task .task-details {
+    #view-matrix:not(.box-open) .matrix-task .task-details {
         min-width: 0;
     }
-    .matrix-task .task-title {
+    #view-matrix:not(.box-open) .matrix-task .task-title {
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
@@ -2450,25 +2493,25 @@ body {
         overflow-wrap: anywhere;
         font-size: 14px;
     }
-    .matrix-task .task-title:has(.overdue-mark) {
+    #view-matrix:not(.box-open) .matrix-task .task-title:has(.overdue-mark) {
         color: var(--war-text);
     }
-    .matrix-task .overdue-mark {
+    #view-matrix:not(.box-open) .matrix-task .overdue-mark {
         display: inline-block;
     }
-    .matrix-task .task-checkbox::after {
+    #view-matrix:not(.box-open) .matrix-task .task-checkbox::after {
         content: '';
         position: absolute;
         inset: calc(50% - 22px);
     }
     /* Room for the floating button, under the boxes upright and beside them when turned. */
-    .viewport:has(#view-matrix.active) {
+    .viewport:has(#view-matrix.active:not(.box-open)) {
         padding: 8px 8px calc(84px + var(--inset-bottom)) !important;
     }
 }
 
 @media (max-height: 500px) and (min-width: 577px) and (pointer: coarse) {
-    .viewport:has(#view-matrix.active) {
+    .viewport:has(#view-matrix.active:not(.box-open)) {
         padding: 8px calc(88px + var(--inset-right)) 8px 8px !important;
     }
 }
