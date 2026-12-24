@@ -229,6 +229,18 @@ function hideSyncBanner() {
 // A form cannot be closed while it saves, so no save may wait for ever.
 const SAVE_TIMEOUT_MS = 20000;
 
+// Why the server refused, in words. A 422 lists the fields it did not accept, as a server of
+// another version does (#218).
+function whyRefused(result) {
+    const detail = result?.detail;
+    if (Array.isArray(detail)) {
+        const fields = detail.map(({ loc = [], msg }) => `${loc.slice(1).join('.')}: ${msg}`).join('; ');
+        return `the server did not accept what was sent (${fields}). The app and the server may be different versions`;
+    }
+    // The server wraps some refusals as "400: …".
+    return (typeof detail === 'string' && detail.replace(/^\d{3}: /, '')) || 'the server refused it';
+}
+
 // `keepalive` lets the request outlive a page that is closing.
 async function sendChange(path, body, method = 'POST', keepalive = false) {
     try {
@@ -239,9 +251,7 @@ async function sendChange(path, body, method = 'POST', keepalive = false) {
         const res = await fetch(`${API_BASE}${path}`, options);
         const result = await res.json().catch(() => ({}));
         if (res.ok && result.status === 'success') return result;
-        // The server wraps some refusals as "400: …".
-        const detail = typeof result.detail === 'string' ? result.detail.replace(/^\d{3}: /, '') : '';
-        return { error: detail || 'the server refused it' };
+        return { error: whyRefused(result) };
     } catch (err) {
         console.error(`Error sending ${method} ${path}:`, err);
         return { error: 'the server did not answer' };
@@ -1591,7 +1601,7 @@ async function triggerAddSection(projectName) {
         if (result.status === 'success') {
             await syncAllData();
         } else {
-            alert(result.detail || "Could not add section");
+            alert(`Could not add section: ${whyRefused(result)}`);
         }
     } catch (err) {
         console.error(err);
@@ -1616,7 +1626,7 @@ async function triggerRenameSection(projectName, oldName) {
         if (result.status === 'success') {
             await syncAllData();
         } else {
-            alert(result.detail || "Could not rename section");
+            alert(`Could not rename section: ${whyRefused(result)}`);
         }
     } catch (err) {
         console.error(err);
@@ -2865,7 +2875,7 @@ async function triggerUnarchiveTask(project, taskId) {
             await syncAllData();
             await renderAnalytics();
         } else {
-            alert("Failed to unarchive task: " + (result.detail || "Unknown error"));
+            alert("Failed to unarchive task: " + whyRefused(result));
         }
     } catch (err) {
         console.error("Error unarchiving task:", err);
@@ -3472,7 +3482,7 @@ async function triggerRestoreBackup(filename) {
             alert("Obsidian database rolled back and restored successfully!");
             await syncAllData();
         } else {
-            alert("Error: " + result.detail);
+            alert("Error: " + whyRefused(result));
         }
     } catch (err) {
         console.error(err);
@@ -3811,7 +3821,7 @@ function setupEventListeners() {
                 alert("Manual ZIP backup compiled in backups/ folder successfully!");
                 await fetchBackups();
             } else {
-                alert("Backup failed: " + (result.detail || "Unknown error"));
+                alert("Backup failed: " + whyRefused(result));
             }
         } catch (err) {
             console.error(err);
@@ -3894,7 +3904,7 @@ function setupEventListeners() {
                 alert("Settings saved.");
                 await syncAllData();
             } else {
-                alert("Error saving settings: " + result.detail);
+                alert("Error saving settings: " + whyRefused(result));
             }
         } catch (err) {
             console.error(err);
@@ -3918,6 +3928,8 @@ function setupEventListeners() {
             const result = await res.json();
             if (result.status === 'success') {
                 alert(`Exported "${state.activeProject}.md" project template to templates/ folder! (Staged as clean checklist template).`);
+            } else {
+                alert("The template was not saved: " + whyRefused(result));
             }
         } catch (err) {
             console.error(err);
@@ -4053,6 +4065,7 @@ async function handleSendAIChat() {
             body: JSON.stringify({ messages: aiMessagesHistory })
         });
         const result = await res.json();
+        if (!res.ok) throw new Error(whyRefused(result));
         if (typeof result.response !== 'string') throw new Error('The assistant sent no reply');
         
         // Remove Loader
