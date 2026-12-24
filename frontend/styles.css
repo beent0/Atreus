@@ -3598,3 +3598,7 @@ body {
 .review-card .btn, .review-card .form-control { min-height: 44px; }
 .review-delete { color: var(--war-text); }
 #review-again[hidden] { display: none; }
+
+/* One more view in the drawer: the projects keep a row on screen, and the drawer scrolls instead. */
+.sidebar { overflow-y: auto; }
+.sidebar-section:not(.saved-filters) { min-height: 96px; }
