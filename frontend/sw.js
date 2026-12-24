@@ -4,7 +4,7 @@ const ASSETS = [
   './index.html',
   './styles.css?v=48',
   './auth.js?v=6',
-  './app.js?v=53',
+  './app.js?v=54',
   './datefields.js?v=3',
   './js/year-layout.js?v=1',
   './year.js?v=4',

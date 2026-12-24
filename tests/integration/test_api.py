@@ -54,7 +54,7 @@ def test_projects_and_sections(client, make_task):
     ok(client.post("/api/tasks", json=make_task(project="Work", section="Next")))
     ok(client.put("/api/projects/Work/sections", json={"old_name": "Next", "new_name": "Soon"}))
     assert ok(client.get("/api/projects/Work/sections")) == ["Tasks", "Soon"]
-    assert ok(client.get("/api/projects")) == [{"name": "Work", "active_count": 1}]
+    assert ok(client.get("/api/projects")) == [{"name": "Work", "active_count": 1, "sections": ["Tasks", "Soon"]}]
 
     ok(client.delete("/api/projects/Work/sections/Soon"))
     assert tasks(client) == {}
