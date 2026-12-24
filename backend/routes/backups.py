@@ -76,14 +76,37 @@ def made_last(prefix: str) -> list:
     """The names of the backups of a kind made last here, oldest first, whatever the clock said."""
     return json.loads(get_setting(f"backups_made_{prefix}") or "[]")
 
+def files_in(folder: str) -> list:
+    return [os.path.join(root, name) for root, _, names in os.walk(folder) for name in names]
+
+def add_vault(zipf: zipfile.ZipFile, vault_path: str):
+    """Adds the vault's files. If another app deletes or renames one meanwhile, they are listed
+    again, so that a renamed one is added under its new name."""
+    added = {DB_ENTRY}
+    for _ in range(3):  # not for ever, if files keep coming and going
+        gone = False
+        for filepath in files_in(vault_path):
+            name = os.path.relpath(filepath, vault_path)
+            if name in added:
+                continue
+            try:
+                zipf.write(filepath, name)
+                added.add(name)
+            except FileNotFoundError:
+                if os.path.lexists(filepath):  # a link that leads nowhere
+                    raise
+                gone = True
+        if not gone:
+            return
+    raise RuntimeError("Files kept being renamed or deleted while they were saved")
+
 @one_writer
 def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`."""
     if not prefix:
         require_stored_vault()
     vault_path = get_vault_path()
-    files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
-    if all(os.path.basename(f) == DONE for f in files):
+    if all(os.path.basename(f) == DONE for f in files_in(vault_path)):
         raise RuntimeError("Nothing to back up: the vault is empty")
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -99,10 +122,7 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     
     try:
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
-            for filepath in files:
-                name = os.path.relpath(filepath, vault_path)
-                if name != DB_ENTRY:
-                    zipf.write(filepath, name)
+            add_vault(zipf, vault_path)
             with tempfile.TemporaryDirectory() as folder:
                 copy = os.path.join(folder, "activity.db")
                 copy_db(copy)

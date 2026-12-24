@@ -338,3 +338,29 @@ def test_hard_linked_notes_are_two_notes(client, app_dirs):
     response = restore(client)
     assert response.json()["left_out"] == []
     assert contents(app_dirs.vault) == {"A.md": "one", "B.md": "two"}
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_note_gone_while_the_snapshot_is_made_does_not_stop_it(client, app_dirs, monkeypatch, renamed):
+    fill(app_dirs.vault, {"A.md": "a", "Gone.md": "g"})
+    make_zip(app_dirs.backups / "b.zip", {"A.md": "old a"})
+    write = zipfile.ZipFile.write
+
+    def meanwhile(zipf, filename, *args, **kwargs):
+        gone = app_dirs.vault / "Gone.md"
+        if gone.exists():  # listed already, and not read yet
+            gone.rename(app_dirs.vault / "Moved.md") if renamed else gone.unlink()
+        write(zipf, filename, *args, **kwargs)
+    monkeypatch.setattr(zipfile.ZipFile, "write", meanwhile)
+    response = restore(client)
+    assert response.status_code == 200, response.text
+    assert contents(app_dirs.vault) == {"A.md": "old a"}
+    with zipfile.ZipFile(app_dirs.backups / response.json()["snapshot"]) as zipf:
+        assert ("Moved.md" in zipf.namelist()) == renamed  # the way back has it
+
+
+def test_a_link_that_leads_nowhere_still_stops_a_backup(client, app_dirs):
+    """It is there, so a backup without it would lack something."""
+    fill(app_dirs.vault, {"A.md": "a"})
+    (app_dirs.vault / "B.md").symlink_to(app_dirs.root / "nowhere.md")
+    assert client.post("/api/backups").status_code == 500
