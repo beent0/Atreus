@@ -64,7 +64,7 @@ async function openYearPlan() {
     planning = { year, step: 0 };
     newForm('plan');
     drawPlanStep();
-    document.getElementById('plan-modal').style.display = 'flex';
+    showDialog('plan-modal');
     openOverlay('plan', dismissYearPlan);
     focusPlan();
 }
