@@ -1251,27 +1251,27 @@ function renderTasksList(taskList, completed = []) {
     }
     
     // Group tasks by section
-    const sections = {};
+    const sections = new Map(); // an object would list names that are numbers first
     if (state.activeProject && state.activeProjectSections) {
         state.activeProjectSections.forEach(sec => {
-            sections[sec] = [];
+            sections.set(sec, []);
         });
         taskList.forEach(task => {
             const secName = task.section || 'Default';
-            if (!sections[secName]) sections[secName] = [];
-            sections[secName].push(task);
+            if (!sections.has(secName)) sections.set(secName, []);
+            sections.get(secName).push(task);
         });
     } else if (state.activeView === 'today' && taskList.some(t => isOverdue(t.due_date))) {
-        sections['Overdue'] = taskList.filter(t => isOverdue(t.due_date));
-        sections['Today'] = taskList.filter(t => !isOverdue(t.due_date));
+        sections.set('Overdue', taskList.filter(t => isOverdue(t.due_date)));
+        sections.set('Today', taskList.filter(t => !isOverdue(t.due_date)));
     } else {
         // Flat list view: keep all tasks in a single default list
-        sections['Default'] = taskList;
+        sections.set('Default', taskList);
     }
     
     if (completed.length) {
-        if (!state.activeProject && !taskList.length) delete sections['Default'];
-        sections[COMPLETED_GROUP] = completed;
+        if (!state.activeProject && !taskList.length) sections.delete('Default');
+        sections.set(COMPLETED_GROUP, completed);
     }
     
     if (!taskList.length && !completed.length && state.offline) {
@@ -1326,7 +1326,7 @@ function renderTasksList(taskList, completed = []) {
     };
     
     // Render each section block
-    Object.keys(sections).forEach(secName => {
+    sections.forEach((sectionTasks, secName) => {
         const secBlock = document.createElement('div');
         const isDone = secName === COMPLETED_GROUP;
         secBlock.className = `section-block ${isDone ? 'completed-group' : ''}`;
@@ -1414,13 +1414,13 @@ function renderTasksList(taskList, completed = []) {
         }
         
         if (onToday && !isDone && secName !== 'Default') {
-            secBlock.appendChild(todayGroupTitle(secName, sections[secName]));
+            secBlock.appendChild(todayGroupTitle(secName, sectionTasks));
         }
         
         const flow = document.createElement('div');
         flow.className = 'tasks-flow';
         
-        let sorted = sortTasks(sections[secName]);
+        let sorted = sortTasks(sectionTasks);
         // What is left of today runs by the clock; the rest keeps the chosen order.
         if (onToday && secName !== 'Overdue') {
             sorted = sorted.sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
