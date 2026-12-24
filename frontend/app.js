@@ -319,7 +319,8 @@ async function syncAllData() {
 
 async function fetchSections(project) {
     try {
-        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`);
+        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`,
+            { signal: AbortSignal.timeout(8000) });
         if (!res.ok) throw new Error(`sections: HTTP ${res.status}`);
         return await res.json();
     } catch (err) {
@@ -913,7 +914,10 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
         viewportEl.setAttribute('data-active-view', viewName);
     }
     
-    const sections = project_name ? hideDeletedSections(project_name, await fetchSections(project_name)) : [];
+    // The project list names the sections, so a slow server does not hold the view back.
+    const known = state.projects.find(p => p.name === project_name)?.sections;
+    const sections = project_name
+        ? hideDeletedSections(project_name, known?.length ? known : await fetchSections(project_name)) : [];
     // Another view was opened while this one loaded, and it must not be drawn over.
     if (visit !== lastVisit) return;
     state.activeProjectSections = sections;
@@ -3103,7 +3107,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
-    await updateSectionsDropdownForProject(currentProj, section);
+    updateSectionsDropdownForProject(currentProj, section); // the form does not wait for the answer
     
     setMoreOptions();
     document.getElementById('task-modal').style.display = 'flex';
@@ -3302,7 +3306,7 @@ async function openEditTaskModal(taskId) {
     });
     
     // Fetch and populate sections dropdown based on the task's project
-    await updateSectionsDropdownForProject(task.project, task.section || 'Default');
+    updateSectionsDropdownForProject(task.project, task.section || 'Default'); // not waited for either
     
     setMoreOptions(task);
     document.getElementById('task-modal').style.display = 'flex';
