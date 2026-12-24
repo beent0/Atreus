@@ -1,4 +1,7 @@
 #!/bin/bash
+# Stop at the first step that fails, and work here wherever it is started from
+set -e
+cd "$(dirname "$0")"
 
 # Color configuration
 RED='\033[0;31m'
@@ -8,7 +11,7 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0;37m' # No Color
 
-clear
+clear || true
 echo -e "${CYAN}========================================================${NC}"
 echo -e "${CYAN}             ATREUS ANDROID APK BUILDER                ${NC}"
 echo -e "${CYAN}========================================================${NC}"
