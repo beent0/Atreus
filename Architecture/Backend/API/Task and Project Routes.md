@@ -42,8 +42,8 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 
 - Open to completed: it is ticked and logged first, as toggle does, then the other edits are saved, so the log has the title and project from before them. The next occurrence is made from the task as it was in the vault, without those edits.
 - Completed to completed: the completion date is the one sent, else the saved one, else today.
-- A past occurrence that is completed in the vault stays without its rule, also when it is reopened: an old copy of it still has the rule. Once open, it can be given a new one. A rule its own line has, added by hand, is kept.
-- An ID no note has, sent with a rule, is looked up in the project's archive. If it is a past occurrence there, the task is added back without the rule.
+- A past occurrence that is completed in the vault stays without its rule, also when it is reopened: an old copy of it still has the rule. So does a completed subtask without a rule under one, at any depth, as the next occurrence has its rule too (`_is_past`). Once open, it can be given a new one. A rule its own line has, added by hand, is kept.
+- An ID no note has, sent with a rule, is looked up in the project's archive. If it is a past occurrence there, or a subtask without a rule under one, the task is added back without the rule.
 
 ## Recurring tasks
 Completing an open task creates its next occurrence, whichever way the app does it (`plan_repeat`, `next_occurrence_lines`). Toggle, archive and `POST /api/tasks` answer with `next_due` (a date, or `null`).

@@ -1,5 +1,5 @@
 """The rules of a task, between the routes and the vault: what completing one does, and what is logged."""
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from backend import vault_parser
 from backend.activity_db import log_action
@@ -10,9 +10,14 @@ def _log(action: str, task: Dict[str, Any]):
     log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
 
 
-def _archived(task_id: str, project: str):
-    return next((t for t in vault_parser.get_archived_tasks()
-                 if t["id"] == task_id and t["project"] == project), None)
+def _is_past(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> bool:
+    """Whether a next occurrence took this task's rule: with the task itself, or with one it is under."""
+    if task["recurring"]:
+        return False
+    by_id = {t["id"]: t for t in tasks if t["project"] == task["project"]}
+    while task and not task["repeated"]:
+        task = by_id.get(task["parent_id"])
+    return bool(task)
 
 
 @one_writer
@@ -44,7 +49,8 @@ def save(task: Dict[str, Any], loaded_from: str = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from.
     Returns (the task as saved or None, the next occurrence's date or None)."""
     task, next_due = dict(task), None
-    saved = vault_parser.find_saved(vault_parser.get_all_tasks(), task["id"], task["project"], loaded_from)
+    tasks = vault_parser.get_all_tasks()
+    saved = vault_parser.find_saved(tasks, task["id"], task["project"], loaded_from)
     action = "edited" if saved else "created"
     if saved and saved["completed"] != task["completed"]:
         action = "completed" if task["completed"] else "uncompleted"
@@ -54,12 +60,14 @@ def save(task: Dict[str, Any], loaded_from: str = None):
             _log(action, saved)
     if saved and task["completed"]:
         task["completion_date"] = task.get("completion_date") or saved["completion_date"]
-    # The next occurrence has the rule of a past one, but an old copy sent by a client may still have it.
-    past = saved if saved and saved["completed"] else None
-    if not saved and task.get("recurring"):
-        past = _archived(task["id"], loaded_from or task["project"])
-    if past and past["repeated"] and not past["recurring"]:
-        task["recurring"], task["repeated"] = None, True
+    # A past occurrence stays without its rule, which an old copy sent by a client may still have.
+    if task.get("recurring") and (not saved or saved["completed"]):
+        known = saved
+        if not saved:
+            tasks, project = vault_parser.get_archived_tasks(), loaded_from or task["project"]
+            known = next((t for t in tasks if t["id"] == task["id"] and t["project"] == project), None)
+        if known and _is_past(known, tasks):
+            task["recurring"], task["repeated"] = None, True
     if not vault_parser.save_task(task, old_project=saved["project"] if saved else None):
         return None, None
     if action != "completed":
