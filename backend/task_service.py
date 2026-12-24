@@ -10,6 +10,11 @@ def _log(action: str, task: Dict[str, Any]):
     log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
 
 
+def _archived(task_id: str, project: str):
+    return next((t for t in vault_parser.get_archived_tasks()
+                 if t["id"] == task_id and t["project"] == project), None)
+
+
 @one_writer
 def set_completed(task_id: str, completed: bool = None, project: str = None):
     """Ticks or unticks a task, or flips it.
@@ -41,13 +46,19 @@ def save(task: Dict[str, Any], loaded_from: str = None):
     if saved and saved["completed"] != task["completed"]:
         action = "completed" if task["completed"] else "uncompleted"
         if task["completed"]:
-            # Before the other edits, as moving a task can give it a new ID.
+            # Before the other edits, as moving a task can give it a new ID. Logged now, in case they fail.
             saved, next_due = vault_parser.set_completed(saved["id"], True, saved["project"])
+            _log(action, saved)
     if saved and task["completed"]:
         task["completion_date"] = task.get("completion_date") or saved["completion_date"]
-    if saved and saved["completed"] and saved["repeated"]:
-        task["recurring"] = None  # its next occurrence has the rule; the client's copy may be older
+    # The next occurrence has the rule of a past one, but an old copy sent by a client may still have it.
+    past = saved if saved and saved["completed"] else None
+    if not saved and task.get("recurring"):
+        past = _archived(task["id"], loaded_from or task["project"])
+    if past and past["repeated"] and not past["recurring"]:
+        task["recurring"], task["repeated"] = None, True
     if not vault_parser.save_task(task, old_project=saved["project"] if saved else None):
         return None, None
-    _log(action, task)
+    if action != "completed":
+        _log(action, task)
     return task, next_due

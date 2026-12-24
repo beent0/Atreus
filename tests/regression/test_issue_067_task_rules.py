@@ -1,9 +1,10 @@
 """Completing a task follows the same rules however it is done (#67)."""
 from datetime import date
+from threading import Thread
 
 import pytest
 
-from backend import vault_parser
+from backend import task_service, vault_parser
 
 
 class Today(date):
@@ -66,7 +67,7 @@ def test_saving_a_recurring_task_as_completed_creates_the_next(client, vault):
     assert (done["title"], done["completed"], done["completion_date"]) == ("Water plants", True, "2026-03-04")
     assert (new["completed"], new["due_date"], new["comments"]) == (False, "2026-03-11", ["both pots"])
     assert (vault / "Inbox.md").read_text().count("[repeat::") == 2  # the next one's and its subtask's
-    assert actions(client) == [("completed", "Water plants", "Inbox", {"priority": 2})]
+    assert actions(client) == [("completed", "Water", "Inbox", {"priority": 2})]
 
 
 @pytest.mark.parametrize("move", [{"project": "Garden"}, {"section": "Later"}])
@@ -114,3 +115,74 @@ def test_unticking_an_unfinished_series_keeps_its_rule(client, vault):
     [task] = tasks(client)
     save(client, task, completed=False)
     assert tasks(client)[0]["recurring"] == "every other day"
+
+
+@pytest.mark.parametrize("move", [{}, {"project": "Garden"}])
+def test_an_old_copy_of_an_archived_task_does_not_start_a_second_series(client, vault, move):
+    write(vault, f"## Tasks\n{WATER}")
+    [old] = tasks(client)
+    client.post("/api/tasks/Inbox/water1/archive")
+    save(client, old, **move)
+    [back] = [t for t in tasks(client) if t["id"] == "water1"]  # added back, as before
+    client.post("/api/tasks/water1/toggle")
+    assert back["recurring"] is None
+    assert [t["due_date"] for t in tasks(client) if t["recurring"]] == ["2026-03-11"]
+    assert "[repeated:: yes]" in "".join(p.read_text() for p in vault.glob("*.md"))
+
+
+def test_a_deleted_task_is_added_back_with_its_rule(client, vault):
+    write(vault, f"## Tasks\n{WATER}")
+    [old] = tasks(client)
+    client.delete("/api/tasks/Inbox/water1")
+    save(client, old)
+    assert [(t["id"], t["recurring"]) for t in tasks(client)] == [("water1", "every week")]
+
+
+def test_a_rule_written_by_hand_on_a_past_occurrence_is_kept(client, vault):
+    write(vault, "## Tasks\n- [x] Water [repeat:: every day] [completion:: 2026-03-04] [repeated:: yes] ^water1\n")
+    [task] = tasks(client)
+    save(client, task, priority=1)
+    [task] = tasks(client)
+    assert (task["priority"], task["recurring"]) == (1, "every day")
+
+
+def test_a_completion_is_logged_when_the_other_edits_fail(client, vault, monkeypatch):
+    write(vault, f"## Tasks\n{WATER}")
+    [task] = tasks(client)
+    real = vault_parser.save_task
+
+    def fail_on_edits(task, **options):
+        if task["title"] == "Water plants":
+            raise OSError("disk full")
+        return real(task, **options)
+
+    monkeypatch.setattr(vault_parser, "save_task", fail_on_edits)
+    answer = client.post("/api/tasks", json={**task, "completed": True, "title": "Water plants"})
+    assert answer.status_code == 500
+    assert next(t for t in tasks(client) if t["id"] == "water1")["completed"]
+    assert actions(client) == [("completed", "Water", "Inbox", {"priority": 2})]
+
+
+@pytest.mark.parametrize("change", ["toggle", "save", "archive"])
+def test_no_other_write_comes_between_a_change_and_its_log(client, vault, monkeypatch, change):
+    write(vault, f"## Tasks\n{WATER}")
+    [task] = tasks(client)
+    others_could_write = []
+
+    def try_to_write():
+        free = vault_parser.vault_lock.acquire(blocking=False)
+        if free:
+            vault_parser.vault_lock.release()
+        others_could_write.append(free)
+
+    def log(*_):
+        other = Thread(target=try_to_write)
+        other.start()
+        other.join()
+
+    monkeypatch.setattr(task_service, "log_action", log)
+    if change == "save":
+        save(client, task, title="Water plants")
+    else:
+        client.post("/api/tasks/" + ("water1/toggle" if change == "toggle" else "Inbox/water1/archive"))
+    assert others_could_write == [False]
