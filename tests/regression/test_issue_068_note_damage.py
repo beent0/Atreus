@@ -102,7 +102,7 @@ COMMENTS = "  * star\n    1. nested\n\n  ```sh\n  code\n  ```\n  plain text\n  2
     (lambda c: ["edited"] + c[1:], COMMENTS.replace("star", "edited")),
     (lambda c: c[:1] + ["edited"] + c[2:], COMMENTS.replace("nested", "edited")),
     (lambda c: c[:2] + c[3:], COMMENTS.replace("  plain text\n", "")),
-    (lambda c: ["edited"] + c[1:3] + ["new"], COMMENTS.replace("star", "edited").replace("2. two", "new")),
+    (lambda c: ["edited"] + c[1:3] + ["new"], COMMENTS.replace("star", "edited").replace("2. two", "- new")),
 ])
 def test_changing_one_comment_leaves_the_others_as_written(vault, change, lines):
     put(vault, f"## Tasks\n- [ ] Run ^task01\n{COMMENTS}\n  - [ ] Sub ^sub001\n- [ ] Next ^next01\n")
@@ -235,3 +235,82 @@ def test_moving_between_two_names_of_one_note_keeps_the_task(vault):
     vp.save_task({**run, "project": "Link"}, old_project="Inbox")
 
     assert read(vault).count("Run ^task01") == 1
+
+
+FENCED = "    ```\n    log\n"
+
+
+@pytest.mark.parametrize("before, comments, after", [
+    ("  + pasted\n" + FENCED, ["edited"], "  - edited\n" + FENCED),
+    ("  10. pasted\n" + FENCED, ["edited"], "  - edited\n" + FENCED),
+    ("  + pasted\n" + FENCED, ["+ edited"], "  + edited\n" + FENCED),
+    ("  - pasted\n" + FENCED, [], FENCED + "    ```\n"),
+])
+def test_changing_a_comment_over_an_open_code_block_hides_no_subtask(vault, before, comments, after):
+    note = "- [ ] Run ^task01\n{}  - [ ] Sub ^sub001\n- [ ] Next ^next01\n"
+    put(vault, note.format(before))
+
+    vp.save_task({**task("task01"), "comments": comments})
+
+    assert read(vault) == note.format(after)
+    assert [(t["id"], t["comments"]) for t in vp.get_all_tasks()] == [
+        ("task01", comments), ("sub001", []), ("next01", [])]
+
+
+def test_a_comment_of_code_marks_hides_no_other_task(vault):
+    rest = "- [ ] Next ^next01\n```\ncode\n```\n"
+    put(vault, f"- [ ] Run ^task01\n text\n{rest}")
+
+    vp.save_task({**task("task01"), "comments": ["```"]})
+
+    assert read(vault) == f"- [ ] Run ^task01\n - ```\n{rest}"
+    assert [(t["id"], t["comments"]) for t in vp.get_all_tasks()] == [("task01", ["```"]), ("next01", [])]
+
+
+def test_a_comment_that_looks_like_a_checkbox_stays_a_comment(vault, make_task):
+    put(vault, "- [ ] Run ^task01\n  - note\n    * nested\n")
+
+    vp.save_task({**task("task01"), "comments": ["[ ] todo", "nested", "[x] done"]})
+    vp.save_task(make_task(id="task02", comments=["[ ] todo"]))
+
+    assert read(vault).startswith("- [ ] Run ^task01\n  * [ ] todo\n    * nested\n  * [x] done\n")
+    assert [t["comments"] for t in vp.get_all_tasks()] == [["[ ] todo", "nested", "[x] done"], ["[ ] todo"]]
+
+
+def test_spaces_around_a_comment_and_blank_comments_change_nothing(vault):
+    text = "- [ ] Run ^task01\n  -  one\n    * two\n\n  - three\n"
+    put(vault, text)
+
+    vp.save_task({**task("task01"), "comments": ["one", " two", "", "three "]})
+
+    assert read(vault) == text
+
+
+def test_a_code_block_goes_with_its_task_however_it_is_indented(vault):
+    """#68: finding a task's block stepped into the code and stopped at a line of it."""
+    block = "- [ ] Run ^task01\n ```\ncode at the margin\n- [ ] sample ^sample\n ```\n  - after\n"
+    put(vault, f"{block}- [ ] Next ^next01\n")
+
+    vp.delete_task("Inbox", "task01")
+
+    assert read(vault) == "- [ ] Next ^next01\n"
+
+
+def test_moving_a_task_leaves_ids_in_its_code_as_written(vault):
+    code = "  ```\n  - [ ] sample ^same01\n  ```\n"
+    put(vault, f"- [ ] Run ^task01\n{code}  - [ ] Sub ^same01\n")
+    put(vault, "## Tasks\n- [ ] Taken ^same01\n", "Work")
+
+    vp.save_task({**task("task01"), "project": "Work"}, old_project="Inbox")
+
+    moved = read(vault, "Work")
+    assert code in moved
+    assert "Sub ^" in moved and "Sub ^same01" not in moved
+
+
+def test_a_note_emptied_by_a_move_starts_with_the_blank_line_it_reads_back_as(vault):
+    put(vault, "- [ ] Run ^task01\n")
+
+    vp.save_task({**task("task01"), "section": "Later"})
+
+    assert read(vault) == "\n## Later\n\n- [ ] Run [section:: Later] ^task01\n"

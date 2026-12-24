@@ -5,10 +5,10 @@ import os
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from backend import auth, google_auth, sync, year_plan
 from backend.field_markers import convert_vault
+from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
 from backend.paths import templates_folder
 from backend.routes import (
@@ -72,6 +72,6 @@ mimetypes.add_type("font/woff2", ".woff2")
 # Mount the static frontend files
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 if os.path.exists(frontend_dir):
-    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+    app.mount("/", FrontendFiles(directory=frontend_dir, html=True), name="frontend")
 else:
     print(f"Warning: Frontend directory '{frontend_dir}' not found. UI files will need to be written first.")
