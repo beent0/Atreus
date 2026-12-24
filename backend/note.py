@@ -145,6 +145,10 @@ def task_line(task: Dict[str, Any]) -> str:
             value += f" {time}"
         due = f" [due:: {value}]"
         
+    # Time estimate. A bracket in it would end the field early or start another.
+    length = re.sub(r"[\[\]]", "", task.get("duration") or "").strip()
+    length = f" [duration:: {length}]" if length else ""
+
     # Completion
     comp = ""
     if task.get("completed") and task.get("completion_date"):
@@ -159,7 +163,7 @@ def task_line(task: Dict[str, Any]) -> str:
     if section not in ("Default", "Tasks"):
         sec = f" {section_tag(section)}"
         
-    return one_line(f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}")
+    return one_line(f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{length}{prio}{rec}{comp}{past}{sec} ^{task['id']}")
 
 def id_on(line: str) -> Optional[str]:
     """The block ID a line ends with, or None."""
@@ -209,6 +213,7 @@ def read_task_line(line: str) -> Dict[str, Any]:
     except ValueError:
         pass
     recurring = take("repeat") or None
+    duration = take("duration") or None  # as written, such as 1h30m
 
     labels, title = [], []
     for word in text.split():
@@ -220,7 +225,7 @@ def read_task_line(line: str) -> Dict[str, Any]:
     return {"id": task_id, "title": " ".join(title), "completed": completed, "priority": priority,
             "due_date": due_date, "due_time": due_time, "deadline": deadline,
             "is_deadline": bool(deadline), "recurring": recurring, "repeated": repeated,
-            "completion_date": completion_date, "labels": labels, "project": None, "section": section}
+            "completion_date": completion_date, "duration": duration, "labels": labels, "project": None, "section": section}
 
 def comment_text(line: str) -> str:
     """A comment without its indentation and bullet."""
