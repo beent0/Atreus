@@ -54,6 +54,7 @@ const plannedItems = () => yearItems().filter(item => item.year === yearShown);
 async function openYearPlan() {
     const year = yearToPlan(yearShown, getTodayISO(), plannedItems());
     if (!year) return;
+    const opener = placeOf(document.activeElement); // the button hides while the year is read
     if (year !== yearShown) stepYear(year - yearShown);
     await refreshYear();
     if (state.activeView !== 'year' || yearShown !== year || planning) return;
@@ -64,7 +65,7 @@ async function openYearPlan() {
     planning = { year, step: 0 };
     newForm('plan');
     drawPlanStep();
-    showDialog('plan-modal');
+    showDialog('plan-modal', { opener });
     openOverlay('plan', dismissYearPlan);
     focusPlan();
 }

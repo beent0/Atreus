@@ -123,6 +123,18 @@ def test_a_saved_span_keeps_its_place_in_the_year(page):
     expect(oath).to_be_focused()
 
 
+def test_planning_returns_to_its_button(open_page):
+    page = open_page(now="2026-12-10T12:00:00Z")
+    page.click("#nav-year")
+    plan = page.locator("#year-plan-next")
+    expect(plan).to_have_text("Plan 2027")
+    press_on(page, plan)
+    page.wait_for_function(f"({WHERE})() === 'plan-modal'")
+    page.keyboard.press("Escape")
+    expect(page.locator("#plan-modal")).to_be_hidden()
+    expect(plan).to_be_focused()
+
+
 def test_the_page_works_again_after_a_dialog(page):
     page.click("#sidebar-quick-add-btn")
     expect(page.locator("#task-input-title")).to_be_focused()

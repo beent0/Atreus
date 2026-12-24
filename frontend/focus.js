@@ -77,10 +77,9 @@ function keepFocus(draw) {
 let openDialogs = []; // {id, modal, opener}, the top one last
 
 // Focuses the dialog's close button, which raises no keyboard on a phone. A form that starts in
-// a field focuses it after this.
-function showDialog(id, { modal = true } = {}) {
+// a field focuses it after this. One that opens after a wait can say who opened it.
+function showDialog(id, { modal = true, opener = placeOf(document.activeElement) } = {}) {
     const dialog = document.getElementById(id);
-    const opener = placeOf(document.activeElement);
     dialog.style.display = 'flex';
     if (openDialogs.some(d => d.id === id)) return;
     openDialogs.push({ id, modal, opener });
