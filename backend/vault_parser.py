@@ -651,7 +651,8 @@ def archive_task(project: str, task_id: str):
     if plan:
         task["recurring"], task["repeated"] = None, True
         children = drop_rules(children)
-    task["completed"] = True
+    if not task["completed"]:  # a date on it is from before it was unticked by hand
+        task["completed"], task["completion_date"] = True, None
     task["completion_date"] = task["completion_date"] or date.today().isoformat()
     task["indent_level"] = 0  # archived on its own line, not under whatever is there
     write_note(filepath, note)

@@ -165,3 +165,14 @@ def test_text_with_line_breaks_stays_on_its_line(vault, make_task):
     line = "one ## two - [ ] three"
     assert vp.get_project_sections("Inbox") == ["Tasks to do", line]
     assert [(t["title"], t["comments"]) for t in vp.get_all_tasks()] == [("one - [ ] three", [line])] * 2
+
+
+@pytest.mark.parametrize("mark, archived_on", [(" ", date.today().isoformat()), ("x", "2020-01-01")])
+def test_an_open_tasks_old_completion_date_is_not_archived(vault, mark, archived_on):
+    """Unticking a line by hand in Obsidian leaves its date behind."""
+    put(vault, f"## Tasks\n- [{mark}] Run [completion:: 2020-01-01] ^task01\n")
+
+    vp.archive_task("Inbox", "task01")
+
+    [run] = vp.get_archived_tasks()
+    assert run["completion_date"] == archived_on
