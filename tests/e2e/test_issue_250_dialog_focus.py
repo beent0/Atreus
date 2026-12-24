@@ -95,9 +95,10 @@ def test_back_closes_a_dialog_and_returns_the_focus(page):
 
 
 def test_a_template_form_returns_to_add_project(page, server):
-    page.evaluate("templateNames = ['Trip']")
+    (server.data / "templates").mkdir(exist_ok=True)
+    (server.data / "templates" / "Trip.md").write_text("# Trip\n\n## Tasks\n- [ ] Pack\n")
     press_on(page, page.locator("#add-project-btn"))
-    page.evaluate("document.getElementById('btn-from-template').hidden = false")
+    expect(page.locator("#btn-from-template")).to_be_visible()
     page.locator("#btn-from-template").press("Enter")
     expect(page.locator("#template-input-project")).to_be_focused()
     page.keyboard.press("Escape")
@@ -141,7 +142,8 @@ def test_the_toast_speaks_over_a_dialog(page):
 def test_signing_in_leaves_the_page_under_a_dialog_covered(page):
     page.click("#sidebar-quick-add-btn")
     expect(page.locator("#task-input-title")).to_be_focused()
-    page.evaluate("showSignIn()")
+    # As showSignIn does it; this server asks for no password, so its own call would hide the field.
+    page.evaluate("signInStatus = async () => null; showSignIn()")
     expect(page.locator("#sign-in-password")).to_be_focused()
     page.evaluate("openRescheduleSheet(state.tasks[0].id)")
     expect(page.locator("#sign-in-password")).to_be_focused()
@@ -165,13 +167,13 @@ def test_the_drawer_holds_the_focus(phone):
     expect(phone.locator("#reschedule-sheet")).to_be_visible()
 
 
-def test_a_dialog_over_the_drawer_returns_into_it(phone):
+def test_a_dialog_over_the_drawer_closes_both(phone):
     phone.tap("#sidebar-toggle")
     phone.tap("#add-project-btn")
     expect(phone.locator("#project-input-name")).to_be_focused()
     phone.tap("#btn-project-modal-cancel")
-    expect(phone.locator("#add-project-btn")).to_be_focused()
-    assert phone.evaluate("document.querySelector('.main-panel').inert")
+    expect(phone.locator("#sidebar-toggle")).to_be_focused()
+    assert not phone.evaluate("document.querySelector('.main-panel').inert")
 
 
 @pytest.mark.parametrize("dialog", ["reschedule", "edit"])
