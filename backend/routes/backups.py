@@ -1,6 +1,7 @@
 """Zip backups of the vault: made by hand, on startup and daily, and restored."""
 import asyncio
 import os
+import re
 import tempfile
 import zipfile
 from datetime import datetime
@@ -23,6 +24,7 @@ BACKUP_DIR = os.path.join(paths.APP_DIR, "backups")
 COUCH_EXPORT = "couchdb-export.json"  # backups made while CouchDB was supported
 DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
 BACKUP_INTERVAL = 24 * 60 * 60  # seconds between automatic backups
+KEPT = 10  # of each kind: this many of the newest, and the first of each of this many days
 
 async def back_up_periodically():
     while True:
@@ -32,9 +34,38 @@ async def back_up_periodically():
         except Exception as e:
             print(f"Auto backup failed: {e}")
 
+def require_stored_vault():
+    """409 if the stored vault is missing: get_vault_path would answer with the default one."""
+    stored = get_setting("obsidian_vault_path")
+    if not os.environ.get("OBSIDIAN_VAULT_PATH") and stored and not os.path.isdir(stored):
+        raise HTTPException(status_code=409, detail=f"The vault folder is missing: {stored}")
+
+def made_at(path: str) -> datetime:
+    """When a backup was made. Its name says so; copying it to another machine changes its date."""
+    stamp = re.search(r"_(\d{4}-\d{2}-\d{2}_\d{6})(_\d+)?\.zip$", path)
+    try:
+        return datetime.strptime(stamp[1], "%Y-%m-%d_%H%M%S")
+    except (TypeError, ValueError):  # named by someone else
+        return datetime.fromtimestamp(os.path.getmtime(path))
+
+def rotate(prefix: str, *spared: str):
+    """Deletes the older backups of a kind. The first of a day stays when many are made in one
+    day, as by a server that keeps restarting, so they do not push out those of earlier days."""
+    backups = sorted(
+        [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")],
+        key=lambda path: (made_at(path), os.path.getmtime(path))
+    )
+    first = {}
+    for path in backups:
+        first.setdefault(made_at(path).date(), path)
+    for path in set(backups) - {*backups[-KEPT:], *list(first.values())[-KEPT:], *spared}:
+        os.remove(path)
+
 @one_writer
 def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`."""
+    if not prefix:
+        require_stored_vault()
     vault_path = get_vault_path()
     files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
     if all(os.path.basename(f) == DONE for f in files):
@@ -65,16 +96,11 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
         os.remove(zip_path)  # half a backup is not one
         raise
                 
-    # Keep the newest 10 of each kind, so automatic ones never push out manual ones
-    backups = sorted(
-        [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")],
-        key=os.path.getmtime
-    )
-    # The only copy of the lines as they were before bracket fields is never dropped.
-    for oldest in [] if prefix == "pre_fields_" else backups[:-10]:
-        if oldest != keep:
-            os.remove(oldest)
-        
+    # Automatic backups never push out manual ones, and the only copy of the lines as they
+    # were before bracket fields is never dropped.
+    if prefix != "pre_fields_":
+        rotate(prefix, zip_path, keep)  # the new one too: the clock may be behind
+
     return zip_filename
 
 @router.get("/api/backups")
@@ -89,7 +115,7 @@ def list_backups():
             stat = os.stat(path)
             backups.append({
                 "filename": f,
-                "created_at": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                "created_at": made_at(path).isoformat(),
                 "size_kb": round(stat.st_size / 1024, 1)
             })
             
@@ -173,13 +199,9 @@ def restore_backup(data: Dict[str, str]):
         raise HTTPException(status_code=404, detail="Backup file not found")
 
     # A path from the environment is the operator's own choice; a stored one came from the API.
-    from_setting = not os.environ.get("OBSIDIAN_VAULT_PATH")
-    stored = get_setting("obsidian_vault_path")
-    if from_setting and stored and not os.path.isdir(stored):
-        # get_vault_path would answer with the default vault, which is not the one meant.
-        raise HTTPException(status_code=409, detail=f"The vault folder is missing: {stored}")
+    require_stored_vault()
     vault_path = get_vault_path()
-    if from_setting:
+    if not os.environ.get("OBSIDIAN_VAULT_PATH"):
         require_vault_dir(vault_path, 409)
     check_restorable(zip_path, vault_path)
 
