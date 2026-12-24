@@ -1,7 +1,8 @@
 """#70: an empty section wrote an empty "## " heading and filed the task under it."""
 import pytest
 
-from backend import main, vault_parser
+from backend import vault_parser
+from backend.routes import assistant
 
 
 def lines(vault, project):
@@ -42,7 +43,7 @@ def test_posting_an_empty_section_files_the_task_under_tasks(client, vault, make
 
 
 def test_the_assistant_creating_a_task_with_an_empty_section_writes_no_blank_heading(vault):
-    main.run_assistant_action("CREATE_TASK", {"title": "Stretch", "section": ""})
+    assistant.run_assistant_action("CREATE_TASK", {"title": "Stretch", "section": ""})
 
     assert blank_headings(vault, "Inbox") == []
     assert "[section::" not in (vault / "Inbox.md").read_text(encoding="utf-8")

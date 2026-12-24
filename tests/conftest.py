@@ -14,7 +14,8 @@ os.environ["ATREUS_DB_PATH"] = os.path.join(_import_db.name, "activity.db")
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import activity_db, main
+from backend import activity_db, main, paths
+from backend.routes import backups as backups_module
 
 
 @pytest.fixture
@@ -24,9 +25,8 @@ def app_dirs(tmp_path, monkeypatch):
     backups = tmp_path / "backups"
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(vault))
     monkeypatch.setattr(activity_db, "DB_PATH", str(tmp_path / "activity.db"))
-    monkeypatch.setattr(main, "BACKUP_DIR", str(backups))
-    # Templates live two levels above main.py.
-    monkeypatch.setattr(main, "__file__", str(tmp_path / "backend" / "main.py"))
+    monkeypatch.setattr(backups_module, "BACKUP_DIR", str(backups))
+    monkeypatch.setattr(paths, "APP_DIR", str(tmp_path))  # holds the templates
     activity_db.init_db()
     return SimpleNamespace(root=tmp_path, vault=vault, backups=backups)
 

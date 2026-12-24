@@ -1,7 +1,8 @@
 """Issue #78: project names in request bodies and assistant actions could write outside the vault."""
 import pytest
 
-from backend import main, vault_parser
+from backend import vault_parser
+from backend.routes import assistant
 
 
 def outside(app_dirs):
@@ -18,7 +19,7 @@ def inbox_task(vault):
 
 
 def reply(client, monkeypatch, text):
-    monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
+    monkeypatch.setattr(assistant, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
     proposed = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "go"}]}).json()
     return client.post("/api/assistant/actions", json={"actions": proposed["actions"]})
 
