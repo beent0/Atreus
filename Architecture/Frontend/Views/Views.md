@@ -13,6 +13,7 @@ sources:
 | View | Renderer |
 | --- | --- |
 | Inbox, Today, project | `renderTasksList` |
+| Search | `renderSearch` ([[#Search]]) |
 | Upcoming | `renderUpcomingTimeline` |
 | Calendar | `renderCalendar` |
 | Year | `renderYear` in `year.js` ([[Year]]) |
@@ -23,7 +24,7 @@ sources:
 | Backups | `fetchBackups`, `renderBackups` |
 | Settings | `populateSettingsForm` |
 
-Lists (Inbox, Today, project, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu. On a phone the Priority Matrix's 2x2 leaves them out until a box is opened ([[View Rules#Matrix on a phone]]).
+Lists (Inbox, Today, project, Search, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu. On a phone the Priority Matrix's 2x2 leaves them out until a box is opened ([[View Rules#Matrix on a phone]]).
 
 Rows show the date, time and deadline as chips (`dateTags`). A row names its project only when it is not the Inbox (`projectTag`; the archive still names it). A list headed by a day (Today's, a day in Upcoming, the phone calendar's day list) does not repeat that date. In Upcoming each day runs by time (`timeOfDay`) and Overdue by date, then time.
 
@@ -42,6 +43,11 @@ An empty Inbox, Today or filter result shows "All Clear!". A project's or a nav 
 On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. A day on which an incomplete task's hard deadline falls (`deadlineDay`) has a triangle under its count, and lists that task even if it is due earlier. Wider screens show task titles in the cells, and a click on a day adds a task. A cell shows two; a day with more shows one, open tasks first, and "+N more", which lets its row grow to show them all.
 
 A task added from Today starts with today's date (`openAddTaskModal`). After any new task a toast names the project, section and date it went to (`addedMessage`).
+
+## Search
+The first entry in the sidebar and drawer, or `s`. It looks through the open tasks already loaded (`state.tasks`) as the text is typed, so nothing more is asked of the server. A task matches when the text, in any case, is within its title, a comment, a label or its project's name (`matchesSearch`). The results are the list's rows (`taskRow`), in the order chosen in Settings, subtasks not indented. Completed tasks still in their file are not listed.
+
+"Include archived" adds the matching archived tasks under their own heading, with the Archive view's rows and Unarchive button (`drawArchiveRows`). The archive is fetched when the box is checked and at each redraw while it is. The archive view's own search box uses the same `matchesSearch`. The text and the box are kept until the page is reloaded.
 
 ## Routes and Back
 The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`. A reload opens it again (`parseRoute`; anything unknown is the Inbox), and Back returns to the view before. If the first load fails there is no project list to check against, and a project address is kept. A view still loading when another is opened is not drawn.
