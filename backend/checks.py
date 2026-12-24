@@ -11,11 +11,11 @@ def require_project_name(name: str):
     except InvalidProjectName as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-def require_visible_name(name: str):
-    """400 for a new project that would not be listed."""
+def require_visible_name(name: str, kind: str = "project"):
+    """400 for a project or template that is not listed, or would not be."""
     require_project_name(name)
     if any(is_hidden(part) for part in name.split("/")):
-        raise HTTPException(status_code=400, detail="A project name cannot start with a dot")
+        raise HTTPException(status_code=400, detail=f"A {kind} name cannot start with a dot")
 
 def require_vault_dir(path: str, status_code: int):
     """Refuses a folder that is unsafe as the vault. Call it outside a route's `try`."""

@@ -21,3 +21,9 @@ test('an address copied from the browser leaves its view behind', () => {
     assert.strictEqual(normalizeServerUrl('http://nas:8010/#/today'), 'http://nas:8010');
     assert.strictEqual(normalizeServerUrl('nas:8010/?signin=failed#/inbox'), 'http://nas:8010');
 });
+
+test('the page itself is left out, and a view alone is no address', () => {
+    assert.strictEqual(normalizeServerUrl('http://nas:8010/index.html#/today'), 'http://nas:8010');
+    assert.notStrictEqual(normalizeServerUrl('#/today'), '');
+    assert.notStrictEqual(normalizeServerUrl('?x'), '');
+});

@@ -26,12 +26,12 @@ Deleting a task, section or project asks first, naming it and how many subtasks 
 ## Completing and Undo
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
 The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
-- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only toggles it if `auto_archive_completed` is off. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
+- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only ticks it in its note if `auto_archive_completed` is off or the settings could not be read. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
 - One completion can be undone at a time: a new one commits the one before.
 - Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done. An answer to a sync asked for before the completion was confirmed is dropped.
 - Hiding or leaving the page commits at once, with a `keepalive` request.
 - The commit uses the project the task is in by then. A task meanwhile completed elsewhere is not toggled back.
-- If the commit fails, the row returns with a message. A task no longer listed at all, as a subtask archived with its parent, is not a failure.
+- If the commit fails, or gets no answer in 20 s, the row returns with a message, unless the next sync shows that the server did it after all. Ticks and unticks say which they are (`toggle?completed=`), so ticking again after a lost answer does not reopen the task ([[Task and Project Routes]]). A server older than that parameter flips it. A task no longer listed at all, as a subtask archived with its parent, is not a failure.
 - A commit is written to `localStorage.atreus_unsent_completions` until the server answers or Undo is used. One that got no answer as the page was closing or hidden is named in a toast ("May not have been saved") after the first load of the next start (`reportUnsentCompletions`), unless the task is by then completed, gone or due another day. It is never sent again, as the task may since have been undone or restored.
 - Unticking a completed task acts at once.
 

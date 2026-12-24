@@ -1,0 +1,75 @@
+"""The rules of a task, between the routes and the vault: what completing one does, and what is logged."""
+from typing import Any, Dict, List
+
+from backend import vault_parser
+from backend.activity_db import log_action
+from backend.vault_parser import one_writer
+
+
+def _log(action: str, task: Dict[str, Any]):
+    log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
+
+
+def _is_past(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> bool:
+    """Whether a next occurrence took this task's rule: with the task itself, or with one it is under."""
+    if task["recurring"]:
+        return False
+    by_id = {t["id"]: t for t in tasks if t["project"] == task["project"]}
+    while task and not task["repeated"]:
+        task = by_id.get(task["parent_id"])
+    return bool(task)
+
+
+@one_writer
+def set_completed(task_id: str, completed: bool = None, project: str = None):
+    """Ticks or unticks a task, or flips it.
+    Returns (the task or None, the next occurrence's date or None)."""
+    saved = vault_parser.find_saved(vault_parser.get_all_tasks(), task_id, project, project)
+    if saved and saved["completed"] == completed:  # sent twice, as after a lost answer
+        return saved, None
+    task, next_due = vault_parser.set_completed(task_id, completed, project)
+    if task:
+        _log("completed" if task["completed"] else "uncompleted", task)
+    return task, next_due
+
+
+@one_writer
+def archive(project: str, task_id: str):
+    """Completes a task if it is open, and archives it.
+    Returns False if there is no such task, else {"next_due": date or None}."""
+    task = vault_parser.find_task(vault_parser.get_all_tasks(), task_id, project)
+    archived = vault_parser.archive_task(project, task_id)
+    if archived and task and not task["completed"]:  # one ticked before now was logged then
+        _log("completed", task)
+    return archived
+
+
+@one_writer
+def save(task: Dict[str, Any], loaded_from: str = None):
+    """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from.
+    Returns (the task as saved or None, the next occurrence's date or None)."""
+    task, next_due = dict(task), None
+    tasks = vault_parser.get_all_tasks()
+    saved = vault_parser.find_saved(tasks, task["id"], task["project"], loaded_from)
+    action = "edited" if saved else "created"
+    if saved and saved["completed"] != task["completed"]:
+        action = "completed" if task["completed"] else "uncompleted"
+        if task["completed"]:
+            # Before the other edits, as moving a task can give it a new ID. Logged now, in case they fail.
+            saved, next_due = vault_parser.set_completed(saved["id"], True, saved["project"])
+            _log(action, saved)
+    if saved and task["completed"]:
+        task["completion_date"] = task.get("completion_date") or saved["completion_date"]
+    # A past occurrence stays without its rule, which an old copy sent by a client may still have.
+    if task.get("recurring") and (not saved or saved["completed"]):
+        known = saved
+        if not saved:
+            tasks, project = vault_parser.get_archived_tasks(), loaded_from or task["project"]
+            known = next((t for t in tasks if t["id"] == task["id"] and t["project"] == project), None)
+        if known and _is_past(known, tasks):
+            task["recurring"], task["repeated"] = None, True
+    if not vault_parser.save_task(task, old_project=saved["project"] if saved else None):
+        return None, None
+    if action != "completed":
+        _log(action, task)
+    return task, next_due

@@ -6,6 +6,7 @@ sources:
   - backend/checks.py
   - backend/routes/tasks.py
   - backend/routes/projects.py
+  - backend/task_service.py
   - backend/vault_parser.py
 ---
 
@@ -15,7 +16,7 @@ sources:
 | --- | --- |
 | `GET /api/tasks` | All unarchived tasks |
 | `POST /api/tasks` | Create or update (upsert by `id`; the client generates it) |
-| `POST /api/tasks/{id}/toggle` | Flip completion |
+| `POST /api/tasks/{id}/toggle` | Set completion to `?completed=`, or flip it without the parameter, as an older app does. A task already so is left as it is |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
 | `POST /api/tasks/{project}/{id}/archive` | Complete and archive |
@@ -34,15 +35,24 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 ## Task fields (`TaskModel`)
 `id`, `title`, `completed`, `priority` (1 high to 4 none), `due_date`, `due_time`, `deadline`, `is_deadline`, `recurring`, `completion_date`, `labels`, `project`, `section`, `parent_id`, `comments`, `indent_level`.
 
+## Task service
+`backend/task_service.py` holds the rules of completing a task, and logs it. Toggle, `POST /api/tasks`, archive and the assistant's `COMPLETE_TASK` go through it (`set_completed`, `save`, `archive`); name checks, HTTP errors and broadcasts stay in the routes. The other task changes call `vault_parser` themselves.
+
+`save`, behind `POST /api/tasks`, compares what is sent with the task in the vault:
+
+- Open to completed: it is ticked and logged first, as toggle does, then the other edits are saved, so the log has the title and project from before them. The next occurrence is made from the task as it was in the vault, without those edits.
+- Completed to completed: the completion date is the one sent, else the saved one, else today.
+- A past occurrence that is completed in the vault stays without its rule, also when it is reopened: an old copy of it still has the rule. So does a completed subtask without a rule under one, at any depth, as the next occurrence has its rule too (`_is_past`). Once open, it can be given a new one. A rule its own line has, added by hand, is kept.
+- An ID no note has, sent with a rule, is looked up in the project's archive. If it is a past occurrence there, or a subtask without a rule under one, the task is added back without the rule.
+
 ## Recurring tasks
-Completing an open task through `toggle`, `archive` or the assistant's `COMPLETE_TASK` creates its next occurrence (`plan_repeat`, `next_occurrence_lines`). Both routes answer with `next_due` (a date, or `null`).
+Completing an open task creates its next occurrence, whichever way the app does it (`plan_repeat`, `next_occurrence_lines`). Toggle, archive and `POST /api/tasks` answer with `next_due` (a date, or `null`).
 
 - Rules it knows, in any case: `every day`, `week`, `month`, or a weekday name. Any other rule, or an unreadable date, creates nothing and the rule stays.
 - The new task takes the old one's place: same project, section, parent and position, with a new ID, the same priority, labels, time and comments. Its subtasks are copied unchecked with new IDs, their dates moved too. A past occurrence of a recurring subtask, with its block, is left out: one marked `[repeated:: yes]`, or a finished one with a rule whose open twin (same parent, title and rule) is there.
 - The date steps from the scheduled one (due, else the deadline's) until it is after today, on the server's clock. A month end is clamped (31 January to 28 February); the next one is counted from that date, so it stays on the 28th. With no date, it counts from today and becomes the due date.
 - A deadline moves with the due date. With a weekday rule, other dates keep their distance from the due date.
 - The completed task is marked `[repeated:: yes]`, and it and the subtasks left with it lose their `repeat` fields, so unticking and ticking it again, or archiving it, creates nothing more. Unticking it does not remove the new one.
-- Ticking a task through `POST /api/tasks` creates nothing.
 
 ## Behaviour
 - Changes call `trigger_broadcast_sync()`; most also call `log_action()`.
