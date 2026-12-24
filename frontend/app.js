@@ -2212,6 +2212,14 @@ function addToQuery(input, word) {
 }
 
 // ----------------- HISTORY AND ARCHIVE RENDERER -----------------
+// The rows of the archive by what they show, so that a redraw keeps the ones still right.
+const archiveRows = new Map();
+
+// Outside renderAnalytics, so a kept row does not keep its whole render in memory.
+function bindUnarchive(item, project, id) {
+    onClickOnly(item.querySelector('.task-actions button'), () => triggerUnarchiveTask(project, id));
+}
+
 async function renderAnalytics() {
     let archivedTasks = [];
     try {
@@ -2227,10 +2235,12 @@ async function renderAnalytics() {
     // Populate project filter dropdown
     const filterSelect = document.getElementById('archive-project-filter');
     const prevFilter = filterSelect ? filterSelect.value : 'all';
-    if (filterSelect) {
+    const uniqueProjects = [...new Set(archivedTasks.map(t => t.project).filter(Boolean))].sort();
+    // Rebuilding the menu would close it, so only for another list of projects.
+    const listed = filterSelect && [...filterSelect.options].slice(1).map(o => o.value);
+    if (filterSelect && JSON.stringify(listed) !== JSON.stringify(uniqueProjects)) {
         filterSelect.innerHTML = '<option value="all">All Projects</option>';
         
-        const uniqueProjects = [...new Set(archivedTasks.map(t => t.project).filter(Boolean))];
         uniqueProjects.forEach(proj => {
             const opt = document.createElement('option');
             opt.value = proj;
@@ -2240,6 +2250,11 @@ async function renderAnalytics() {
         });
     }
     
+    // A row shows its task, and its date in words that can change with the day.
+    const rowKeys = new Map(archivedTasks.map(t => [t, JSON.stringify([formatDateFriendly(t.completion_date), t])]));
+    const current = new Set(rowKeys.values());
+    archiveRows.forEach((row, key) => current.has(key) || archiveRows.delete(key));
+    
     // Filter and render task list
     const renderFilteredArchive = () => {
         const searchInput = document.getElementById('archive-search-input');
@@ -2247,7 +2262,6 @@ async function renderAnalytics() {
         const projFilter = filterSelect ? filterSelect.value : 'all';
         const listEl = document.getElementById('archive-tasks-content');
         if (!listEl) return;
-        listEl.innerHTML = '';
         
         let filtered = archivedTasks;
         if (projFilter !== 'all') {
@@ -2270,7 +2284,9 @@ async function renderAnalytics() {
             return;
         }
         
-        filtered.forEach(task => {
+        const rows = filtered.map(task => {
+            const kept = archiveRows.get(rowKeys.get(task));
+            if (kept) return kept;
             const item = document.createElement('div');
             item.className = 'task-item completed';
             item.style.opacity = '0.75';
@@ -2340,8 +2356,17 @@ async function renderAnalytics() {
                 </div>
             `;
             
-            onClickOnly(item.querySelector('.task-actions button'), () => triggerUnarchiveTask(task.project, task.id));
-            listEl.appendChild(item);
+            bindUnarchive(item, task.project, task.id);
+            archiveRows.set(rowKeys.get(task), item);
+            return item;
+        });
+        // Rows that stay are not moved: that would lose the focus and the place in the list.
+        const staying = new Set(rows);
+        [...listEl.childNodes].forEach(node => staying.has(node) || node.remove());
+        let next = listEl.firstChild;
+        rows.forEach(row => {
+            if (row === next) next = row.nextSibling;
+            else listEl.insertBefore(row, next);
         });
     };
     
