@@ -1,4 +1,6 @@
 """The app says what an upgrade could not do with older task lines, and asks what it cannot know (#219)."""
+import os
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -10,31 +12,24 @@ from conftest import ROOT
 
 
 @pytest.fixture
-def restart(server, monkeypatch):
+def restart(server):
     """Starts the server again on the same data, at another address."""
-    import os
-    import socket
-    import time
-    started = []
+    started, sockets = [], []
 
     def run():
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
+        listening = socket.create_server(("127.0.0.1", 0))  # connections wait until the server takes it
+        sockets.append(listening)
         env = {**os.environ, "OBSIDIAN_VAULT_PATH": str(server.vault), "PYTHONPATH": str(ROOT)}
         started.append(subprocess.Popen(
-            [sys.executable, str(ROOT / "tests/e2e/serve.py"), str(server.data), str(port)], env=env))
-        for _ in range(300):
-            try:
-                socket.create_connection(("127.0.0.1", port), timeout=1).close()
-                break
-            except OSError:
-                time.sleep(0.05)
-        server.url = f"http://127.0.0.1:{port}"
+            [sys.executable, str(ROOT / "tests/e2e/serve.py"), str(server.data), str(listening.fileno())],
+            env=env, pass_fds=[listening.fileno()]))
+        server.url = f"http://127.0.0.1:{listening.getsockname()[1]}"
     yield run
     for process in started:
         process.terminate()
         process.wait(timeout=10)
+    for listening in sockets:
+        listening.close()
 
 
 def changed_by_1_2(server):
