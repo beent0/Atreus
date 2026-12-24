@@ -7,7 +7,7 @@ records, so an emoji typed afterwards is text like any other.
 import os
 import re
 
-from backend.vault_parser import (SECTION_TAG, _is_checkbox, _walk_visible, build_markdown_line,
+from backend.vault_parser import (LOGBOOK_NOTE, SECTION_TAG, _is_checkbox, _walk_visible, build_markdown_line,
                                   fenced_lines, is_note, vault_lock, write_atomic)
 
 # Hidden, so neither the app nor Obsidian shows it; backups keep it. It lists the notes
@@ -120,8 +120,10 @@ def _notes(path: str):
     for top in [path] + ([archive] if os.path.islink(archive) else []):
         for root, _, names in _walk_visible(top):
             for name in names:
-                if is_note(name):
-                    yield os.path.relpath(os.path.join(root, name), path)
+                relative = os.path.relpath(os.path.join(root, name), path)
+                # The logbook holds no task lines, only what someone wrote.
+                if is_note(name) and not LOGBOOK_NOTE.fullmatch(relative[:-len(".md")]):
+                    yield relative
 
 
 def convert_vault(path: str, back_up, force: bool = False) -> None:

@@ -27,7 +27,7 @@ from backend.vault_parser import (
     outlasts_the_notes, one_writer, vault_lock, write_atomic,
     set_completed, duplicate_task
 )
-from backend import auth, google_auth, year_plan
+from backend import auth, google_auth, logbook, year_plan
 from backend.activity_db import (
     log_action, get_activity_log, get_productivity_stats, copy_db,
     get_setting, set_setting
@@ -507,6 +507,10 @@ def save_year_categories(payload: CategoriesModel):
     categories = year_plan.set_categories([c.model_dump() for c in payload.categories])
     trigger_broadcast_sync()
     return {"status": "success", "categories": categories}
+
+# ----------------- Logbook Endpoints -----------------
+
+app.include_router(logbook.routes(trigger_broadcast_sync))
 
 # ----------------- Analytics & Logs -----------------
 
