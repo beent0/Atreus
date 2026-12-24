@@ -448,10 +448,11 @@ function sectionNamed(project, word) {
 function takeSection(title, project) {
     let section = null;
     title = title.replace(/(^|\s)\/(\S+)/g, (match, before, word) => {
-        const name = word.replace(/[.,;:!?)]+$/, '');
-        const named = !section && sectionNamed(project, name);
-        if (!named) return match;
-        section = named;
+        if (section) return match;
+        // The whole word first, as a section's name may itself end in punctuation
+        let name = word;
+        while (!(section = sectionNamed(project, name)) && /[.,;:!?)]$/.test(name)) name = name.slice(0, -1);
+        if (!section) return match;
         return before + word.slice(name.length);
     });
     return { title, section };
@@ -622,11 +623,14 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     };
 }
 
+// Whether a title has more than spaces and punctuation left once its shortcuts are read.
+const hasWords = (title) => /[^\s.,;:!?)]/.test(title);
+
 // The add form's values with the title's shortcuts read into them, or null when
 // nothing would be left of the title. Only what the text names is overwritten.
 function applyQuickAdd(form, keep = new Set()) {
     const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
-    if (!/[^\s.,;:!?)]/.test(parsed.title)) return null;
+    if (!hasWords(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
     for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'project', 'section']) {
         if (parsed[field]) result[field] = parsed[field];
@@ -3702,7 +3706,7 @@ function setupEventListeners() {
                 const quoted = [];
                 const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
                     selectedProject);
-                if (read.section) {
+                if (read.section && hasWords(read.title)) {
                     section = read.section;
                     title.value = read.title.replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i])
                         .replace(/\s+/g, ' ').trim();
