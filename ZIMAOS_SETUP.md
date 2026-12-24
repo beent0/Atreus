@@ -44,7 +44,7 @@ A dashboard at another address or port that shows Atreus inside its own page mus
 ```sh
 docker compose pull && docker compose up -d
 ```
-Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_backup_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top.
+Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top.
 
 An address set in Settings on an install without sign-in is no longer used: replace your `docker-compose.yml` with the new one and set `OLLAMA_URL` (see [AI assistant](#ai-assistant-optional)).
 
@@ -54,7 +54,7 @@ An address set in Settings on an install without sign-in is no longer used: repl
 v1.2.0 does not read all of the new task lines, so put the old ones back too. Tasks return to how they were at the update: changes made since are only in the backup that step 2 makes.
 
 1. In `docker-compose.yml` replace `latest` with `v1.2.0`, then run `docker compose up -d` and reload the page.
-2. In Backups, restore the newest `pre_fields_backup_…`.
+2. In Backups, restore the newest one whose name starts with `pre_fields_`.
 3. Put the project templates back, in the folder of `docker-compose.yml` (with `sudo` if the files are root's; skip it if there is no such folder):
    ```sh
    cp -a data/templates/.atreus-before-fields/. data/templates/

@@ -35,7 +35,7 @@ Atreus once wrote these fields as emoji. `backend/field_markers.py` converts the
 - Restoring a backup converts what its record, below, says is not converted.
 - A checkbox line outside code fences is read as it was then and written as it is now, so a converted line has the app's field order. Its checkbox, ID, `[section:: …]` tag and line ending stay. Emoji inside wiki links, Markdown links and inline code are not read. A line with no marker that had a value is not touched.
 - Each changed file is first copied as it was to the hidden `.atreus-before-fields/` in its folder. A later conversion moves that folder to `.atreus-before-fields-1`, `-2` and so on.
-- Before the first change the vault is also zipped as `pre_fields_backup_…`, which rotation never removes ([[Backups and Templates]]). It leaves out what cannot be read, `templates/` and a linked `Archive/`. If it fails, the copies above are the way back and the user is told.
+- Before the first change the vault is also zipped as `pre_fields_backup_…`, which rotation never removes ([[Backups and Templates]]). It leaves out what cannot be read, `templates/` and a linked `Archive/`. If it fails, the copies above are the way back and the user is told. If the conversion then fails before it changed a note, the zip is removed, so repeated starts do not pile them up.
 - A line that an earlier conversion wrote is recognised from its copy and not converted again, so a kill in between is safe.
 - A note that cannot be read or written waits: the user is told, and it is tried again at the next start.
 - An emoji typed later is never rewritten.
