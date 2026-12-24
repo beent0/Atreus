@@ -4101,6 +4101,7 @@ function setupEventListeners() {
 
 // ================= AI ASSISTANT CHAT CONTROLLER =================
 let aiMessagesHistory = [];
+let aiAnswering = false; // a question waits for its answer, and the next one for both
 
 function setupAIChatEventListeners() {
     const toggleBtn = document.getElementById('ai-chat-toggle');
@@ -4135,6 +4136,7 @@ function setupAIChatEventListeners() {
     // Suggestion chips listeners
     document.querySelectorAll('.ai-suggest-chip').forEach(chip => {
         chip.onclick = () => {
+            if (aiAnswering) return;
             const promptText = chip.dataset.prompt;
             inputField.value = promptText;
             handleSendAIChat();
@@ -4145,8 +4147,10 @@ function setupAIChatEventListeners() {
 async function handleSendAIChat() {
     const inputField = document.getElementById('ai-chat-input');
     const text = inputField.value.trim();
-    if (!text) return;
+    if (!text || aiAnswering) return;
     
+    const sendBtn = document.getElementById('ai-chat-send');
+    aiAnswering = sendBtn.disabled = true;
     inputField.value = '';
     
     const container = document.getElementById('ai-chat-messages-container');
@@ -4165,7 +4169,8 @@ async function handleSendAIChat() {
         const res = await fetch(`${API_BASE}/assistant/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messages: aiMessagesHistory })
+            body: JSON.stringify({ messages: aiMessagesHistory }),
+            signal: AbortSignal.timeout(90000) // the server gives up on Ollama before this
         });
         const result = await res.json();
         if (!res.ok) throw new Error(whyRefused(result));
@@ -4199,6 +4204,8 @@ async function handleSendAIChat() {
         aiMessagesHistory.pop();
         appendAIError('The assistant sent no reply. Check that the server is running.', String(err.message || err));
         console.error(err);
+    } finally {
+        aiAnswering = sendBtn.disabled = false;
     }
     
     container.scrollTop = container.scrollHeight;
