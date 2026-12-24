@@ -7,6 +7,7 @@ sources:
   - frontend/styles.css
   - frontend/manifest.json
   - frontend/app.js
+  - frontend/js/year-layout.js
   - frontend/year.js
   - frontend/plan-year.js
   - frontend/motion.js
@@ -24,6 +25,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | --- | --- |
 | `index.html` | All views and modals |
 | `app.js` | All behaviour but the Year's |
+| `js/year-layout.js` | The Year's names, dates and lanes, shared by the two files below and loaded before them; uses no other file ([[Year]]) |
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `plan-year.js` | "Plan 2027", the steps that fill the Great Deed, Raids and Oaths ([[Year#Planning a year]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |

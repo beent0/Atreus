@@ -2,16 +2,13 @@
 import pytest
 from playwright.sync_api import expect
 
-import conftest
-
 SECRET = "correct horse"
 
 
 @pytest.fixture
-def locked(monkeypatch, request):
+def locked(monkeypatch, request, server_socket):
     monkeypatch.setenv("ATREUS_PASSWORD", SECRET)
-    port = conftest.free_port()  # fixed now, so the second address can be allowed
-    monkeypatch.setattr(conftest, "free_port", lambda: port)
+    port = server_socket.getsockname()[1]  # so the second address can be allowed
     monkeypatch.setenv("ATREUS_ALLOWED_ORIGINS", f"http://localhost:{port}")
     return request.getfixturevalue("server")
 
