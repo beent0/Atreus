@@ -14,7 +14,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
     <link rel="stylesheet" href="styles.css?v=54">
-    <script src="motion.js?v=3"></script>
+    <script src="motion.js?v=4"></script>
 </head>
 <body>
     <div class="app-container">
@@ -423,6 +423,8 @@
                                 <input type="text" id="setting-server-url" class="form-control" placeholder="e.g. http://192.168.1.100:8000">
                                 <span class="input-tip">Needed in the Android app. In a browser, leave it empty: this page already comes from your server. Another address works only if that server lists this page's address in ATREUS_ALLOWED_ORIGINS.</span>
                             </div>
+
+                            <p class="input-tip" id="settings-not-read" role="status" hidden>The settings below are only defaults: yours have not been read from the server yet. They can be changed once it is connected.</p>
 
                             <div class="form-group-col">
                                 <label for="setting-vault-path">Obsidian Vault Absolute Directory</label>
@@ -936,12 +938,12 @@
 
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
-    <script src="auth.js?v=11"></script>
+    <script src="auth.js?v=12"></script>
     <script src="app.js?v=70"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
-    <script src="year.js?v=6"></script>
-    <script src="plan-year.js?v=4"></script>
+    <script src="year.js?v=7"></script>
+    <script src="plan-year.js?v=5"></script>
     <script src="versions.js?v=1"></script>
     <script src="older-lines.js?v=1"></script>
 </body>

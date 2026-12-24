@@ -9,6 +9,7 @@ const state = {
         ollama_url: 'http://localhost:11434',
         ollama_model: 'llama3'
     },
+    settingsLoaded: false, // until then `settings` are only defaults
     stats: null,
     backups: [],
     offline: false, // the last fetch of the tasks got no usable answer
@@ -17,7 +18,11 @@ const state = {
 
 // Without a scheme, fetch would read the address as a path inside the app.
 function normalizeServerUrl(value) {
-    const url = value.trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+    // One copied from the browser ends in the view it showed.
+    const typed = value.trim();
+    const url = typed.replace(/[?#].*$/, '').replace(/\/index\.html$/i, '').replace(/\/+$/, '').replace(/\/api$/i, '');
+    // A view alone is no address. An empty one would mean leaving the server.
+    if (!url && /^[?#]/.test(typed)) return `http://${typed}`;
     return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`;
 }
 
@@ -148,17 +153,11 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
-    await fetchSettings();
-    const loaded = await syncAllData();
-    setupWebSocket();
-    renderSidebar();
+    // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
-    // With nothing loaded there is no list to check the address against, so it is kept.
-    const route = parseRoute(location.hash, loaded ? state.projects : null);
-    switchView(route.view, route.project, { history: 'replace' });
-
+    setupWebSocket();
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
@@ -173,6 +172,13 @@ async function initApp() {
     setInterval(() => {
         syncAllData();
     }, 15000);
+
+    await syncAllData();
+    renderSidebar();
+    // With no projects loaded there is no list to check the address against, so it is kept.
+    const route = parseRoute(location.hash, state.projects.length ? state.projects : null);
+    // A view opened during the wait stays, with what was typed in it.
+    if (!lastVisit) switchView(route.view, route.project, { history: 'replace' });
 }
 
 let wsReconnectTimeout = null;
@@ -225,6 +231,13 @@ function hideSyncBanner() {
 }
 
 // ================= API WRAPPERS =================
+// Reads from the server. The time limit is for an address that never answers.
+const READ_TIMEOUT_MS = 8000;
+
+function read(path) {
+    return fetch(`${API_BASE}${path}`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+}
+
 // Sends a change. The server's reply, or `{error}` saying why nothing was changed.
 // A form cannot be closed while it saves, so no save may wait for ever.
 const SAVE_TIMEOUT_MS = 20000;
@@ -286,9 +299,10 @@ let reportedUnsent = false;
 // False when the server could not be read.
 async function syncAllData() {
     const sync = ++lastSync;
+    // Asked for until they come, as the phone may have started away from the server.
+    const settings = state.settingsLoaded ? null : fetchSettings();
     try {
-        // The time limit is for an address that never answers.
-        const tasksRes = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
+        const tasksRes = await read('/tasks');
         if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
@@ -297,16 +311,9 @@ async function syncAllData() {
         state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
         state.offline = false;
         newestSync = sync;
-        
-        const projRes = await fetch(`${API_BASE}/projects`);
-        state.projects = hideDeletedProjects(await projRes.json());
-        await fetchFilters();
-        
-        const project = state.activeProject;
-        const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
-        if (project === state.activeProject) state.activeProjectSections = sections;
-        
-        await fetchStats();
+        learnSignIn(); // not known yet if the server was away at the start
+        // Together, so that the longest wait is that of one. None of them is needed to show the tasks.
+        await Promise.all([settings, fetchProjects(), fetchFilters(), fetchActiveSections(), fetchStats()]);
         
         if (!reportedUnsent) {
             reportedUnsent = true;
@@ -329,9 +336,27 @@ async function syncAllData() {
     }
 }
 
+async function fetchProjects() {
+    try {
+        const res = await read('/projects');
+        if (!res.ok) throw new Error(`projects: HTTP ${res.status}`);
+        const first = !state.projects.length;
+        state.projects = hideDeletedProjects(await res.json());
+        if (first) fillProjectSelect(document.getElementById('task-input-project').value);
+    } catch (err) {
+        console.error("Error fetching projects:", err);
+    }
+}
+
+async function fetchActiveSections() {
+    const project = state.activeProject;
+    const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
+    if (project === state.activeProject) state.activeProjectSections = sections;
+}
+
 async function fetchSections(project) {
     try {
-        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`);
+        const res = await read(`/projects/${encodeURIComponent(project)}/sections`);
         if (!res.ok) throw new Error(`sections: HTTP ${res.status}`);
         return await res.json();
     } catch (err) {
@@ -340,10 +365,22 @@ async function fetchSections(project) {
     }
 }
 
-async function fetchSettings() {
+let settingsRequest = null;
+
+// One request at a time, so that no late answer replaces newer settings.
+function fetchSettings() {
+    settingsRequest ||= readSettings().finally(() => { settingsRequest = null; });
+    return settingsRequest;
+}
+
+async function readSettings() {
     try {
-        const res = await fetch(`${API_BASE}/settings`);
-        if (res.ok) state.settings = await res.json();
+        const res = await read('/settings');
+        if (!res.ok) return;
+        state.settings = await res.json();
+        const first = !state.settingsLoaded;
+        state.settingsLoaded = true;
+        if (first && state.activeView === 'settings') populateServerSettings();
     } catch (err) {
         console.error("Error fetching settings:", err);
     }
@@ -351,7 +388,7 @@ async function fetchSettings() {
 
 async function fetchStats() {
     try {
-        const res = await fetch(`${API_BASE}/stats?today=${getTodayISO()}`);
+        const res = await read(`/stats?today=${getTodayISO()}`);
         state.stats = await res.json();
     } catch (err) {
         console.error("Error fetching stats:", err);
@@ -745,8 +782,18 @@ function evaluateTaskQuery(task, queryStr) {
 }
 
 function populateSettingsForm() {
+    document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
+    populateServerSettings();
+}
+
+// Those kept on the server; its address is this device's own.
+function populateServerSettings() {
+    // Until they are read there is nothing of the user's to change, only defaults.
+    document.getElementById('settings-not-read').hidden = state.settingsLoaded;
+    for (const field of document.querySelectorAll('#settings-form .form-control:not(#setting-server-url)')) {
+        field.disabled = !state.settingsLoaded;
+    }
     if (state.settings) {
-        document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
         document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
         const ollamaUrl = document.getElementById('setting-ollama-url');
         ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
@@ -859,7 +906,8 @@ function onPopState() {
         if (overlays.length) pushOverlayEntry();
         return;
     }
-    const route = parseRoute(location.hash, state.projects);
+    // Before the projects have come, a project in the address is taken at its word.
+    const route = parseRoute(location.hash, state.projects.length ? state.projects : null);
     switchView(route.view, route.project, { history: 'replace' });
 }
 
@@ -2137,7 +2185,7 @@ function runFilterQuery() {
 async function fetchFilters() {
     let filters = null;
     try {
-        const res = await fetch(`${API_BASE}/filters`);
+        const res = await read('/filters');
         const body = res.ok && await res.json();
         if (Array.isArray(body)) filters = body;
     } catch (err) {
@@ -2754,7 +2802,7 @@ async function toggleTaskComplete(taskId) {
         completeTask(task);
         return;
     }
-    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}`),
+    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}&completed=false`),
         `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
 }
 
@@ -2765,8 +2813,7 @@ function completeTask(task) {
     if (Date.now() - lastCompletionAt < 350) return;
     lastCompletionAt = Date.now();
     commitPending(); // only one can be undone at a time
-    const archive = !state.settings || state.settings.auto_archive_completed !== false;
-    pendingAction = { task, archive, timer: setTimeout(commitPending, UNDO_MS) };
+    pendingAction = { task, timer: setTimeout(commitPending, UNDO_MS) };
     completing.add(pendingAction);
     state.tasks = applyPendingCompletion(state.tasks, pendingAction);
     renderTasksChanged(task.id);
@@ -2855,16 +2902,20 @@ async function sendCompletion(entry, keepalive) {
     setUnsent(id, { id, project, due_date });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
-    const url = entry.archive
+    if (!keepalive && !state.settingsLoaded) await fetchSettings();
+    // Not archived while the setting is unknown: that would move a task the user may want kept in place.
+    const archive = state.settingsLoaded && state.settings.auto_archive_completed !== false;
+    // Says what is wanted, so that a second try after a lost answer does not reopen the task.
+    const url = archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
-        : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}`;
-    // Toggling a task that was completed elsewhere meanwhile would reopen it.
-    let done = !entry.archive && entry.task.completed;
+        : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}&completed=true`;
+    // An older server flips it all the same, which would reopen a task completed elsewhere meanwhile.
+    let done = !archive && entry.task.completed;
     let nextDue = null; // of a recurring task
     let answered = true;
     try {
         if (!done) {
-            const res = await fetch(url, { method: 'POST', keepalive });
+            const res = await fetch(url, { method: 'POST', keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
@@ -2896,7 +2947,7 @@ async function sendCompletion(entry, keepalive) {
 }
 
 async function isGone(id) {
-    const res = await fetch(`${API_BASE}/tasks`);
+    const res = await read('/tasks');
     return res.ok && !(await res.json()).some(t => t.id === id);
 }
 
@@ -3060,7 +3111,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     let sections = ['Default'];
     if (projectName) {
         try {
-            const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`);
+            const res = await read(`/projects/${encodeURIComponent(projectName)}/sections`);
             const fetched = await res.json();
             if (Array.isArray(fetched) && fetched.length > 0) {
                 sections = fetched;
@@ -3101,6 +3152,14 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     select.value = selectedSection || 'Default';
 }
 
+// The form can be opened before the projects have come: then it offers those that are known of.
+function fillProjectSelect(chosen) {
+    const names = state.projects.length ? state.projects.map(p => p.name)
+        : [...new Set(['Inbox', ...state.tasks.map(t => t.project), ...(chosen ? [chosen] : [])])];
+    document.getElementById('task-input-project').replaceChildren(
+        ...names.map(name => new Option(name, name, false, name === chosen)));
+}
+
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     newForm('task');
     showFormError('task-form-error', '');
@@ -3132,15 +3191,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
-    projSelect.innerHTML = '';
-    state.projects.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = p.name;
-        opt.selected = project ? project === p.name
-            : state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
-        projSelect.appendChild(opt);
-    });
+    fillProjectSelect(project || state.activeProject);
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
@@ -3331,16 +3382,7 @@ async function openEditTaskModal(taskId) {
     document.getElementById('modal-comments-block').style.display = 'flex';
     renderModalComments();
     
-    // Populate projects select
-    const projSelect = document.getElementById('task-input-project');
-    projSelect.innerHTML = '';
-    state.projects.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = p.name;
-        opt.selected = task.project === p.name;
-        projSelect.appendChild(opt);
-    });
+    fillProjectSelect(task.project);
     
     // Fetch and populate sections dropdown based on the task's project
     await updateSectionsDropdownForProject(task.project, task.section || 'Default');
@@ -3999,13 +4041,22 @@ function setupEventListeners() {
         const newServerUrl = normalizeServerUrl(document.getElementById('setting-server-url').value);
         if (newServerUrl !== SERVER_URL) {
             if (newServerUrl && !await reachesServer(newServerUrl)) {
-                alert(`Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
+                // What has an @ may hold a password, which is not to be shown.
+                const typed = document.getElementById('setting-server-url').value;
+                alert(typed.includes('@')
+                    ? 'Cannot reach that address. Leave out any user name and password, up to the @. The address was not changed.'
+                    : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
             localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
+            return;
+        }
+        // The form holds defaults, which would replace what the server has.
+        if (!state.settingsLoaded) {
+            alert("The settings were not saved: they could not be read from the server yet. Try again once it is connected.");
             return;
         }
         

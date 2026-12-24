@@ -1,4 +1,7 @@
 #!/bin/bash
+# Stop at the first step that fails, and work here wherever it is started from
+set -e
+cd "$(dirname "$0")"
 
 # Color configuration
 RED='\033[0;31m'
@@ -8,7 +11,7 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0;37m' # No Color
 
-clear
+clear || true
 echo -e "${CYAN}========================================================${NC}"
 echo -e "${CYAN}             ATREUS ANDROID APK BUILDER                ${NC}"
 echo -e "${CYAN}========================================================${NC}"
@@ -80,6 +83,8 @@ echo -e "${BLUE}[3/4] Syncing front-end assets and plugins to Android...${NC}"
 npx cap sync
 # atreus://signed-in brings Google sign-in back to the app
 python3 scripts/android_deep_link.py
+# The sign-in token stays on this phone
+python3 scripts/android_no_backup.py
 
 # 4. Compilation Instructions
 echo -e ""

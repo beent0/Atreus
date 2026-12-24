@@ -24,6 +24,9 @@ def _is_past(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> bool:
 def set_completed(task_id: str, completed: bool = None, project: str = None):
     """Ticks or unticks a task, or flips it.
     Returns (the task or None, the next occurrence's date or None)."""
+    saved = vault_parser.find_saved(vault_parser.get_all_tasks(), task_id, project, project)
+    if saved and saved["completed"] == completed:  # sent twice, as after a lost answer
+        return saved, None
     task, next_due = vault_parser.set_completed(task_id, completed, project)
     if task:
         _log("completed" if task["completed"] else "uncompleted", task)
