@@ -3,6 +3,8 @@ import re
 
 import pytest
 
+from backend import upgrade
+
 NOTE = """# Inbox
 
 ## Tasks
@@ -154,3 +156,9 @@ def test_another_website_cannot_change_the_feed(client, note, method):
 def test_the_settings_answer_does_not_hold_the_token(client, note):
     token = turn_on(client)
     assert token not in client.get("/api/settings").text
+
+
+def test_the_address_can_be_closed_while_the_vault_is_read_only(client, note, monkeypatch):
+    turn_on(client)
+    monkeypatch.setattr(upgrade.status, "blocked", "older lines are left")
+    assert client.delete("/api/calendar-feed").status_code == 200
