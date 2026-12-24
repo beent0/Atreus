@@ -127,3 +127,25 @@ def test_renaming_moving_and_archiving_leave_an_h1_alone(vault):
 
     vp.archive_task("Inbox", "card01")
     assert path.read_text() == "## Strength\n# Reference\ntext\n"
+
+
+def test_a_kept_task_under_a_heading_that_stays_keeps_its_indentation(vault):
+    rest = "## Gym\nprose\n  - [ ] Read [section:: Later] ^read01\n    - note\n"
+    assert delete(vault, f"## Gym\n- [ ] Lift ^lift01\n# Reference\n{rest}") == f"# Reference\n{rest}"
+
+
+@pytest.mark.parametrize("name", ["", "%20"])
+def test_a_blank_section_cannot_be_deleted(client, vault, name):
+    text = "##\ntext\n- [ ] Run ^run001\n"
+    (vault / "Inbox.md").write_text(text)
+    assert client.delete(f"/api/projects/Inbox/sections/{name}").status_code == 400
+    assert (vault / "Inbox.md").read_text() == text
+
+
+@pytest.mark.parametrize("old, new", [("", "Gym"), (" ", "Gym"), ("Later", ""), ("Later", " \n")])
+def test_a_section_is_not_renamed_from_or_to_blank(client, vault, old, new):
+    text = "##\ntext\n## Later\n- [ ] Run ^run001\n"
+    (vault / "Inbox.md").write_text(text)
+    answer = client.put("/api/projects/Inbox/sections", json={"old_name": old, "new_name": new})
+    assert answer.status_code == 400
+    assert (vault / "Inbox.md").read_text() == text
