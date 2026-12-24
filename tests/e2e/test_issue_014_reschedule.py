@@ -24,6 +24,8 @@ def inbox_becomes(page, server, text):
 
 def open_sheet(page, view="inbox"):
     page.evaluate("view => switchView(view)", view)
+    if view == "matrix":  # the 2x2 has no row buttons: the opened box does (#264)
+        page.locator("#view-matrix .matrix-quadrant", has_text="Water the plants").locator(".quadrant-open").tap()
     page.locator(".view-content.active .task-item", has_text="Water the plants") \
         .get_by_role("button", name="Reschedule").tap()
     expect(page.locator("#reschedule-sheet")).to_be_visible()

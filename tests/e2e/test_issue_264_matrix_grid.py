@@ -126,6 +126,7 @@ def test_a_heading_opens_its_box_full_screen(matrix, size):
     expect(row.locator(".task-meta .date-tag")).to_be_visible()
     expect(row.get_by_role("button", name="More actions")).to_be_visible()
     assert box(page, "q1").bounding_box()["width"] >= page.viewport_size["width"] * 0.7
+    assert box(page, "q1").bounding_box()["height"] >= page.viewport_size["height"] * 0.65
     close = box(page, "q1").get_by_role("button", name="Close Do")
     expect(close).to_be_focused()
     at = close.bounding_box()

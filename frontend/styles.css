@@ -2475,6 +2475,14 @@ body {
     /* One box, the whole view: full rows, and the viewport scrolls them. */
     #view-matrix.box-open.active {
         height: auto;
+        min-height: 100%;
+    }
+    .box-open .matrix-row,
+    .box-open .matrix-quadrant {
+        flex: 1 0 auto;
+    }
+    .box-open .matrix-row {
+        flex-direction: column;
     }
     .box-open .matrix-axis-top,
     .box-open .matrix-axis-side,
