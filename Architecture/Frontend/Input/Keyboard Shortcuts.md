@@ -14,7 +14,7 @@ sources:
 | --- | --- |
 | `n` | opens the task form |
 | `/` | opens Filters & Tags with the query field focused |
-| `g` then `i`, `t`, `u`, `c`, `y`, `m`, `w` | Inbox, Today, Upcoming, Calendar, Year, Priority Matrix, Workload |
+| `g` then `i`, `t`, `u`, `c`, `y`, `m`, `w`, `r` | Inbox, Today, Upcoming, Calendar, Year, Priority Matrix, Workload, Weekly Review |
 | `g` then `f`, `a`, `b`, `s` | Filters & Tags, Archive, Backups, Settings |
 
 The second key must follow within 1.5 s. Nothing happens while typing in a field, with Ctrl, Meta or Alt held, or while an overlay is open ([[Views#Routes and Back]]).

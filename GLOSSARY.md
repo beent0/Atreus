@@ -2,6 +2,12 @@
 
 A single-user, self-hosted task manager and planner.
 
+## Tasks
+
+**Weekly Review**:
+A pass, started by hand, through the overdue, Inbox and undated tasks, one at a time.
+_Avoid_: Triage, check-in; it is not the yearly review
+
 ## Year planning
 
 **Year**:
