@@ -1723,7 +1723,7 @@ async function triggerRenameSection(projectName, oldName) {
 function triggerDeleteSection(projectName, sectionName) {
     const covers = t => t.project === projectName && (t.section || 'Default') === sectionName;
     const name = `\u201c${sectionName}\u201d`;
-    if (!confirm(`Delete the section ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    if (!confirm(`Delete the section ${name}, its ${countOf(state.tasks.filter(covers).length, 'task')} and any other text under its heading?`)) return;
     deleteWithUndo({
         url: `/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`,
         name: `the section ${name}`, covers, project: projectName, section: sectionName,
