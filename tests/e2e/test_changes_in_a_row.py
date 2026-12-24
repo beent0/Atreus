@@ -10,7 +10,15 @@ def app(server, open_page):
     (server.vault / "Inbox.md").write_text(
         "## Tasks\n- [ ] Water the plants [due:: 2026-03-10] ^plant1\n    - [ ] Fill the can ^can001\n")
     (server.vault / "Work.md").write_text("## Tasks\n- [ ] Plan ^plan01\n\n## Later\n- [ ] Rest ^rest01\n")
+    return open_still(open_page)
+
+
+def open_still(open_page):
+    """A page without live updates: a redraw just as Playwright presses a row loses the drag (#8)."""
     page = open_page(now="2026-03-09T12:00:00Z")
+    page.route_web_socket("**/ws", lambda socket: None)
+    page.reload()
+    expect(row(page, "Water the plants")).to_be_visible()
     page.held = []
     return page
 
@@ -109,8 +117,7 @@ def test_a_move_that_gives_a_new_id(server, open_page):
     # Both notes have the ID, so the task gets another one in Work.
     (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants [due:: 2026-03-10] ^same01\n")
     (server.vault / "Work.md").write_text("## Tasks\n- [ ] Plan [due:: 2026-03-11] ^same01\n")
-    page = open_page(now="2026-03-09T12:00:00Z")
-    page.held = []
+    page = open_still(open_page)
     task = upcoming(page)
     hold(page)
     task.drag_to(page.locator('.project-item[data-project="Work"]'))
