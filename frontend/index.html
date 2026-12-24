@@ -418,7 +418,7 @@
                             <div class="form-group-col">
                                 <label for="setting-server-url">Atreus Backend Server URL</label>
                                 <input type="text" id="setting-server-url" class="form-control" placeholder="e.g. http://192.168.1.100:8000">
-                                <span class="input-tip">Required only for Mobile APK, local WebView builds, or remote access. Leave blank to default to current page host.</span>
+                                <span class="input-tip">Needed in the Android app. In a browser, leave it empty: this page already comes from your server. Another address works only if that server lists this page's address in ATREUS_ALLOWED_ORIGINS.</span>
                             </div>
 
                             <p class="input-tip" id="settings-not-read" role="status" hidden>The settings below are only defaults: yours have not been read from the server yet. They can be changed once it is connected.</p>
@@ -426,19 +426,19 @@
                             <div class="form-group-col">
                                 <label for="setting-vault-path">Obsidian Vault Absolute Directory</label>
                                     <input type="text" id="setting-vault-path" class="form-control" placeholder="/home/user/vaults/Atreus">
-                                    <span class="input-tip">Leave empty to use default local workspace vault. Ensure this points to the directory containing your project .md files.</span>
+                                    <span class="input-tip" id="setting-vault-path-tip">The folder that holds your project .md files. Leave empty for ObsidianVault in the app's own folder.</span>
                             </div>
 
                             <div class="form-row">
                                 <div class="form-group-col">
                                     <label for="setting-ollama-url">Local Ollama API Service URL</label>
                                     <input type="text" id="setting-ollama-url" class="form-control" placeholder="http://localhost:11434">
-                                    <span class="input-tip" id="setting-ollama-url-tip">Ensure your local Ollama is active (`ollama serve`).</span>
+                                    <span class="input-tip" id="setting-ollama-url-tip">Ollama must be running there.</span>
                                 </div>
                                 <div class="form-group-col">
                                     <label for="setting-ollama-model">Ollama Model Name</label>
                                     <input type="text" id="setting-ollama-model" class="form-control" placeholder="e.g. llama3, mistral, gemma">
-                                    <span class="input-tip">Must be downloaded locally (`ollama run [model]`).</span>
+                                    <span class="input-tip">Download it first, on the machine Ollama runs on (`ollama pull [model]`).</span>
                                 </div>
                             </div>
 
@@ -526,27 +526,27 @@
                     <!-- Client App Installation Guide (Linux & Android integration) -->
                     <details class="card app-install-card">
                         <summary>
-                            <h3><i class="fa-solid fa-mobile-screen-button"></i> Homeserver Android & Linux Integration</h3>
+                            <h3><i class="fa-solid fa-mobile-screen-button"></i> Add Atreus to Your Phone or Desktop</h3>
                         </summary>
-                        <p class="card-desc">Since this app is served directly from your homeserver, it operates as a full Progressive Web App (PWA) with native-level integration.</p>
+                        <p class="card-desc">A browser can keep this web app beside your other apps. For the Android app itself, use App Version above.</p>
                         
                         <div class="install-guide-grid">
                             <div class="guide-box">
-                                <h4><i class="fa-brand fa-android"></i> Android Native App</h4>
+                                <h4><i class="fa-brand fa-android"></i> Android Home Screen</h4>
                                 <ol>
-                                    <li>Open your Chrome or Firefox browser on Android.</li>
-                                    <li>Navigate to your homeserver's address (e.g. <code>http://your-server-ip:8000/</code>).</li>
-                                    <li>Tap the three dots menu in Chrome, and select <strong>"Add to Home Screen"</strong> or <strong>"Install App"</strong>.</li>
-                                    <li>The app will install directly in your app drawer, launch in full screen (no browser address bar), and enable push notifications/reminders!</li>
+                                    <li>Open Chrome on Android.</li>
+                                    <li>Go to your server's address (e.g. <code>http://your-server-ip:8000/</code>).</li>
+                                    <li>Tap the three dots menu, and select <strong>"Add to Home Screen"</strong> or <strong>"Install App"</strong>.</li>
+                                    <li>At an <code>https</code> address it opens in full screen, like an app. At an <code>http</code> address it opens in the browser, or in a window with a small address bar.</li>
                                 </ol>
                             </div>
                             <div class="guide-box">
                                 <h4><i class="fa-brand fa-linux"></i> Linux Desktop App</h4>
                                 <ol>
                                     <li>Open Chrome, Edge, or Brave on your Linux machine.</li>
-                                    <li>Navigate to the local address (e.g. <code>http://localhost:8000/</code>).</li>
-                                    <li>Click the <strong>Install Icon</strong> in the right-hand corner of the address bar.</li>
-                                    <li>This registers a local <code>.desktop</code> entry, adding it to your application menu with full OS taskbar integrations!</li>
+                                    <li>Go to <code>http://localhost:8000/</code> if the server runs on this machine, or to its <code>https</code> address.</li>
+                                    <li>Click the <strong>Install Icon</strong> at the right of the address bar. Browsers do not show it for other <code>http</code> addresses.</li>
+                                    <li>Atreus is now in your application menu and opens in its own window.</li>
                                 </ol>
                             </div>
                         </div>
@@ -935,7 +935,7 @@
 
     <!-- Main JavaScript Logic -->
     <script src="auth.js?v=9"></script>
-    <script src="app.js?v=62"></script>
+    <script src="app.js?v=64"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=4"></script>

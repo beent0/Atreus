@@ -800,7 +800,11 @@ function populateServerSettings() {
         ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
         document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
             ? 'Set on the server. To change it here, require signing in and leave OLLAMA_URL unset.'
-            : 'Ensure your local Ollama is active (`ollama serve`).';
+            : 'Ollama must be running there. In Docker, localhost is the container: use http://host.docker.internal:11434 for Ollama on the same machine.';
+        document.getElementById('setting-vault-path').readOnly = Boolean(state.settings.vault_path_locked);
+        document.getElementById('setting-vault-path-tip').textContent = state.settings.vault_path_locked
+            ? 'Set on the server by OBSIDIAN_VAULT_PATH. In Docker, this is ./data/vault beside docker-compose.yml.'
+            : 'The folder that holds your project .md files. Leave empty for ObsidianVault in the app\'s own folder.';
         document.getElementById('setting-ollama-model').value = state.settings.ollama_model || 'llama3';
         document.getElementById('setting-week-start').value = state.settings.week_start || 'monday';
         document.getElementById('setting-task-sort').value = state.settings.task_sort_order || 'priority_then_due';
@@ -1767,7 +1771,7 @@ async function triggerRenameSection(projectName, oldName) {
 function triggerDeleteSection(projectName, sectionName) {
     const covers = t => t.project === projectName && (t.section || 'Default') === sectionName;
     const name = `\u201c${sectionName}\u201d`;
-    if (!confirm(`Delete the section ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    if (!confirm(`Delete the section ${name}, its ${countOf(state.tasks.filter(covers).length, 'task')} and any other text under its heading?`)) return;
     deleteWithUndo({
         url: `/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`,
         name: `the section ${name}`, covers, project: projectName, section: sectionName,
