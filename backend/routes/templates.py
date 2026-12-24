@@ -6,10 +6,10 @@ from typing import Dict
 from fastapi import APIRouter, HTTPException
 
 from backend.activity_db import log_action
-from backend.checks import require_project_name, require_visible_name
+from backend.checks import require_visible_name
 from backend.paths import templates_folder
 from backend.sync import trigger_broadcast_sync
-from backend.vault_parser import fenced_lines, one_writer, project_file, write_atomic
+from backend.vault_parser import _walk_visible, fenced_lines, one_writer, project_file, write_atomic
 
 router = APIRouter()
 
@@ -18,7 +18,7 @@ def export_template(data: Dict[str, str]):
     project_name = data.get("project_name")
     if not project_name:
         raise HTTPException(status_code=400, detail="Project name required")
-    require_project_name(project_name)
+    require_visible_name(project_name)
         
     src_file = project_file(project_name)
     
@@ -69,7 +69,7 @@ def list_templates():
         
     suffix = "_template.md"
     return sorted(os.path.relpath(os.path.join(root, f), templates_dir)[:-len(suffix)]
-                  for root, _, files in os.walk(templates_dir) for f in files if f.endswith(suffix))
+                  for root, _, files in _walk_visible(templates_dir) for f in files if f.endswith(suffix))
 
 @router.post("/api/templates/import")
 @one_writer
@@ -80,7 +80,7 @@ def import_template(data: Dict[str, str]):
     if not project_name or not template_name:
         raise HTTPException(status_code=400, detail="Project and Template names required")
     require_visible_name(project_name)
-    require_project_name(template_name)
+    require_visible_name(template_name, "template")
         
     templates_dir = templates_folder()
     tmpl_file = project_file(f"{template_name}_template", templates_dir)
