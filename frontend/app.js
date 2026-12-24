@@ -1518,6 +1518,7 @@ function renderTasksList(taskList, completed = []) {
                 // Enable dragging
                 item.draggable = true;
                 item.addEventListener('dragstart', (e) => {
+                if (depth > 3) item.style.marginLeft = `${84 + 8 * (depth - 3)}px`; // smaller steps, for a phone
                     e.dataTransfer.setData('text/plain', task.id);
                     e.dataTransfer.setData('source-project', task.project);
                     e.dataTransfer.setData('source-view', 'list');

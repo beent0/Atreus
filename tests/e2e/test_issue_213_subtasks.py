@@ -37,3 +37,11 @@ def test_a_subtask_listed_without_its_parent_is_not_indented(server, open_page):
     page.evaluate("openSavedFilter('deep')")
     page.wait_for_timeout(300)
     assert shown(page) == [("Alpha deep", 0)]
+
+
+def test_every_level_is_indented_more_than_the_one_above(server, open_page):
+    (server.vault / "Inbox.md").write_text(
+        "## Tasks\n" + "".join(f"{'    ' * n}- [ ] Level {n} ^level{n}\n" for n in range(7)))
+    page = open_page(ready="Level 6")
+    lefts = page.locator(".task-item").evaluate_all("rows => rows.map(r => parseFloat(getComputedStyle(r).marginLeft))")
+    assert lefts == sorted(set(lefts)) and len(lefts) == 7
