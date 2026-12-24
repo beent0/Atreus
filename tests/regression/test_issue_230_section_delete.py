@@ -69,9 +69,41 @@ def test_a_task_shown_in_the_section_from_elsewhere_goes_too(vault):
     assert delete(vault, text) == "## Tasks\n- [ ] Run ^run001\n  - [ ] Shoes [section:: Gym] ^shoe01\n"
 
 
-def test_two_headings_of_one_name_are_one_section(vault):
-    text = "## Gym\n- [ ] Lift ^lift01\n# Reference\ntext\n### Gym\n- [ ] Row ^row001\n## Later\n"
-    assert delete(vault, text) == "# Reference\ntext\n## Later\n"
+def test_text_under_a_later_heading_of_the_name_stays(vault):
+    text = ("# Monday\n## Notes\nMonday prose\n- [ ] A ^aaa001\n"
+            "# Tuesday\n## Notes\nTuesday prose, door code 4417\n- [ ] B ^bbb001\n  - note\n")
+    assert delete(vault, text, "Notes") == "# Monday\n# Tuesday\n## Notes\nTuesday prose, door code 4417\n"
+
+
+def test_a_later_heading_left_empty_goes(vault):
+    text = ("## Gym\n- [ ] Lift ^lift01\n# Reference\ntext\n- [ ] Run ^run001\n### Gym\n\n"
+            "  - [ ] Read [section:: Later] ^read01\n- [ ] Row ^row001\n\n## Later\n")
+    assert delete(vault, text) == ("# Reference\ntext\n- [ ] Run ^run001\n"
+                                   "- [ ] Read [section:: Later] ^read01\n## Later\n")
+
+
+def test_a_kept_task_keeps_its_line_endings(vault):
+    path = vault / "Inbox.md"
+    path.write_bytes(b"# Inbox\n## Gym\n  - [ ] Read [section:: Later] ^read01\r\n    - note\r\n## Later\n")
+    vp.delete_section("Inbox", "Gym")
+    assert path.read_bytes() == b"# Inbox\n- [ ] Read [section:: Later] ^read01\r\n  - note\r\n## Later\n"
+
+
+@pytest.mark.parametrize("heading", ["##\tLater", "###\tLater", "##", "###"])
+def test_a_tab_or_nothing_after_the_marks_is_a_heading_too(vault, heading):
+    rest = f"{heading}\ntext\n- [ ] Read ^read01\n"
+    assert delete(vault, f"## Gym\n- [ ] Lift ^lift01\n{rest}") == rest
+
+
+def test_a_heading_written_with_a_tab_is_found_by_every_operation(vault):
+    path = vault / "Inbox.md"
+    path.write_text("###\tGym\n- [ ] Lift ^lift01\n")
+    assert vp.get_project_sections("Inbox") == ["Gym"]
+    assert not vp.create_section("Inbox", "gym")
+    vp.add_task_to_file({"id": "new001", "title": "New", "project": "Inbox", "section": "Gym"})
+    assert path.read_text().count("Gym\n") == 1
+    assert vp.rename_section("Inbox", "Gym", "Strength")
+    assert path.read_text().startswith("### Strength\n")
 
 
 def test_default_leaves_tasks_without_a_heading(vault):

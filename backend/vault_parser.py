@@ -643,7 +643,8 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
 
 @one_writer
 def delete_section(project_name: str, section_name: str) -> bool:
-    """Deletes a section from the project file: its heading, the text under it and its tasks."""
+    """Deletes a section from the project file: its heading, the text under it and its tasks.
+    Text under a later heading of the same name stays, and so does that heading."""
     return _change_note(project_file(project_name), lambda note: note.delete_section(section_name))
 
 def _change_note(filepath: str, change) -> bool:
