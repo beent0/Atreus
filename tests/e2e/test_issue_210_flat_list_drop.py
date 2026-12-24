@@ -14,9 +14,9 @@ def app(server, open_page):
     return open_page()
 
 
-def drop(page, source, target):
+def drop(page, source, target, **options):
     page.evaluate("window.dropped = 0; document.addEventListener('dragend', () => { window.dropped++ })")
-    source.drag_to(target)
+    source.drag_to(target, **options)
     page.wait_for_function("window.dropped > 0")
     page.wait_for_timeout(400)
 
@@ -29,7 +29,7 @@ def test_a_drop_on_the_inbox_list(app, server):
 def test_a_drop_on_filter_results(app, server):
     app.evaluate("openSavedFilter('@shop')")
     expect(app.locator("#current-view-title")).to_have_text("Query Results")
-    drop(app, row(app, "Buy milk"), app.locator(".section-block"))
+    drop(app, row(app, "Buy milk"), app.locator(".section-block"), target_position={"x": 20, "y": 8})
     assert (server.vault / "Inbox.md").read_text() == NOTE
 
 
