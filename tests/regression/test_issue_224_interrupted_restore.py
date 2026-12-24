@@ -4,6 +4,7 @@ import zipfile
 
 import pytest
 
+from backend import upgrade
 from backend.routes import backups
 
 
@@ -269,13 +270,13 @@ def test_a_failed_conversion_is_undone(client, app_dirs, monkeypatch):
     with zipfile.ZipFile(app_dirs.backups / "b.zip", "w") as zipf:  # from before the fields
         zipf.writestr("Same.md", before["Same.md"])
         zipf.writestr("Other.md", "- [ ] old 📅 2026-02-02 ^bbb\n")
-    convert = backups.convert_vault
+    convert = upgrade.convert_vault
 
     def failing(*args, **kwargs):
         convert(*args, **kwargs)
         assert "[due::" in (app_dirs.vault / "Same.md").read_text()
         raise OSError("no")
-    monkeypatch.setattr(backups, "convert_vault", failing)
+    monkeypatch.setattr(upgrade, "convert_vault", failing)
     response = restore(client)
     assert response.status_code == 500
     assert "put back as it was" in response.json()["detail"]
