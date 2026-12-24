@@ -108,7 +108,7 @@ async function returnFromGoogle(url) {
         });
         const result = await response.json();
         if (!response.ok) {
-            document.getElementById('sign-in-error').textContent = result.detail;
+            document.getElementById('sign-in-error').textContent = whyRefused(result);
             return;
         }
         localStorage.removeItem(VERIFIER_KEY);
@@ -146,7 +146,7 @@ async function signIn(event) {
         });
         const result = await response.json();
         if (!response.ok) {
-            error.textContent = result.detail;
+            error.textContent = whyRefused(result);
             return;
         }
         if (SERVER_URL) localStorage.setItem(TOKEN_KEY, result.token);
