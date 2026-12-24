@@ -179,7 +179,7 @@ def _copies(path: str, name: str) -> list:
     return [_read(file) for file in files if os.path.isfile(file)]
 
 
-def _converted(path: str, name: str) -> set:
+def converted_lines(path: str, name: str) -> set:
     """The text of the task lines a conversion wrote in a note. Converting one again could
     read what it left in the title, such as the second of two priorities."""
     texts = set()
@@ -230,7 +230,7 @@ def _convert_note(path: str, name: str, file: str) -> bool:
             old = _read(file)
         except FileNotFoundError:
             return True  # removed meanwhile
-        new = convert_text(old.decode("utf-8"), _converted(path, name)).encode("utf-8")
+        new = convert_text(old.decode("utf-8"), converted_lines(path, name)).encode("utf-8")
         if new == old:
             return True
         if stale:  # the copy to keep is of the note as it is converted
@@ -275,7 +275,7 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
                 continue
             try:
                 old = _read(file)
-                new = convert_text(old.decode("utf-8"), _converted(path, name)).encode("utf-8")
+                new = convert_text(old.decode("utf-8"), converted_lines(path, name)).encode("utf-8")
             except (OSError, ValueError) as e:
                 said.append(f"{shown(name)} cannot be read, so its older task lines are not converted: {reason(e)}")
                 waiting.append(name)
@@ -333,7 +333,7 @@ def _older_lines(path: str, waiting: list) -> list:
             continue
         try:
             old = _read(os.path.join(path, name)).decode("utf-8")
-            new = convert_text(old, _converted(path, name))
+            new = convert_text(old, converted_lines(path, name))
         except (OSError, ValueError):
             continue
         found += [o.strip() for o, n in zip(old.splitlines(), new.splitlines()) if o != n]
