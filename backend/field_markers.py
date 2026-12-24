@@ -3,6 +3,9 @@
 This is the only place that still knows the emoji. An old line is read as it was read then,
 and written as it is written now. Each folder is converted once, which a hidden file in it
 records, so an emoji typed afterwards is text like any other.
+
+That file travels with the notes. The copies made for going back to an older version carry one
+that says they are not converted, so putting them back undoes the record too.
 """
 import os
 import re
@@ -10,10 +13,12 @@ import re
 from backend.vault_parser import (SECTION_TAG, _is_checkbox, _walk_visible, build_markdown_line,
                                   fenced_lines, is_note, vault_lock, write_atomic)
 
-# Hidden, so neither the app nor Obsidian shows it; backups keep it. It lists the notes
-# that could not be converted, to be tried again.
+# Hidden, so neither the app nor Obsidian shows it; backups keep it. Empty once all is
+# converted, or it lists the notes still to do. No file at all is the same as EVERY.
 DONE = ".atreus-fields"
-ORIGINALS = ".atreus-before-fields"  # each changed note as it was, which nothing rotates
+EVERY = "*"  # not converted: the notes named with it, or all of them
+ASK = "?"  # an older version wrote here since; only the user knows which emoji are fields
+ORIGINALS = ".atreus-before-fields"  # each changed note as it was; "-1", "-2" hold earlier ones
 
 # The head is the checkbox, kept as written; the ID is the last word.
 _LINE = re.compile(r"(\s*- \[.\]\]?\s*)(.*?)(\s*\^[^\s^]+)?(\s*)", re.DOTALL)
@@ -74,7 +79,7 @@ def convert_line(line: str) -> str:
             break
     else:
         written = field("priority")
-        priority = int(written) if written and written.isdigit() else 4
+        priority = int(written) if written and written.isdecimal() else 4
     # A rule with brackets cannot go inside a field. It was never one the app knew, so it stays.
     rule = None if re.search(r"🔁[^🎰📅🔺⭐🔵^\0]*[\[\]]", text) else take(r"🔁\ufe0f?\s*([^🎰📅🔺⭐🔵^\0]+)")
     recurring = rule[1].strip() if rule else field("repeat")
@@ -103,14 +108,21 @@ def convert_line(line: str) -> str:
     return head + written + (block_id or "") + end
 
 
-def convert_text(content: str) -> str:
+def _task_text(line: str):
+    """A task line without its checkbox and ID, which a note may gain or change."""
+    return _LINE.fullmatch(line)[2] if _is_checkbox(line) else None
+
+
+def convert_text(content: str, converted=frozenset()) -> str:
+    """The note with its task lines converted, except those whose text is in `converted`."""
     lines = content.splitlines(keepends=True)
     fenced = fenced_lines(content.splitlines())
-    converted = []
+    result = []
     for i, line in enumerate(lines):
         body = line.rstrip("\r\n")
-        converted.append(line if i in fenced else convert_line(body) + line[len(body):])
-    return "".join(converted)
+        keep = i in fenced or _task_text(body) in converted
+        result.append(line if keep else convert_line(body) + line[len(body):])
+    return "".join(result)
 
 
 def _notes(path: str):
@@ -124,56 +136,177 @@ def _notes(path: str):
                     yield os.path.relpath(os.path.join(root, name), path)
 
 
-def convert_vault(path: str, back_up, force: bool = False) -> None:
+def reason(error: Exception) -> str:
+    if isinstance(error, UnicodeDecodeError):
+        return "it is not UTF-8 text"
+    return getattr(error, "strerror", None) or str(error) or repr(error)
+
+
+def _read(file: str) -> bytes:
+    with open(file, "rb") as f:
+        return f.read()
+
+
+def _read_list(folder: str) -> list:
+    try:
+        return [n for n in os.fsdecode(_read(os.path.join(folder, DONE))).split("\n") if n]
+    except FileNotFoundError:
+        return [EVERY]
+
+
+def _write_list(folder: str, names: list):
+    content = os.fsencode("".join(f"{name}\n" for name in names))
+    file = os.path.join(folder, DONE)
+    if not os.path.exists(file) or _read(file) != content:
+        write_atomic(file, content)
+
+
+def _copies(path: str, name: str) -> list:
+    """The contents of a note as conversions found it."""
+    files = [os.path.join(path, folder, name) for folder in os.listdir(path) if folder.startswith(ORIGINALS)]
+    return [_read(file) for file in files if os.path.isfile(file)]
+
+
+def _converted(path: str, name: str) -> set:
+    """The text of the task lines a conversion wrote in a note. Converting one again could
+    read what it left in the title, such as the second of two priorities."""
+    texts = set()
+    for copy in _copies(path, name):
+        old = copy.decode("utf-8").splitlines()
+        new = convert_text(copy.decode("utf-8")).splitlines()
+        texts |= {_task_text(n) for o, n in zip(old, new) if o != n}
+    return texts
+
+
+def _put_back(path: str):
+    """Notes that are again exactly as they were before their conversion."""
+    originals = os.path.join(path, ORIGINALS)
+    for root, _, names in os.walk(originals):
+        for name in names:
+            name = os.path.relpath(os.path.join(root, name), originals)
+            file = os.path.join(path, name)
+            if is_note(name) and os.path.isfile(file) and os.access(file, os.R_OK) \
+                    and _read(file) == _read(os.path.join(originals, name)):
+                yield name
+
+
+def _free_folder(path: str) -> str:
+    number = 1
+    while os.path.lexists(os.path.join(path, f"{ORIGINALS}-{number}")):
+        number += 1
+    return os.path.join(path, f"{ORIGINALS}-{number}")
+
+
+def _keep_original(path: str, name: str, content: bytes):
+    file = os.path.join(path, ORIGINALS, name)
+    if os.path.exists(file):  # the first copy is the one worth having
+        if content in _copies(path, name):
+            return
+        file = os.path.join(_free_folder(path), name)
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    write_atomic(file, content)
+
+
+def convert_vault(path: str, back_up, force: bool = False) -> list:
     """Converts the notes under `path`, unless that was done before and `force` is not set.
-    `back_up` is called before the first change; if it fails, nothing is changed. A note
-    that cannot be read or written is named and tried again the next time."""
-    done = os.path.join(path, DONE)
+
+    Returns what the user should know, such as a note that has to wait and is tried again
+    the next time. `back_up` is called before the first change. If it fails, the copy that is
+    made of each note is the way back. Raises if the folder cannot be written: some or all
+    notes are then as they were, and the next call goes on from there."""
+    said = []
     with vault_lock:
         if not os.path.isdir(path):
-            return
-        names = None
-        if os.path.exists(done) and not force:
-            with open(done, encoding="utf-8") as f:
-                names = f.read().splitlines()
+            return said
+        state = [EVERY] if force else _read_list(path)
+        fresh = EVERY in state
+        ask = [ASK] if ASK in state else []
+        names = [name for name in state if name not in (EVERY, ASK)]
+        if fresh:
+            names = names or list(_notes(path))
+        else:
+            names += [name for name in _put_back(path) if name not in names]
             if not names:
-                return
+                return said
         changes, waiting = [], []
-        for name in _notes(path) if names is None else names:
+        for name in names:
             file = os.path.join(path, name)
             if not os.path.lexists(file):
                 continue
             try:
-                with open(file, "rb") as f:
-                    old = f.read().decode("utf-8")
-            except (OSError, UnicodeDecodeError) as e:
-                print(f"Cannot read {file}, so its task lines are not converted: {e}")
+                old = _read(file)
+                new = convert_text(old.decode("utf-8"), _converted(path, name)).encode("utf-8")
+            except (OSError, ValueError) as e:
+                said.append(f"{name} cannot be read, so its older task lines are not converted: {reason(e)}")
                 waiting.append(name)
                 continue
-            new = convert_text(old)
             if new == old:
                 continue
-            if os.access(file, os.W_OK):
+            if os.access(file, os.W_OK) and os.access(os.path.dirname(os.path.realpath(file)), os.W_OK):
                 changes.append((name, file, old, new))
             else:
-                print(f"{file} is read-only, so its task lines are not converted")
+                said.append(f"{name} is read-only, so its older task lines are not converted.")
                 waiting.append(name)
-        # A zip does not walk into a linked archive, so there may be nothing for it to take.
-        linked = os.path.islink(os.path.join(path, "Archive"))
-        if back_up and any(not (linked and name.startswith("Archive" + os.sep)) for name, *_ in changes):
-            back_up(prefix="pre_fields_")
-        # What is left to do is written down as it goes, so that a conversion cut short
-        # never reads a line it has already written.
         left = waiting + [name for name, *_ in changes]
         if changes:
-            write_atomic(done, "".join(f"{name}\n" for name in left))
+            originals = os.path.join(path, ORIGINALS)
+            if fresh:
+                _write_list(path, state)  # the zip takes it along
+                # A zip does not walk into a linked archive, so there may be nothing for it to take.
+                linked = os.path.islink(os.path.join(path, "Archive"))
+                if back_up and any(not (linked and name.startswith("Archive" + os.sep)) for name, *_ in changes):
+                    try:
+                        back_up(prefix="pre_fields_")
+                    except Exception as e:
+                        said.append("Your older task lines were converted, but the backup zip for that failed: "
+                                    f"{reason(e)}. The notes as they were are in {ORIGINALS} in the vault.")
+                if os.path.exists(originals):  # from an earlier conversion, since undone
+                    os.rename(originals, _free_folder(path))
+            # What is left to do is written down as it goes, so that a conversion cut short
+            # goes on where it stopped.
+            _write_list(path, ask + left)
+            os.makedirs(originals, exist_ok=True)
+            listed = _read_list(originals)
+            _write_list(originals, [EVERY] + sorted({*listed, *left} - {EVERY}))
         for name, file, old, new in changes:
-            original = os.path.join(path, ORIGINALS, name)
-            os.makedirs(os.path.dirname(original), exist_ok=True)
-            if not os.path.exists(original):  # the first copy is the one worth having
-                write_atomic(original, old.encode("utf-8"))
-            write_atomic(file, new.encode("utf-8"))
+            try:
+                _keep_original(path, name, old)
+                write_atomic(file, new)
+            except PermissionError as e:
+                said.append(f"{name} cannot be written, so its older task lines are not converted: {reason(e)}")
+                continue
             left.remove(name)
-            write_atomic(done, "".join(f"{name}\n" for name in left))
-        if not changes:
-            write_atomic(done, "".join(f"{name}\n" for name in waiting))
+            _write_list(path, ask + left)
+        _write_list(path, ask + left)
+    return said
+
+
+def _older_lines(path: str, waiting: list) -> list:
+    """The task lines, as written, that a conversion would change, but for notes that wait for one."""
+    found = []
+    for name in _notes(path):
+        if name in waiting:
+            continue
+        try:
+            old = _read(os.path.join(path, name)).decode("utf-8")
+            new = convert_text(old, _converted(path, name))
+        except (OSError, ValueError):
+            continue
+        found += [o.strip() for o, n in zip(old.splitlines(), new.splitlines()) if o != n]
+    return found
+
+
+def ask_about_older_lines(path: str, ask: bool = None) -> list:
+    """Records whether the user still has to say what the emoji in the vault are, which `ask`
+    changes. Returns the lines in question."""
+    with vault_lock:
+        if not os.path.isdir(path):
+            return []
+        state = _read_list(path)
+        if ask is None:
+            ask = ASK in state
+        names = [name for name in state if name != ASK]
+        lines = _older_lines(path, names) if ask else []
+        if EVERY not in state:
+            _write_list(path, ([ASK] if lines else []) + names)
+        return lines

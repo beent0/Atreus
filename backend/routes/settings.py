@@ -5,10 +5,9 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend import auth
+from backend import auth, upgrade
 from backend.activity_db import get_setting, set_setting
 from backend.checks import require_vault_dir
-from backend.field_markers import convert_vault
 from backend.routes.backups import create_zip_backup
 from backend.sync import trigger_broadcast_sync
 
@@ -61,7 +60,7 @@ def save_settings(settings: SettingsModel):
             set_setting("obsidian_vault_path", path)
             if path:  # a vault newly pointed at may hold older lines
                 try:
-                    convert_vault(path, create_zip_backup)
+                    upgrade.switch_vault(path, create_zip_backup)
                 except Exception:
                     set_setting("obsidian_vault_path", previous)
                     raise

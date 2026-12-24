@@ -78,7 +78,30 @@ def log_action(action: str, task_id: str, task_title: str, project: str, details
             "INSERT INTO activity_log (action, task_id, task_title, project, details) VALUES (?, ?, ?, ?, ?)",
             (action, task_id, task_title, project, details_str)
         )
+        # Unless something before it is still unseen
+        cursor.execute(
+            "UPDATE system_settings SET value = ? WHERE key = ? AND CAST(value AS INTEGER) = "
+            "(SELECT COALESCE(MAX(id), 0) FROM activity_log WHERE id < ?)",
+            (cursor.lastrowid, SEEN, cursor.lastrowid)
+        )
         conn.commit()
+
+# The last entry this version logged or has dealt with. A version from before it leaves the
+# setting alone, so what that version logged comes after it.
+SEEN = "activity_seen"
+
+def unseen_actions(path: str = None) -> list:
+    """The (action, title) that a version without `SEEN` logged after one with it, oldest
+    first, in this database or a copy of it."""
+    with closing(sqlite3.connect(path or DB_PATH)) as db:
+        seen = db.execute("SELECT value FROM system_settings WHERE key = ?", (SEEN,)).fetchone()
+        return db.execute("SELECT action, task_title FROM activity_log WHERE id > ? ORDER BY id",
+                          (int(seen[0]),)).fetchall() if seen else []
+
+def mark_actions_seen():
+    with get_db() as conn:
+        conn.execute("INSERT OR REPLACE INTO system_settings (key, value) "
+                     "SELECT ?, COALESCE(MAX(id), 0) FROM activity_log", (SEEN,))
 
 def get_activity_log(limit: int = 50):
     """Retrieves the recent activity log."""

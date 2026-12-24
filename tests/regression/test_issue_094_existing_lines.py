@@ -71,15 +71,15 @@ def test_a_vault_with_nothing_to_convert_needs_no_backup(app_dirs):
     assert not list(app_dirs.backups.glob("*.zip"))
 
 
-def test_nothing_is_converted_if_the_backup_fails(vault):
+def test_if_the_backup_fails_the_copy_of_each_note_is_the_way_back(vault):
     (vault / "Inbox.md").write_text("- [ ] Run 📅 2026-03-04 ^a\n")
 
     def fail(**kwargs):
         raise OSError("disk full")
 
-    with pytest.raises(OSError):
-        convert_vault(str(vault), fail)
-    assert "📅" in read(vault)
+    [said] = convert_vault(str(vault), fail)
+    assert "disk full" in said
+    assert "[due::" in read(vault) and "📅" in read(vault, ".atreus-before-fields/Inbox.md")
 
 
 def test_restoring_an_older_backup_converts_it(client, app_dirs):

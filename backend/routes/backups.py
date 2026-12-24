@@ -1,6 +1,7 @@
 """Zip backups of the vault: made by hand, on startup and daily, and restored."""
 import asyncio
 import os
+import secrets
 import tempfile
 import zipfile
 from datetime import datetime
@@ -8,10 +9,10 @@ from typing import Dict
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from backend import paths
+from backend import paths, upgrade
 from backend.activity_db import copy_db, get_setting, log_action
 from backend.checks import require_vault_dir
-from backend.field_markers import DONE, convert_vault
+from backend.field_markers import DONE
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
     StaleTask, delete_notes, get_vault_path, is_note, one_writer, outlasts_the_notes, write_atomic
@@ -39,6 +40,8 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
     if all(os.path.basename(f) == DONE for f in files):
         raise RuntimeError("Nothing to back up: the vault is empty")
+    if prefix == "pre_fields_":  # an attachment that cannot be read must not stop an upgrade
+        files = [f for f in files if os.path.isfile(f) and os.access(f, os.R_OK)]
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
     
@@ -49,10 +52,12 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     while os.path.exists(os.path.join(BACKUP_DIR, zip_filename)):  # never overwrite a backup
         number += 1
         zip_filename = f"{prefix}backup_{timestamp}_{number}.zip"
-    zip_path = os.path.join(BACKUP_DIR, zip_filename)
+    # Named as a backup only once it is whole, in case the server is stopped
+    partial = os.path.join(BACKUP_DIR, f".atreus-{secrets.token_hex(8)}.tmp")
     
     try:
-        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+        # Not strict: a zip cannot hold a date before 1980, and such a file gets that year
+        with zipfile.ZipFile(partial, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as zipf:
             for filepath in files:
                 name = os.path.relpath(filepath, vault_path)
                 if name != DB_ENTRY:
@@ -61,9 +66,10 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
                 copy = os.path.join(folder, "activity.db")
                 copy_db(copy)
                 zipf.write(copy, DB_ENTRY)
-    except Exception:
-        os.remove(zip_path)  # half a backup is not one
-        raise
+        os.replace(partial, os.path.join(BACKUP_DIR, zip_filename))
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
                 
     # Keep the newest 10 of each kind, so automatic ones never push out manual ones
     backups = sorted(
@@ -155,7 +161,7 @@ def put_notes_back(vault_path: str, snapshot_path: str):
     delete_notes(vault_path)
     with zipfile.ZipFile(snapshot_path) as zipf:
         for name in zipf.namelist():
-            if is_note(name):
+            if is_note(name) or name == DONE:
                 extract_atomic(zipf, name, vault_path)
 
 @router.post("/api/backups/restore")
@@ -200,10 +206,9 @@ def restore_backup(data: Dict[str, str]):
             for name in zipf.namelist():
                 if name != DB_ENTRY:
                     extract_atomic(zipf, name, vault_path)
-            older = DONE not in zipf.namelist()
 
-        if older:  # its lines are from before the fields; the snapshot above is the way back
-            convert_vault(vault_path, None, force=True)
+        # Its lines may be from before the fields; the snapshot above is the way back
+        upgrade.after_restore(zip_path, DB_ENTRY)
 
         log_action("backup_restored", "", filename, "Backups")
         trigger_broadcast_sync()
