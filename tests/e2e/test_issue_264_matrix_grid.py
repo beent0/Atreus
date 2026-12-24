@@ -1,4 +1,5 @@
 """The Priority Matrix is a 2x2 on every screen, with labelled axes (#264)."""
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -222,3 +223,152 @@ def test_other_views_have_no_move_to_a_box(matrix):
         .get_by_role("button", name="More actions").click()
     expect(page.locator("#custom-context-menu [data-action='edit']")).to_be_visible()
     expect(page.locator("#custom-context-menu [data-action^='box-']")).to_have_count(0)
+
+
+class Finger:
+    def __init__(self, page):
+        self.page = page
+        self.cdp = page.context.new_cdp_session(page)
+        self.at = None
+
+    def send(self, kind, *points):
+        self.cdp.send("Input.dispatchTouchEvent",
+                      {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in points]})
+
+    def down(self, locator):
+        at = locator.bounding_box()
+        self.at = (at["x"] + min(at["width"] / 2, 60), at["y"] + at["height"] / 2)
+        self.send("touchStart", self.at)
+
+    def move(self, to, steps=8):
+        (x0, y0), (x1, y1) = self.at, to
+        for i in range(1, steps + 1):
+            self.send("touchMove", (x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps))
+        self.at = to
+
+    def hold(self):
+        self.page.wait_for_timeout(700)
+
+    def up(self):
+        self.send("touchEnd")
+
+    def cancel(self):
+        self.send("touchCancel")
+
+
+def middle(locator):
+    at = locator.bounding_box()
+    return at["x"] + at["width"] / 2, at["y"] + at["height"] / 2
+
+
+def title(page, quadrant, text):
+    return box(page, quadrant).locator(".task-title", has_text=text)
+
+
+def lift(page, text="Water the plants", quadrant="q4"):
+    finger = Finger(page)
+    finger.down(title(page, quadrant, text))
+    finger.hold()
+    expect(page.locator(".matrix-ghost")).to_be_visible()
+    return finger
+
+
+def nothing_left_over(page):
+    expect(page.locator(".matrix-ghost, #view-matrix .dragging, #view-matrix .drag-over")).to_have_count(0)
+
+
+def test_a_long_press_drags_a_task_to_another_box(matrix, server):
+    page = matrix()
+    finger = lift(page)
+    expect(page.locator(".matrix-ghost")).to_contain_text("Water the plants")
+    finger.move(middle(box(page, "q1")))
+    expect(box(page, "q1")).to_have_class(re.compile("drag-over"))
+    finger.up()
+    toast = page.locator("#undo-toast")
+    expect(toast).to_contain_text("Changed “Water the plants”: priority 2, due Today")
+    eventually(page, lambda: "[due:: 2026-03-04] [priority:: 2] ^plant1" in inbox(server))
+    nothing_left_over(page)
+    expect(page.locator("#task-modal")).to_be_hidden()
+    toast.get_by_role("button", name="Undo").tap()
+    eventually(page, lambda: BEFORE in inbox(server))
+
+
+def test_a_drag_is_refused_like_a_drop(matrix, server):
+    page = matrix()
+    before = inbox(server)
+    finger = lift(page, "File taxes", "q1")
+    finger.move(middle(box(page, "q4")))
+    finger.up()
+    expect(page.locator("#undo-toast-text")).to_contain_text("stays priority 1")
+    assert inbox(server) == before
+
+
+def test_a_long_press_let_go_in_place_opens_the_menu(matrix):
+    page = matrix()
+    finger = lift(page)
+    finger.up()
+    expect(page.locator("#custom-context-menu [data-action='box-q1']")).to_be_visible()
+    expect(page.locator("#task-modal")).to_be_hidden()
+    nothing_left_over(page)
+
+
+def test_a_swipe_on_a_task_still_scrolls_its_box(matrix, server):
+    page = matrix()
+    before = inbox(server)
+    finger = Finger(page)
+    finger.down(title(page, "q4", "Someday 5"))
+    finger.move((finger.at[0], finger.at[1] - 150))
+    finger.up()
+    eventually(page, lambda: page.locator("#quadrant-q4-tasks").evaluate("f => f.scrollTop") > 0)
+    expect(page.locator(".matrix-ghost, #custom-context-menu:visible")).to_have_count(0)
+    assert inbox(server) == before
+
+
+@pytest.mark.parametrize("how", ["touchcancel", "escape", "redraw", "second finger"])
+def test_a_drag_can_be_cancelled(matrix, server, how):
+    page = matrix()
+    before = inbox(server)
+    finger = lift(page)
+    finger.move(middle(box(page, "q1")))
+    if how == "touchcancel":
+        finger.cancel()
+    elif how == "escape":
+        page.keyboard.press("Escape")
+    elif how == "redraw":
+        page.evaluate("renderActiveView()")
+    else:
+        finger.send("touchStart", finger.at, (20, 300))
+    nothing_left_over(page)
+    if how != "touchcancel":
+        finger.up()
+    page.wait_for_timeout(300)
+    assert inbox(server) == before
+    expect(page.locator("#task-modal")).to_be_hidden()
+    expect(page.locator("#custom-context-menu")).to_be_hidden()
+
+
+def test_the_next_drag_works_after_a_cancel(matrix, server):
+    page = matrix()
+    lift(page).cancel()
+    finger = lift(page)
+    finger.move(middle(box(page, "q2")))
+    finger.up()
+    eventually(page, lambda: "[priority:: 2] ^plant1" in inbox(server))
+
+
+def test_the_browsers_own_long_press_menu_stays_away(matrix):
+    page = matrix()
+    finger = Finger(page)
+    finger.down(title(page, "q4", "Water the plants"))
+    # What a phone set to a short long press sends before ours is due.
+    title(page, "q4", "Water the plants").dispatch_event("contextmenu")
+    expect(page.locator(".matrix-ghost")).to_be_visible()
+    expect(page.locator("#custom-context-menu")).to_be_hidden()
+    finger.cancel()
+
+
+def test_a_mouse_still_drags_on_a_screen_that_also_takes_touch(matrix, server):
+    page = matrix(1280, 800, touch=False)
+    card = box(page, "q4").locator(".task-item", has_text="Water the plants")
+    card.drag_to(box(page, "q1"))
+    expect(page.locator("#undo-toast")).to_contain_text("Changed “Water the plants”")

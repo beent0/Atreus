@@ -974,6 +974,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
     closeDrawer();
+    cancelTouchDrag();
     closeMatrixBox();
     if (viewName !== 'year') leaveYear();
     writeEntry(routeHash({ view: viewName, project: project_name }), mode);
@@ -2604,7 +2605,119 @@ function setupMatrixBoxes() {
     }, true);
 }
 
+// ----------------- Long press and drag -----------------
+// Touch screens drag by holding a task: a swipe still scrolls, and a tap still edits or ticks.
+const LONG_PRESS_MS = 450; // ahead of the browser's own long press
+const PRESS_SLOP_PX = 10;  // further than this before then is a swipe
+let touchDrag = null;      // {taskId, card, x, y, timer, ghost, moved, over}
+let liftedCard = null;     // held long enough: letting go of it is no tap, even once cancelled
+
+function setupTouchDrag(card, taskId) {
+    card.addEventListener('touchstart', (e) => {
+        cancelTouchDrag();
+        liftedCard = null;
+        // An opened box has nowhere to drag to, and the buttons keep their own presses.
+        if (e.touches.length !== 1 || openedBox() || e.target.closest('button')) return;
+        card.draggable = false; // or the browser starts a drag of its own
+        const { clientX: x, clientY: y } = e.touches[0];
+        touchDrag = { taskId, card, x, y, timer: setTimeout(liftTask, LONG_PRESS_MS) };
+    }, { passive: true });
+    // On the card itself: a redraw takes it off the page, and its touches go nowhere else.
+    card.addEventListener('touchmove', moveTouchDrag, { passive: false });
+    card.addEventListener('touchend', dropTouchDrag);
+    card.addEventListener('touchcancel', () => {
+        liftedCard = null;
+        cancelTouchDrag();
+    });
+}
+
+function liftTask() {
+    clearTimeout(touchDrag.timer);
+    const { card, x, y } = touchDrag;
+    liftedCard = card;
+    card.classList.add('dragging');
+    const ghost = document.createElement('div');
+    ghost.className = 'matrix-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.textContent = card.querySelector('.task-title').textContent.trim();
+    document.body.append(ghost);
+    touchDrag.ghost = ghost;
+    placeGhost(x, y);
+}
+
+// Above the finger, which would hide it.
+function placeGhost(x, y) {
+    const { ghost } = touchDrag;
+    const left = Math.min(Math.max(x - ghost.offsetWidth / 2, 8), window.innerWidth - ghost.offsetWidth - 8);
+    ghost.style.left = `${left}px`;
+    ghost.style.top = `${y - ghost.offsetHeight - 24}px`;
+}
+
+function moveTouchDrag(e) {
+    if (!touchDrag) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    const far = Math.hypot(x - touchDrag.x, y - touchDrag.y) > PRESS_SLOP_PX;
+    if (!touchDrag.ghost) {
+        if (far) cancelTouchDrag();
+        return;
+    }
+    e.preventDefault(); // or the box scrolls under the finger
+    touchDrag.moved = touchDrag.moved || far;
+    placeGhost(x, y);
+    const over = document.elementFromPoint(x, y)?.closest('#view-matrix .matrix-quadrant') || null;
+    if (over === touchDrag.over) return;
+    touchDrag.over?.classList.remove('drag-over');
+    over?.classList.add('drag-over');
+    touchDrag.over = over;
+}
+
+function dropTouchDrag(e) {
+    const lifted = liftedCard === e.currentTarget;
+    if (lifted) e.preventDefault(); // no click follows
+    liftedCard = null;
+    const drag = touchDrag;
+    cancelTouchDrag();
+    if (!lifted || !drag) return;
+    const task = state.tasks.find(t => t.id === drag.taskId);
+    if (!task) return;
+    const { clientX, clientY } = e.changedTouches[0];
+    // Held and let go where it was: the menu, as a long press gives elsewhere.
+    if (!drag.moved) showTaskContextMenu({ type: 'contextmenu', clientX, clientY }, task.id);
+    else if (drag.over && !drag.over.contains(drag.card)) moveToQuadrant(task, drag.over.dataset.quadrant);
+}
+
+function cancelTouchDrag() {
+    if (!touchDrag) return;
+    const { card, timer, ghost, over } = touchDrag;
+    clearTimeout(timer);
+    ghost?.remove();
+    over?.classList.remove('drag-over');
+    card.classList.remove('dragging');
+    card.draggable = true;
+    touchDrag = null;
+}
+
+function setupTouchDragCancels() {
+    // Captured, ahead of the menu's and the dialogs' own handlers.
+    document.addEventListener('contextmenu', (e) => {
+        if (!touchDrag && !liftedCard) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (touchDrag && !touchDrag.ghost) liftTask(); // a phone set to a short long press
+    }, true);
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !touchDrag?.ghost) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cancelTouchDrag();
+    }, true);
+    document.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 1) cancelTouchDrag();
+    }, { capture: true, passive: true });
+}
+
 function renderPriorityMatrix() {
+    cancelTouchDrag(); // the row being dragged is about to be replaced
     const todayStr = getTodayISO();
     
     // Filter active (uncompleted) tasks
@@ -2706,6 +2819,7 @@ function renderPriorityMatrix() {
             `;
             
             bindTaskItem(card, task);
+            setupTouchDrag(card, task.id);
             flowEl.appendChild(card);
         });
         flowEl.scrollTop = scrolled;
@@ -3782,6 +3896,7 @@ function setupEventListeners() {
     setupDrawerSwipe();
     setupRescheduleSheet();
     setupMatrixBoxes();
+    setupTouchDragCancels();
     setupYear();
     document.addEventListener('keydown', handleShortcut);
     

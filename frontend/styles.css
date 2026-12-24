@@ -2389,6 +2389,33 @@ body {
     display: none; /* a full row says it on its date chip */
 }
 
+/* A held task is being picked up, not its text selected. */
+@media (pointer: coarse) {
+    .matrix-task {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+}
+
+.matrix-ghost {
+    position: fixed;
+    z-index: 10001;
+    max-width: min(260px, 70vw);
+    padding: 10px 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--accent);
+    border-radius: var(--border-radius-md);
+    box-shadow: 0 6px 20px var(--accent-glow);
+    pointer-events: none; /* the box under it is what is asked for */
+}
+
 .quadrant-open,
 .quadrant-close {
     display: none; /* a phone's: a wide screen shows every box in full */
