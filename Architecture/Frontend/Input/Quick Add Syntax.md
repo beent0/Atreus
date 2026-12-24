@@ -22,7 +22,7 @@ Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, 
 
 ## Preview
 
-While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, project, section and labels, with the year of a date outside this one, and a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
+While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, time estimate, project, section and labels, with the year of a date outside this one, and a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
 
 - `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: the words for it stay in the title. Typed tags join the labels already in the form.
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
@@ -39,6 +39,7 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | `{2026-12-25}`, `{friday}`, `{in 3 days}` (a day only; a typed time is the task's one time) | hard deadline on that date, apart from the due date |
 | `2026-12-20` | due date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
+| `for 30m`, `for 2h`, `for 1h30m`, `for 1.5 hours` at the end | time estimate |
 | `p1` to `p4` | priority |
 | `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
 | `today`, `tomorrow`, `in 3 days`, `in 2 weeks`, `next week` | due date |
@@ -51,6 +52,8 @@ In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; 
 The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
 The syntax follows Todoist, without its reminders and assignees. A `/word` that is no section of the project is text, and so is a day a month does not have. Names of months are English. Only `20xx` after the day is a year, so in `jan 5 1200 euros` the amount stays in the title. Where two readings overlap, the one that starts first counts: `30 march 8 people` is 30 March. `today`, `tomorrow`, `in 3 days` and `next week` are read before a month date (`gift today for Jan 5 party`), and a weekday after it (`monday march 30`). `may` in lowercase after a plain day is a verb when a word follows (`2 may attend`); `2 May` and `2nd may` are dates.
+
+A time estimate is read last, so only what other shortcuts leave behind may not follow it: `for 30m tomorrow` is read, `for 2h exam` is not. It needs `for` and a unit, a single `m` or `h` with no space (`for 5 m` is metres), and at most 24 hours. `Ask for 500m` is still read; quotes undo it.
 
 `/Section` is matched against the names `GET /api/projects` sends, and no section is created. A section does not go along when a `#Project` moves the task, and a `/Section` typed before its project is picked by hand is read then, unless nothing else is in the title. The whole word is tried before its closing punctuation is dropped, so `/done!` finds `Done!`. No emoji and no word such as `deadline` is read. Braces that hold no date (`{name}`) are text.
 

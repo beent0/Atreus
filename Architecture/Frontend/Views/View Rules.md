@@ -8,6 +8,7 @@ sources:
 # View rules
 
 - **Today**: incomplete tasks due today or earlier. With anything overdue the list splits into Overdue (in the chosen sort order) and Today; today's tasks run by the time set (`timeOfDay`), those without one last. A row due today does not repeat the date. Overdue's "Move all to today" changes the due date of each and can be undone. The two groups are not drop targets.
+- **Time estimates** (`durationTag`, `totalDuration`): rows, and the archive's, show what the line says. A total adds what reads as hours and minutes (`durationMinutes`) and leaves out the rest. Today's header says what is left as "planned": open tasks due today or earlier. Workload gives a day's total, of the tasks due or with a deadline on it (and the carried overdue on today), in its square's title and tooltip and on a bottleneck. Nothing is blocked out in time. The form takes `30m`, `2h` or `1h30m`; a value left as it was is not checked.
 - **List sorting** (`task_sort_order`): `priority_then_due` (default), `due_then_priority`, `project_then_priority`.
 - **Priority Matrix**: important means priority 1 or 2. Urgent means labelled `urgent`, or due today or earlier and not labelled `not-urgent`.
 - **Matrix layout**: a 2x2 on every screen, Urgent / Not urgent across the top and Important / Not important down the side, the boxes named Do, Plan, Delegate and Drop.

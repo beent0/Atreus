@@ -2,6 +2,10 @@
 
 A single-user, self-hosted task manager and planner.
 
+**Time estimate**:
+How long a task is expected to take. It is optional, and reserves no time of day.
+_Avoid_: Time block, duration slot
+
 ## Year planning
 
 **Year**:
