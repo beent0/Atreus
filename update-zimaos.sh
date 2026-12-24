@@ -5,6 +5,10 @@
 # This script pulls changes from Git, rebuilds the Docker container
 # if changes are detected, and cleans up old unused Docker images.
 #
+# It follows the main branch, so it also installs changes that are not
+# released yet. For releases only, do not use this script; run instead:
+#   docker compose pull && docker compose up -d
+#
 # Instructions:
 # 1. Place this script in your application folder on ZimaOS.
 # 2. Make it executable: chmod +x update-zimaos.sh
