@@ -214,3 +214,29 @@ def test_an_address_that_is_none_changes_nothing_and_shows_no_password(open_page
         page.evaluate("document.getElementById('settings-form').requestSubmit()")
     assert "Cannot reach" in dialog.value.message and "pw" not in dialog.value.message
     assert page.evaluate("localStorage.getItem('atreus_token')") == "kept"
+
+
+def test_a_task_can_be_added_and_edited_before_the_projects_come(open_page, server):
+    page = open_page()
+    held = []
+    page.route("**/api/projects", lambda route: held.append(route))
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("typeof state === 'object' && state.tasks.length")
+    page.evaluate("void openAddTaskModal()")
+    page.fill("#task-input-title", "Buy oats")
+    page.click("#btn-task-modal-save")
+    expect(page.locator("#task-form")).to_be_hidden()
+    assert "Buy oats" in (server.vault / "Inbox.md").read_text()
+    page.evaluate("void openEditTaskModal('run001')")
+    expect(page.locator("#task-input-project")).to_have_value("Areas/Health")
+    page.unroute("**/api/projects")
+    page.evaluate("void syncAllData()")
+    expect(page.locator("#task-input-project option")).to_have_count(2)
+    expect(page.locator("#task-input-project")).to_have_value("Areas/Health")
+
+
+def test_the_form_opens_when_the_sections_do_not_come(open_page):
+    page = open_page()
+    page.route("**/sections", lambda route: None)
+    page.evaluate("void openAddTaskModal(null, 'Areas/Health')")
+    expect(page.locator("#task-form")).to_be_visible(timeout=12000)

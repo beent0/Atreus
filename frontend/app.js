@@ -340,7 +340,9 @@ async function fetchProjects() {
     try {
         const res = await read('/projects');
         if (!res.ok) throw new Error(`projects: HTTP ${res.status}`);
+        const first = !state.projects.length;
         state.projects = hideDeletedProjects(await res.json());
+        if (first) fillProjectSelect(document.getElementById('task-input-project').value);
     } catch (err) {
         console.error("Error fetching projects:", err);
     }
@@ -3079,7 +3081,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     let sections = ['Default'];
     if (projectName) {
         try {
-            const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`);
+            const res = await read(`/projects/${encodeURIComponent(projectName)}/sections`);
             const fetched = await res.json();
             if (Array.isArray(fetched) && fetched.length > 0) {
                 sections = fetched;
@@ -3120,6 +3122,14 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     select.value = selectedSection || 'Default';
 }
 
+// The form can be opened before the projects have come: then it offers those that are known of.
+function fillProjectSelect(chosen) {
+    const names = state.projects.length ? state.projects.map(p => p.name)
+        : [...new Set(['Inbox', ...state.tasks.map(t => t.project), ...(chosen ? [chosen] : [])])];
+    document.getElementById('task-input-project').replaceChildren(
+        ...names.map(name => new Option(name, name, false, name === chosen)));
+}
+
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     newForm('task');
     showFormError('task-form-error', '');
@@ -3151,15 +3161,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
-    projSelect.innerHTML = '';
-    state.projects.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = p.name;
-        opt.selected = project ? project === p.name
-            : state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
-        projSelect.appendChild(opt);
-    });
+    fillProjectSelect(project || state.activeProject);
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
@@ -3350,16 +3352,7 @@ async function openEditTaskModal(taskId) {
     document.getElementById('modal-comments-block').style.display = 'flex';
     renderModalComments();
     
-    // Populate projects select
-    const projSelect = document.getElementById('task-input-project');
-    projSelect.innerHTML = '';
-    state.projects.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = p.name;
-        opt.selected = task.project === p.name;
-        projSelect.appendChild(opt);
-    });
+    fillProjectSelect(task.project);
     
     // Fetch and populate sections dropdown based on the task's project
     await updateSectionsDropdownForProject(task.project, task.section || 'Default');
