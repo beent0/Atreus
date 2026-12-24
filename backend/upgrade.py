@@ -16,13 +16,16 @@ from pydantic import BaseModel
 from starlette.responses import JSONResponse
 
 from backend.activity_db import mark_actions_seen, unseen_actions
-from backend.field_markers import DONE, ask_about_older_lines, convert_vault, reason
+from backend.field_markers import (
+    ASK, DONE, EVERY, RESTORING, ask_about_older_lines, convert_vault, parse_list, read_list, reason, write_list
+)
 from backend.origins import SAFE_METHODS
-from backend.vault_parser import get_vault_path, vault_lock
+from backend.vault_parser import get_vault_path, is_note, vault_lock
 
 router = APIRouter()
-status = SimpleNamespace(path=None, blocked=None, notices=[], lines=[], retry=None, back_up=None)
+status = SimpleNamespace(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None)
 
+DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
 LEFTOVER = re.compile(r"\.atreus-[0-9a-f]{16}\.tmp")  # as write_atomic names them
 LEFTOVER_AGE = 60 * 60  # seconds, so that no other process is still writing it
 
@@ -58,6 +61,69 @@ def _older_version_wrote(backups: str, database: str = None):
     return "some" if any(action != "backup_created" for action, _ in actions) else None
 
 
+def _record_of(zipf: zipfile.ZipFile, zip_path: str) -> list:
+    """What the notes in a backup have left to convert."""
+    names = zipf.namelist()
+    if DONE not in names:
+        return [EVERY]
+    wrote = None
+    if DB_ENTRY in names:
+        with tempfile.TemporaryDirectory() as folder:
+            wrote = _older_version_wrote(os.path.dirname(zip_path), zipf.extract(DB_ENTRY, folder))
+    if wrote == "all":
+        return [EVERY]
+    record = [name for name in parse_list(zipf.read(DONE)) if not name.endswith(RESTORING)]
+    return ([ASK] if wrote == "some" and ASK not in record else []) + record
+
+
+def before_restore(path: str, filename: str):
+    """Records that notes from a backup are being put in, in case the server is stopped."""
+    write_list(path, read_list(path) + [filename])
+
+
+def after_restore(zip_path: str):
+    path = get_vault_path()
+    with zipfile.ZipFile(zip_path) as zipf:
+        write_list(path, _record_of(zipf, zip_path))
+    convert(path, None)
+
+
+def _finish_record(path: str, backups: str) -> list:
+    """After a restore that was cut short: finds which notes came from the backup, by their
+    content, and records what those have left to convert. Returns what to tell the user."""
+    record = read_list(path)
+    said = []
+    for filename in [name for name in record if name.endswith(RESTORING)]:
+        record.remove(filename)
+        said.append(f"The restore of {filename} did not finish, so the vault may hold a mix of notes. Restore it "
+                    "again, or restore the newest pre_restore_ backup to undo it.")
+        try:
+            with zipfile.ZipFile(os.path.join(backups, os.path.basename(filename))) as zipf:
+                coming = _record_of(zipf, zipf.filename)
+                names = [name for name in coming if name not in (EVERY, ASK)]
+                if EVERY in coming and not names:
+                    names = [name for name in zipf.namelist() if is_note(name)]
+                arrived = [name for name in names if os.path.isfile(os.path.join(path, name))
+                           and _same(os.path.join(path, name), zipf, name)]
+        except (OSError, KeyError, zipfile.BadZipFile):
+            coming, arrived = [ASK], []  # the zip is gone, so what it held is not known
+        if record != [EVERY]:
+            record += [name for name in arrived if name not in record]
+        if ASK in coming and not {ASK, EVERY} & set(record):
+            record.append(ASK)
+    if said:
+        write_list(path, record)
+    return said
+
+
+def _same(file: str, zipf: zipfile.ZipFile, name: str) -> bool:
+    try:
+        with open(file, "rb") as f:
+            return f.read() == zipf.read(name)
+    except OSError:
+        return False
+
+
 def convert(path: str, back_up, wrote: str = None):
     """Converts what is known to be older. Raises if the vault cannot be written."""
     notices = convert_vault(path, back_up, force=wrote == "all")
@@ -84,12 +150,14 @@ def at_start(templates: str, backups: str, back_up):
         try:
             path = status.path = get_vault_path()
             remove_leftovers(path)
+            status.unfinished += _finish_record(path, backups)
             convert(path, back_up, _older_version_wrote(backups))
+            status.notices = status.unfinished + status.notices
         except Exception as e:
             print(f"Task lines from an older version are not converted: {e!r}")
             status.blocked = reason(e)
 
-    status.retry, status.back_up = vault, back_up
+    status.unfinished, status.retry, status.back_up = [], vault, back_up
     vault()
     try:
         remove_leftovers(backups)
@@ -101,17 +169,6 @@ def at_start(templates: str, backups: str, back_up):
     for notice in notices:
         print(f"Templates: {notice}")
     status.notices = status.notices + [f"Templates: {notice}" for notice in notices]
-
-
-def after_restore(zip_path: str, db_entry: str):
-    """The restored notes may be older, or changed by an older version."""
-    with zipfile.ZipFile(zip_path) as zipf, tempfile.TemporaryDirectory() as folder:
-        wrote = None
-        if DONE not in zipf.namelist():
-            wrote = "all"
-        elif db_entry in zipf.namelist():
-            wrote = _older_version_wrote(os.path.dirname(zip_path), zipf.extract(db_entry, folder))
-    convert(get_vault_path(), None, wrote)
 
 
 class Answer(BaseModel):

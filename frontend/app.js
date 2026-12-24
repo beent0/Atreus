@@ -2584,7 +2584,8 @@ function renderBackups() {
         
         tr.innerHTML = `
             <td><strong>${timeFormatted}</strong></td>
-            <td><code style="color:var(--accent); font-weight:600;">${escapeHtml(b.filename)}</code></td>
+            <td><code style="color:var(--accent); font-weight:600;">${escapeHtml(b.filename)}</code>${b.left_out?.length
+                ? `<div>Not complete. Left out: ${escapeHtml(b.left_out.join(', '))}</div>` : ''}</td>
             <td>${escapeHtml(b.size_kb)} KB</td>
             <td>
                 <button class="btn btn-secondary-sm">
@@ -3910,7 +3911,9 @@ function setupEventListeners() {
             const res = await fetch(`${API_BASE}/backups`, { method: 'POST' });
             const result = await res.json();
             if (result.status === 'success') {
-                alert("Manual ZIP backup compiled in backups/ folder successfully!");
+                alert(result.left_out?.length
+                    ? `The backup is not complete. These could not be read: ${result.left_out.join(', ')}`
+                    : "Manual ZIP backup compiled in backups/ folder successfully!");
                 await fetchBackups();
             } else {
                 alert("Backup failed: " + (result.detail || "Unknown error"));

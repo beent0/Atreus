@@ -17,6 +17,7 @@ from backend.vault_parser import (SECTION_TAG, _is_checkbox, _walk_visible, buil
 # converted, or it lists the notes still to do. No file at all is the same as EVERY.
 DONE = ".atreus-fields"
 EVERY = "*"  # not converted: the notes named with it, or all of them
+RESTORING = ".zip"  # ends the name of a backup whose restore had begun; notes end in .md
 ASK = "?"  # an older version wrote here since; only the user knows which emoji are fields
 ORIGINALS = ".atreus-before-fields"  # each changed note as it was; "-1", "-2" hold earlier ones
 
@@ -136,6 +137,11 @@ def _notes(path: str):
                     yield os.path.relpath(os.path.join(root, name), path)
 
 
+def shown(name: str) -> str:
+    """A file name as text that can be sent, though it may not be UTF-8 on the disk."""
+    return os.fsencode(name).decode("utf-8", "replace")
+
+
 def reason(error: Exception) -> str:
     if isinstance(error, UnicodeDecodeError):
         return "it is not UTF-8 text"
@@ -147,14 +153,18 @@ def _read(file: str) -> bytes:
         return f.read()
 
 
-def _read_list(folder: str) -> list:
+def parse_list(content: bytes) -> list:
+    return [name for name in os.fsdecode(content).split("\n") if name]
+
+
+def read_list(folder: str) -> list:
     try:
-        return [n for n in os.fsdecode(_read(os.path.join(folder, DONE))).split("\n") if n]
+        return parse_list(_read(os.path.join(folder, DONE)))
     except FileNotFoundError:
         return [EVERY]
 
 
-def _write_list(folder: str, names: list):
+def write_list(folder: str, names: list):
     content = os.fsencode("".join(f"{name}\n" for name in names))
     file = os.path.join(folder, DONE)
     if not os.path.exists(file) or _read(file) != content:
@@ -218,7 +228,7 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
     with vault_lock:
         if not os.path.isdir(path):
             return said
-        state = [EVERY] if force else _read_list(path)
+        state = [EVERY] if force else read_list(path)
         fresh = EVERY in state
         ask = [ASK] if ASK in state else []
         names = [name for name in state if name not in (EVERY, ASK)]
@@ -237,7 +247,7 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
                 old = _read(file)
                 new = convert_text(old.decode("utf-8"), _converted(path, name)).encode("utf-8")
             except (OSError, ValueError) as e:
-                said.append(f"{name} cannot be read, so its older task lines are not converted: {reason(e)}")
+                said.append(f"{shown(name)} cannot be read, so its older task lines are not converted: {reason(e)}")
                 waiting.append(name)
                 continue
             if new == old:
@@ -245,13 +255,13 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
             if os.access(file, os.W_OK) and os.access(os.path.dirname(os.path.realpath(file)), os.W_OK):
                 changes.append((name, file, old, new))
             else:
-                said.append(f"{name} is read-only, so its older task lines are not converted.")
+                said.append(f"{shown(name)} is read-only, so its older task lines are not converted.")
                 waiting.append(name)
         left = waiting + [name for name, *_ in changes]
         if changes:
             originals = os.path.join(path, ORIGINALS)
             if fresh:
-                _write_list(path, state)  # the zip takes it along
+                write_list(path, state)  # the zip takes it along
                 # A zip does not walk into a linked archive, so there may be nothing for it to take.
                 linked = os.path.islink(os.path.join(path, "Archive"))
                 if back_up and any(not (linked and name.startswith("Archive" + os.sep)) for name, *_ in changes):
@@ -264,20 +274,20 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
                     os.rename(originals, _free_folder(path))
             # What is left to do is written down as it goes, so that a conversion cut short
             # goes on where it stopped.
-            _write_list(path, ask + left)
+            write_list(path, ask + left)
             os.makedirs(originals, exist_ok=True)
-            listed = _read_list(originals)
-            _write_list(originals, [EVERY] + sorted({*listed, *left} - {EVERY}))
+            listed = read_list(originals)
+            write_list(originals, [EVERY] + sorted({*listed, *left} - {EVERY}))
         for name, file, old, new in changes:
             try:
                 _keep_original(path, name, old)
                 write_atomic(file, new)
             except PermissionError as e:
-                said.append(f"{name} cannot be written, so its older task lines are not converted: {reason(e)}")
+                said.append(f"{shown(name)} cannot be written, so its older task lines are not converted: {reason(e)}")
                 continue
             left.remove(name)
-            _write_list(path, ask + left)
-        _write_list(path, ask + left)
+            write_list(path, ask + left)
+        write_list(path, ask + left)
     return said
 
 
@@ -302,11 +312,11 @@ def ask_about_older_lines(path: str, ask: bool = None) -> list:
     with vault_lock:
         if not os.path.isdir(path):
             return []
-        state = _read_list(path)
+        state = read_list(path)
         if ask is None:
             ask = ASK in state
         names = [name for name in state if name != ASK]
         lines = _older_lines(path, names) if ask else []
         if EVERY not in state:
-            _write_list(path, ([ASK] if lines else []) + names)
+            write_list(path, ([ASK] if lines else []) + names)
         return lines

@@ -22,7 +22,7 @@ not_as_root = pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywh
 @pytest.fixture(autouse=True)
 def fresh_status():
     yield
-    upgrade.status.__dict__.update(path=None, blocked=None, notices=[], lines=[], retry=None, back_up=None)
+    upgrade.status.__dict__.update(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None)
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ def restored_by_1_2(app_dirs, zip_path):
 def zipped_by_1_2(app_dirs, name="manual_1_2.zip"):
     app_dirs.backups.mkdir(exist_ok=True)
     with zipfile.ZipFile(app_dirs.backups / name, "w") as zipf:
-        for file in app_dirs.vault.rglob("*"):
+        for file in sorted(app_dirs.vault.rglob("*")):
             if file.is_file():
                 zipf.write(file, file.relative_to(app_dirs.vault))
         zipf.write(activity_db.DB_PATH, backups.DB_ENTRY)
@@ -173,6 +173,7 @@ def test_a_restore_that_fails_does_not_leave_the_record_of_the_zip(app_dirs, sta
     note(app_dirs, TYPED)
 
     def fail(*args):
+        app_dirs.vault.joinpath(".atreus-fields").write_text("*\n")
         raise OSError("disk full")
 
     def restore(client):
@@ -207,7 +208,9 @@ def test_an_odd_attachment_does_not_stop_the_conversion(app_dirs, start, oddity)
     oddity(app_dirs)
     assert start() == {"blocked": None, "notices": [], "lines": [], "count": 0}
     assert note(app_dirs) == NEW
-    with zipfile.ZipFile(*pre_fields(app_dirs)) as zipf:
+    [made] = pre_fields(app_dirs)
+    assert ("incomplete" in made.name) == (oddity is not dated_1970)
+    with zipfile.ZipFile(made) as zipf:
         assert zipf.read("Inbox.md").decode() == OLD
 
 
@@ -351,3 +354,40 @@ def test_what_1_2_did_counts_once_even_if_the_start_was_blocked(app_dirs, start,
     note(app_dirs, TYPED)
     start()
     assert note(app_dirs) == TYPED
+
+
+# ----------------- A restore cut short -----------------
+
+class Killed(BaseException):
+    """Nothing after it runs, as when the server is killed."""
+
+
+@pytest.mark.parametrize("at", ["Z.md", "conversion"])
+def test_a_kill_before_restored_notes_are_converted(app_dirs, start, client, monkeypatch, at):
+    note(app_dirs, OLD)
+    note(app_dirs, OLD, "Z.md")
+    before = zipped_by_1_2(app_dirs)
+    start()
+    note(app_dirs, TYPED, "Z.md")
+    write = backups.write_atomic
+
+    def killed(path, *args, **kwargs):
+        if os.path.basename(path) == at:
+            raise Killed()
+        write(path, *args, **kwargs)
+
+    def killed_at_once(*args, **kwargs):
+        raise Killed()
+    monkeypatch.setattr(backups, "write_atomic", killed)
+    if at == "conversion":
+        monkeypatch.setattr(upgrade, "after_restore", killed_at_once)
+    with pytest.raises(Killed):
+        client.post("/api/backups/restore", json={"filename": before.name})
+    monkeypatch.setattr(backups, "write_atomic", write)
+    if at == "Z.md" and not (app_dirs.vault / "Z.md").exists():
+        note(app_dirs, TYPED, "Z.md")  # not reached: as it was
+
+    assert "did not finish" in start()["notices"][0]
+    assert note(app_dirs) == NEW
+    assert note(app_dirs, name="Z.md") == (NEW if at == "conversion" else TYPED)
+    assert start()["notices"] == []
