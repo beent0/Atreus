@@ -55,6 +55,7 @@ In the Android app, where Google refuses a web view, the button leaves for the p
 - A request other than `GET`, `HEAD` or `OPTIONS` from any other origin gets 403, and a WebSocket is refused before it is accepted (1008). This covers requests a browser sends without a preflight.
 - CORS headers go only to the Android and listed origins.
 - A request with no `Origin` (curl, scripts) is allowed.
+- Every answer to an allowed request carries `Content-Security-Policy: frame-ancestors 'self'` plus the listed origins, so another website cannot show the app in a hidden frame and have the visitor click in it. A dashboard that embeds Atreus must be in `ATREUS_ALLOWED_ORIGINS`, which also lets its pages call the API.
 
 Limits:
 - **DNS rebinding** is not stopped: the `Host` is not checked against known names, because the server is reached by any IP or name. A page whose domain is re-pointed at the server counts as the same origin, for reads too.
