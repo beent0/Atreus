@@ -11,9 +11,10 @@ import uvicorn
 data, port = Path(sys.argv[1]), int(sys.argv[2])
 os.environ["ATREUS_DB_PATH"] = str(data / "activity.db")  # read when backend is imported
 
-from backend import main
+from backend import main, paths
+from backend.routes import backups
 
-main.BACKUP_DIR = str(data / "backups")
-main.__file__ = str(data / "backend" / "main.py")  # templates live two levels above
+backups.BACKUP_DIR = str(data / "backups")
+paths.APP_DIR = str(data)  # holds the templates
 
 uvicorn.run(main.app, host="127.0.0.1", port=port, log_level="warning")

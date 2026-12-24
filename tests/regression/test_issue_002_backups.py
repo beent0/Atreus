@@ -7,7 +7,8 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from backend import activity_db, main
+from backend import activity_db, main, paths
+from backend.routes import backups
 
 class Backups(unittest.TestCase):
     def setUp(self):
@@ -18,9 +19,8 @@ class Backups(unittest.TestCase):
         self.backups = Path(tmp.name) / "backups"
         self.patch(mock.patch.dict(os.environ, {"OBSIDIAN_VAULT_PATH": str(self.vault)}))
         self.patch(mock.patch.object(activity_db, "DB_PATH", str(Path(tmp.name) / "activity.db")))
-        self.patch(mock.patch.object(main, "BACKUP_DIR", str(self.backups)))
-        # Templates live two levels above main.py, and startup rewrites them.
-        self.patch(mock.patch.object(main, "__file__", str(Path(tmp.name) / "backend" / "main.py")))
+        self.patch(mock.patch.object(backups, "BACKUP_DIR", str(self.backups)))
+        self.patch(mock.patch.object(paths, "APP_DIR", tmp.name))  # holds the templates, which startup rewrites
         activity_db.init_db()
         self.client = TestClient(main.app)
 
@@ -41,7 +41,7 @@ class Backups(unittest.TestCase):
         for i in range(10):
             (self.backups / f"manual_backup_{i}.zip").write_bytes(b"")
         (self.vault / "Inbox.md").write_text("x")
-        main.create_zip_backup(auto=True)
+        backups.create_zip_backup(auto=True)
         self.assertEqual(len(self.zips()), 11)
 
     def test_empty_vault_fails(self):

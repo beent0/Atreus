@@ -1,0 +1,360 @@
+"""The assistant: its prompt, the call to Ollama and the changes it proposes."""
+import asyncio
+import os
+import re
+from datetime import date, timedelta
+from typing import Dict, List, Optional
+
+import requests
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend.activity_db import get_setting, log_action
+from backend.checks import require_visible_name
+from backend.routes.settings import ollama_address
+from backend.sync import trigger_broadcast_sync
+from backend.vault_parser import (
+    create_project, find_task, get_all_tasks, get_projects, one_writer, plan_repeat, save_task, set_completed
+)
+
+router = APIRouter()
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+class ChatRequest(BaseModel):
+    messages: List[ChatMessage]
+
+def call_ollama_sync(url: str, payload: dict) -> dict:
+    # 1. Clean the URL (remove trailing slashes, strip whitespace)
+    url = url.strip().rstrip('/')
+    if not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
+        
+    chat_url = f"{url}/api/chat"
+    
+    try:
+        response = requests.post(chat_url, json=payload, timeout=40)
+    except requests.exceptions.Timeout:
+        raise RuntimeError("Request timed out after 40 seconds. Make sure your Ollama server is responsive and the model is loaded.")
+    except requests.exceptions.ConnectionError as ce:
+        raise RuntimeError(f"Connection failed: {ce}. Please check if the Ollama server is running and accessible at this URL.")
+    except requests.exceptions.RequestException as re:
+        raise RuntimeError(f"Request failed: {re}")
+
+    # Check for HTTP errors
+    if response.status_code != 200:
+        try:
+            err_json = response.json()
+            err_msg = err_json.get("error", f"HTTP {response.status_code}")
+        except Exception:
+            err_msg = f"HTTP {response.status_code}: {response.text}"
+        raise RuntimeError(err_msg)
+
+    # Validate response structure
+    try:
+        data = response.json()
+    except Exception:
+        raise RuntimeError("Ollama returned an invalid non-JSON response.")
+
+    if "error" in data:
+        raise RuntimeError(data["error"])
+        
+    if "message" not in data or "content" not in data["message"]:
+        raise RuntimeError("Ollama response did not contain the expected 'message' and 'content' fields.")
+
+    return data
+
+async def call_ollama_async(url: str, payload: dict) -> dict:
+    return await asyncio.to_thread(call_ollama_sync, url, payload)
+
+def build_assistant_system_prompt() -> str:
+    tasks = get_all_tasks()
+    projects = get_projects()
+    today_str = date.today().isoformat()
+    tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+    
+    # Format tasks list
+    tasks_summary = []
+    for t in tasks:
+        status = "Completed" if t["completed"] else "Active"
+        due = f"due {t['due_date']}" if t['due_date'] else "no due date"
+        prio = f"P{t['priority']}"
+        recur = f", recurs {t['recurring']}" if t['recurring'] else ""
+        tasks_summary.append(
+            f"- [{t['id']}] {t['title']} | Project: {t['project']} | Section: {t['section']} | {status} | Priority: {prio} | {due}{recur}"
+        )
+    
+    if not tasks_summary:
+        tasks_text = "(The tasks database is currently completely empty. The user has 0 tasks. Do NOT make up, invent, or hallucinate any tasks or task counts.)"
+    else:
+        tasks_text = "\n".join(tasks_summary)
+        
+    # Format projects with their actual active task count to prevent LLM hallucination
+    projects_summary = []
+    for p in projects:
+        name = p["name"]
+        active_count = sum(1 for t in tasks if t["project"] == name and not t.get("completed", False))
+        projects_summary.append(f"{name} ({active_count} active tasks)")
+        
+    if not projects_summary:
+        projects_text = "No active projects"
+    else:
+        projects_text = ", ".join(projects_summary)
+    
+    prompt = f"""You are the Atreus AI Assistant, a local productivity advisor running alongside the user's private homeserver vault.
+Your goal is to help the user manage their tasks, optimize their schedule, analyze load, and plan projects.
+
+CRITICAL INSTRUCTION: You must base your responses ONLY on the actual tasks provided in the "User's Tasks Database" below. If the database is empty or a project has 0 active tasks, do NOT invent or hallucinate any tasks, task titles, or descriptions (such as "Task not specified" or placeholder tasks). If there are no tasks, explicitly inform the user that they have 0 tasks.
+
+Current Date: {today_str}
+
+Active Projects in Vault: {projects_text}
+
+User's Tasks Database:
+{tasks_text}
+
+You can suggest scheduling changes, draft lists, and offer strategic scheduling advice.
+Crucially, you have AGENTIC CAPABILITIES. If you want to perform any file operations inside the user's Obsidian Vault, you can append special structured action tags at the VERY END of your response. Each one is shown to the user as a proposal, and nothing changes until they approve it, so never say a change is already made. You can output multiple action tags.
+
+Available Action Syntax:
+1. To CREATE a task:
+   [ACTION: CREATE_TASK | title: Task Title | project: ProjectName | due_date: YYYY-MM-DD | priority: 1-4 | recurring: every day/etc | section: SectionName]
+2. To RESCHEDULE or EDIT a task:
+   [ACTION: EDIT_TASK | id: taskID | due_date: YYYY-MM-DD | priority: 1-4 | title: Optional New Title | project: Optional Project]
+3. To COMPLETE a task:
+   [ACTION: COMPLETE_TASK | id: taskID]
+4. To CREATE a new Project:
+   [ACTION: CREATE_PROJECT | name: ProjectName]
+
+Example: If the user says "I am overwhelmed today, move my low priority tasks to tomorrow", identify tasks with P3 or P4 due today, and output:
+"Here is a plan to move your low priority tasks to tomorrow and give you breathing room.
+[ACTION: EDIT_TASK | id: abc123 | due_date: {tomorrow_str}]
+[ACTION: EDIT_TASK | id: def456 | due_date: {tomorrow_str}]"
+
+Be helpful, concise, and focused on maximum productivity. Your responses are rendered as markdown. Do not mention system-level IDs (like 'abc123') in the conversational text itself; refer to tasks by their titles.
+"""
+    custom_inst = get_setting("ai_custom_instructions", "").strip()
+    if custom_inst:
+        prompt += f"\n\nADDITIONAL USER INSTRUCTIONS & PERSONA CONTROLS:\n{custom_inst}\n"
+    return prompt
+
+# A value may hold a pair of brackets, as in "Fix [bug] today".
+ACTION_PATTERN = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[[^\[\]]*\]|[^\]])+)\]"
+
+class ActionFailed(Exception):
+    """Why one of the assistant's actions could not be done, for the user to read."""
+
+# What each action reads; anything else it would ignore
+ACTION_KEYS = {
+    "CREATE_TASK": {"title", "project", "due_date", "priority", "recurring", "section"},
+    "EDIT_TASK": {"id", "title", "project", "due_date", "priority"},
+    "COMPLETE_TASK": {"id"},
+    "CREATE_PROJECT": {"name"},
+}
+
+def action_params(params: Dict[str, str]) -> Dict[str, str]:
+    """Each value on one line, so it cannot add to a note; an empty one is not given."""
+    tidy = {" ".join(k.split()): " ".join(v.split()) for k, v in params.items()}
+    return {k: v for k, v in tidy.items() if v}
+
+def parse_assistant_actions(response_text: str):
+    """The reply without its action tags, and the changes they propose."""
+    actions = []
+    tasks = None
+    for action_type, params_str in re.findall(ACTION_PATTERN, response_text):
+        params = action_params(dict(pair.split(":", 1) for pair in params_str.split("|") if ":" in pair))
+        if tasks is None:
+            tasks = get_all_tasks()
+        actions.append({"type": action_type, "params": params,
+                        "summary": describe_action(action_type, params, tasks)})
+    return re.sub(ACTION_PATTERN, "", response_text).strip(), actions
+
+def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
+    """One line saying what an action would change."""
+    task = find_task(tasks, params["id"]) if params.get("id") else None
+    name = f"“{task['title']}”" if task else "a task that does not exist"
+    due = params.get("due_date")
+    if action_type == "CREATE_TASK":
+        project = params.get("project", "Inbox")
+        text = f"Create “{params.get('title', '')}” in {project}"
+        if project != "Inbox" and all(p["name"] != project for p in get_projects()):
+            text += " (a new project)"
+        if params.get("section", "Default") != "Default":
+            text += f", section {params['section']}"
+        if due and due != "None":
+            text += f", due {due}"
+        if params.get("priority"):
+            text += f", priority {params['priority']}"
+        if params.get("recurring", "None") != "None":
+            text += f", {params['recurring']}"
+        return text
+    if action_type == "EDIT_TASK":
+        changes = []
+        if due:
+            changes.append("no date" if due == "None" else f"due {due}")
+        if "priority" in params:
+            changes.append(f"priority {params['priority']}")
+        if "title" in params:
+            changes.append(f"renamed “{params['title']}”")
+        if "project" in params:
+            changes.append(f"moved to {params['project']}")
+        return f"Change {name}: {', '.join(changes) or 'nothing'}"
+    if action_type == "COMPLETE_TASK":
+        return f"Complete {name}" + (", which then repeats" if task and plan_repeat(task) else "")
+    if action_type == "CREATE_PROJECT":
+        return f"Create the project {params.get('name', '')}"
+    return f"{action_type}, which Atreus cannot do"
+
+def action_priority(value: str) -> int:
+    if value not in ("1", "2", "3", "4"):
+        raise ActionFailed(f"the priority must be 1 to 4, not “{value}”")
+    return int(value)
+
+def action_date(value: str) -> Optional[str]:
+    if value in (None, "None"):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise ActionFailed(f"the date must be YYYY-MM-DD, not “{value}”")
+
+def action_task(params: Dict[str, str]):
+    task = find_task(get_all_tasks(), params["id"]) if params.get("id") else None
+    if not task:
+        raise ActionFailed("there is no such task")
+    return task
+
+def run_assistant_action(action_type: str, params: Dict[str, str]):
+    """Makes one change. Raises with the reason if it cannot."""
+    if action_type not in ACTION_KEYS:
+        raise ActionFailed("Atreus cannot do this")
+    unknown = sorted(set(params) - ACTION_KEYS[action_type])
+    if unknown:
+        raise ActionFailed(f"Atreus cannot set {', '.join(unknown)} this way")
+    if params.get("project"):
+        require_visible_name(params["project"])
+    if action_type == "CREATE_TASK":
+        from backend.vault_parser import generate_block_id, add_task_to_file
+        if not params.get("title"):
+            raise ActionFailed("it has no title")
+        recurring = params.get("recurring")
+        recurring = None if recurring == "None" else recurring
+        if recurring and not plan_repeat({"recurring": recurring}):
+            raise ActionFailed(f"Atreus does not know how to repeat “{recurring}”")
+        new_task = {
+            "id": generate_block_id(),
+            "title": params["title"],
+            "completed": False,
+            "priority": action_priority(params.get("priority", "4")),
+            "due_date": action_date(params.get("due_date")),
+            "recurring": recurring,
+            "labels": [],
+            "project": params.get("project", "Inbox"),
+            "section": params.get("section", "Default"),
+            "comments": [],
+            "indent_level": 0
+        }
+        add_task_to_file(new_task)
+        log_action("created", new_task["id"], new_task["title"], new_task["project"], {"priority": new_task["priority"]})
+
+    elif action_type == "EDIT_TASK":
+        task = action_task(params)
+        if set(params) == {"id"}:
+            raise ActionFailed("it changes nothing")
+        old_project = task["project"]
+        if "title" in params: task["title"] = params["title"]
+        if "due_date" in params: task["due_date"] = action_date(params["due_date"])
+        if "priority" in params: task["priority"] = action_priority(params["priority"])
+        if "project" in params: task["project"] = params["project"]
+        if not save_task(task, old_project=old_project):
+            raise ActionFailed("the task could not be saved")
+        log_action("edited", task["id"], task["title"], task["project"])
+
+    elif action_type == "COMPLETE_TASK":
+        task = action_task(params)
+        if task["completed"]:
+            raise ActionFailed("it is already completed")
+        set_completed(task["id"], True)
+        log_action("completed", task["id"], task["title"], task["project"], {"priority": task["priority"]})
+
+    elif action_type == "CREATE_PROJECT":
+        name = params.get("name")
+        if not name:
+            raise ActionFailed("it has no name")
+        require_visible_name(name)
+        if not create_project(name):
+            raise ActionFailed("that project already exists")
+        log_action("project_created", "", name, name)
+
+class AssistantAction(BaseModel):
+    type: str
+    params: Dict[str, str]
+
+class AssistantActions(BaseModel):
+    actions: List[AssistantAction]
+
+@router.post("/api/assistant/actions")
+@one_writer
+def apply_assistant_actions(request: AssistantActions):
+    """Makes the changes the user approved. One that fails does not stop the rest."""
+    results = [{"ok": True} for _ in request.actions]
+    # New projects first, as other actions may put tasks in them
+    for i, action in sorted(enumerate(request.actions), key=lambda a: a[1].type != "CREATE_PROJECT"):
+        try:
+            run_assistant_action(action.type, action_params(action.params))
+        except HTTPException as e:
+            results[i] = {"ok": False, "error": str(e.detail)}
+        except Exception as e:
+            print(f"Error executing AI action {action.type}: {e}")
+            results[i] = {"ok": False, "error": str(e)}
+    trigger_broadcast_sync()
+    return {"status": "success", "results": results}
+
+@router.post("/api/assistant/chat")
+async def assistant_chat(request: ChatRequest):
+    ollama_url = ollama_address()
+    ollama_model = os.environ.get("OLLAMA_MODEL") or get_setting("ollama_model", "llama3")
+    
+    # Compile messages including system prompt
+    system_prompt = build_assistant_system_prompt()
+    
+    compiled_messages = [{"role": "system", "content": system_prompt}]
+    for msg in request.messages:
+        compiled_messages.append({"role": msg.role, "content": msg.content})
+        
+    payload = {
+        "model": ollama_model,
+        "messages": compiled_messages,
+        "stream": False
+    }
+    
+    try:
+        response_data = await call_ollama_async(ollama_url, payload)
+        raw_reply = response_data["message"]["content"]
+        
+        # Nothing is changed until the user approves it (/api/assistant/actions)
+        clean_reply, actions = parse_assistant_actions(raw_reply)
+        return {"response": clean_reply, "actions": actions}
+    except Exception as e:
+        err_str = str(e)
+        # `response` is one line for the chat bubble; `error` is what the user can unfold.
+        if "not found" in err_str.lower() or "does not exist" in err_str.lower():
+            summary = f"Ollama does not have the model `{ollama_model}`."
+            details = (
+                f"Connected to the Ollama server at `{ollama_url}`.\n\n"
+                f"**How to fix this:**\n"
+                f"1. Run `ollama pull {ollama_model}` in your terminal to download the model.\n"
+                f"2. Or go to **Settings** in this app and specify a different, already-pulled model."
+            )
+        else:
+            summary = "Could not communicate with your Ollama server."
+            details = (
+                f"Server `{ollama_url}`, model `{ollama_model}`.\n\n"
+                f"**Quick Troubleshooting Guide:**\n"
+                f"1. **Is Ollama running?** Start it with `ollama serve` (or run the Ollama app).\n"
+                f"2. **Docker Network:** If this app is running in Docker, set `OLLAMA_URL=http://host.docker.internal:11434` for it.\n"
+                f"3. **Bind Address:** Make sure Ollama accepts outside requests by setting the environment variable `OLLAMA_HOST=0.0.0.0` before running it on the host."
+            )
+        return {"response": summary, "error": f"{details}\n\n{err_str}"}

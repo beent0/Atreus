@@ -4,7 +4,8 @@ from datetime import date
 
 import pytest
 
-from backend import main, vault_parser
+from backend import vault_parser
+from backend.routes import assistant
 
 
 class Today(date):
@@ -16,12 +17,12 @@ class Today(date):
 @pytest.fixture(autouse=True)
 def today(monkeypatch):
     monkeypatch.setattr(vault_parser, "date", Today)
-    monkeypatch.setattr(main, "date", Today)
+    monkeypatch.setattr(assistant, "date", Today)
 
 
 def assistant_completes(client, monkeypatch, task_id):
     text = f"Done [ACTION: COMPLETE_TASK | id: {task_id}]"
-    monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
+    monkeypatch.setattr(assistant, "call_ollama_sync", lambda url, payload: {"message": {"content": text}})
     proposed = client.post("/api/assistant/chat", json={"messages": []}).json()
     return client.post("/api/assistant/actions", json={"actions": proposed["actions"]})
 
