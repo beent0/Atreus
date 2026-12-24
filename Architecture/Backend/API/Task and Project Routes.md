@@ -15,7 +15,7 @@ sources:
 | Method and path | Does |
 | --- | --- |
 | `GET /api/tasks` | All unarchived tasks |
-| `POST /api/tasks` | Create or update (upsert by `id`; the client generates it) |
+| `POST /api/tasks` | Create or update (upsert by `id`; the client generates it). Answers with the `task`; its `id` is a new one if the note it moved to already used the old one |
 | `POST /api/tasks/{id}/toggle` | Flip completion |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |

@@ -278,10 +278,17 @@ async function sayChange(result, done, failed) {
     await syncAllData();
 }
 
-// Saves a dropped task. What is on screen waits for the server, which may refuse.
-async function moveTask(task, updates) {
-    await sayChange(await sendChange('/tasks', { ...task, ...updates }),
-        `Moved \u201c${task.title}\u201d`, `Could not move \u201c${task.title}\u201d`);
+// Saves `updates` to a task. What is on screen waits for the server, which may refuse.
+async function changeTask(taskId, updates, done, failed) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    const result = await saveInTurn(task, copy => ({ ...copy, ...updates }));
+    if (!result.error) renderTasksChanged(); // the sync may fail
+    await sayChange(result, `${done} \u201c${task.title}\u201d`, `${failed} \u201c${task.title}\u201d`);
+}
+
+function moveTask(task, updates) {
+    return changeTask(task.id, updates, 'Moved', 'Could not move');
 }
 
 let lastSync = 0;    // numbers each sync as it starts
@@ -482,7 +489,7 @@ const TAKEN = '\u2028';
 function tidyTitle(title) {
     return title
         .replace(/^(?: *\u2028[.,;:!?)]*)+(?!\S)/, '')
-        .replace(/[,;:\s]*(?:\u2028[,;:]*\s*)+$/, '')
+        .replace(/[,;:\s]*\u2028[,;:]*[^\S\u2028]*$/, '')
         .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
         .replace(/\s+/g, ' ').trim();
 }
@@ -1222,7 +1229,7 @@ function renderSidebar() {
             li.classList.remove('drag-over');
             
             const taskId = e.dataTransfer.getData('text/plain');
-            const task = state.tasks.find(t => t.id === taskId);
+            const task = asChanged(taskId);
             if (!task || task.project === p.name) return;
             
             await moveTask(task, { project: p.name, section: '' }); // top level of the new project
@@ -1420,7 +1427,7 @@ function renderTasksList(taskList, completed = []) {
             secBlock.classList.remove('drag-over');
             
             const taskId = e.dataTransfer.getData('text/plain');
-            const task = state.tasks.find(t => t.id === taskId);
+            const task = asChanged(taskId);
             if (!task || !takesDrops) return;
             if (task.project === state.activeProject && (task.section || 'Default') === secName) return;
             
@@ -1511,6 +1518,7 @@ function renderTasksList(taskList, completed = []) {
                                  task.priority === 2 ? 'var(--prio-2)' : 
                                  task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                                  
+                if (depth > 3) item.style.marginLeft = `${84 + 8 * (depth - 3)}px`; // smaller steps, for a phone
                 item.className = `task-item indent-${Math.min(depth, 3)} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
                 item.dataset.taskId = task.id;
                 item.style.setProperty('--prio-color', prioColor);
@@ -1518,7 +1526,6 @@ function renderTasksList(taskList, completed = []) {
                 // Enable dragging
                 item.draggable = true;
                 item.addEventListener('dragstart', (e) => {
-                if (depth > 3) item.style.marginLeft = `${84 + 8 * (depth - 3)}px`; // smaller steps, for a phone
                     e.dataTransfer.setData('text/plain', task.id);
                     e.dataTransfer.setData('source-project', task.project);
                     e.dataTransfer.setData('source-view', 'list');
@@ -2659,7 +2666,8 @@ let pendingAction = null; // the completion or delete that can still be undone
 let toastTimer = null;
 let toastUndo = null; // what the toast's Undo button does
 let committing = Promise.resolve(); // settles when everything sent after its Undo is on the server
-let saving = null; // the task change being saved
+let saving = null; // settles when every task change made so far has its answer
+const unsaved = new Set(); // {task, change}, the task changes without an answer yet
 
 // Whether two copies are of one task. An ID shared by two notes carries a mark of its
 // note, which goes when the ID stops being shared.
@@ -2683,7 +2691,7 @@ function unsentCompletions() {
 
 function setUnsent(id, record = null) {
     const list = unsentCompletions().filter(u => u.id !== id);
-    if (record) list.push(record);
+    if (record) list.push({ id, project: record.project, due_date: record.due_date });
     try {
         localStorage.setItem(UNSENT_KEY, JSON.stringify(list));
     } catch (err) {
@@ -2801,10 +2809,11 @@ function commitPending({ keepalive = false } = {}) {
 
 // Hides what is to be deleted and offers Undo. `covers` says which tasks go; `project`, with or
 // without `section`, names a project or section that goes too; `yearItem` is what goes from the Year.
-function deleteWithUndo({ url, name, covers, project = null, section = null, yearItem = null }) {
+// `moved` takes the old and the new copy of a task saved meanwhile, and returns the URL to use.
+function deleteWithUndo({ url, name, covers, project = null, section = null, yearItem = null, moved = null }) {
     commitPending(); // only one thing can be undone at a time
     const removed = { tasks: state.tasks.filter(covers), projects: state.projects, sections: state.activeProjectSections };
-    const entry = { url, name, covers, project, section, yearItem, removed };
+    const entry = { url, name, covers, project, section, yearItem, moved, removed };
     deleting.add(entry);
     entry.timer = setTimeout(commitPending, UNDO_MS);
     pendingAction = entry;
@@ -2847,10 +2856,13 @@ async function finishDeletions() {
 }
 
 async function sendCompletion(entry, keepalive) {
-    const { id, project, title, due_date } = entry.task;
-    setUnsent(id, { id, project, due_date });
+    const noted = entry.task.id;
+    setUnsent(noted, entry.task);
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
+    const { id, project, title } = entry.task; // that save may have moved it
+    setUnsent(noted);
+    setUnsent(id, entry.task);
     const url = entry.archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
         : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}`;
@@ -2919,23 +2931,80 @@ function hideToast() {
 }
 
 // ================= CHANGES WITH UNDO =================
-async function saveTask(task) {
-    return !(await sendChange('/tasks', task)).error;
+// The copies of tasks that are out of sight until a completion or a delete is final.
+function hiddenTasks() {
+    return [...[...completing].map(entry => entry.task), ...[...deleting].flatMap(entry => entry.removed.tasks)];
 }
 
-// Saves what `change` makes of each task, one at a time. A task completed or deleted by then is
-// left alone: saving it would add it back.
+// A task as it will be once the changes made to it so far are saved.
+function asChanged(taskId) {
+    const task = state.tasks.find(t => t.id === taskId);
+    return task && [...unsaved].filter(entry => sameTask(entry.task, task))
+        .reduce((copy, entry) => entry.change(copy), task);
+}
+
+// Saves what `change` makes of a task, after everything sent before. It starts from the task as the
+// last save left it, so no change undoes another, and one that is refused takes only itself back.
+// Returns the server's answer, with the task as it was `before`, or with `gone`.
+function saveInTurn(task, change, entry = { task, change }) {
+    unsaved.add(entry);
+    // What is sent from now on waits for this, so only what was sent before is waited for here.
+    const sent = Promise.all([saving, committing]).then(async () => {
+        const before = [...state.tasks, ...hiddenTasks()].find(t => sameTask(t, entry.task));
+        // Completed or deleted by then: saving it would add it back.
+        if (!before) return { error: 'it is no longer there', gone: true };
+        const changed = entry.change(before);
+        const result = await sendChange('/tasks', changed);
+        if (!result.error) applySaved(before, changed, result.task);
+        return { ...result, before };
+    }).finally(() => unsaved.delete(entry));
+    saving = sent.catch(() => {}); // the next one still gets its turn
+    return sent;
+}
+
+// Puts a saved task in place of its old copy `from`, wherever that is kept. A move may have given
+// it a new ID, and takes its subtasks along.
+function applySaved(from, changed, saved) {
+    const place = section => ['', 'Tasks'].includes(section || '') ? 'Default' : section;
+    const to = { ...changed, id: saved?.id || changed.id, section: place(changed.section), loaded_from: changed.project };
+    // A subtask that is moved leaves its parent.
+    if (to.project !== from.project || to.section !== place(from.section)) Object.assign(to, { parent_id: null, indent_level: 0 });
+    const under = idsWithSubtasks(from, [...state.tasks, ...hiddenTasks()]);
+    const update = task => {
+        if (sameTask(task, from)) return to;
+        // An ID with a mark is in another note too, and may be a new one by now: the sync has it.
+        if (task.project !== from.project || !under.has(task.id)) return task;
+        const parent_id = plainId(task.parent_id) === plainId(from.id) ? to.id : task.parent_id;
+        return { ...task, parent_id, project: to.project, loaded_from: to.project, section: to.section };
+    };
+    unsaved.forEach(entry => { entry.task = update(entry.task); });
+    completing.forEach(entry => { entry.task = update(entry.task); });
+    deleting.forEach(entry => {
+        entry.removed.tasks = entry.removed.tasks.map(update);
+        if (entry.moved) entry.url = entry.moved(from, to);
+    });
+    state.tasks = hideCompleting(state.tasks.map(update));
+    newestSync = lastSync; // a sync asked for before now may still have the old copy
+}
+
+// Saves what `change` makes of each task, one at a time. A task completed or deleted before its turn
+// is left alone.
 async function saveEach(items, change) {
+    const entries = items.map(item => ({ item, task: state.tasks.find(t => t.id === item.id), change: copy => change(copy, item) }))
+        .filter(entry => entry.task);
+    entries.forEach(entry => unsaved.add(entry)); // so that each follows its task if that moves
     const saved = [];
     let failed = false;
-    for (const item of items) {
-        await committing;
-        const task = state.tasks.find(t => t.id === item.id);
-        if (!task) continue;
-        saving = saveTask(change(task, item));
-        if (await saving) saved.push({ ...item, task });
-        else failed = true;
+    for (const entry of entries) {
+        if (!state.tasks.some(t => sameTask(t, entry.task))) {
+            unsaved.delete(entry);
+            continue;
+        }
+        const { error, gone, before } = await saveInTurn(entry.task, entry.change, entry);
+        if (!error) saved.push({ ...entry.item, task: before });
+        else if (!gone) failed = true;
     }
+    if (saved.length) renderTasksChanged(); // the sync may fail
     await syncAllData();
     return { saved, failed };
 }
@@ -2993,24 +3062,39 @@ async function triggerUnarchiveTask(project, taskId) {
 
 const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function triggerDeleteTask(project, taskId, confirmed = () => {}) {
-    const task = state.tasks.find(t => t.id === taskId);
-    if (!task) return;
-    // Plain IDs within the note: an ID's mark may go or come while the delete waits.
-    const ids = new Set([plainId(taskId)]);
+// Plain IDs within the note: an ID's mark may go or come while a delete waits.
+function idsWithSubtasks(task, tasks) {
+    const ids = new Set([plainId(task.id)]);
     // Subtasks may be listed before their parent, so go on until none is added.
     let size;
     do {
         size = ids.size;
-        state.tasks.forEach(t => { if (t.project === task.project && ids.has(plainId(t.parent_id))) ids.add(plainId(t.id)); });
+        tasks.forEach(t => { if (t.project === task.project && ids.has(plainId(t.parent_id))) ids.add(plainId(t.id)); });
     } while (ids.size > size);
+    return ids;
+}
+
+function triggerDeleteTask(project, taskId, confirmed = () => {}) {
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    const ids = idsWithSubtasks(task, state.tasks);
     const name = `\u201c${task.title}\u201d`;
     const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
     if (!confirm(`Delete ${name}${under}?`)) return;
     confirmed();
+    let target = task;
+    const url = () => `/tasks/${encodeURIComponent(target.project)}/${target.id}`;
     deleteWithUndo({
-        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name,
-        covers: t => t.project === task.project && ids.has(plainId(t.id)),
+        url: url(), name,
+        covers: t => t.project === target.project && ids.has(plainId(t.id)),
+        moved: (from, to) => {
+            if (sameTask(target, from)) {
+                target = to;
+                ids.delete(plainId(from.id));
+                ids.add(plainId(to.id));
+            }
+            return url();
+        },
     });
 }
 
@@ -3788,6 +3872,9 @@ function setupEventListeners() {
                 showFormError('task-form-error', `The section was not added: ${error}.`);
                 return;
             }
+            const option = document.createElement('option');
+            option.value = option.textContent = name;
+            select.insertBefore(option, select.options[select.options.length - 1]);
         }
         select.value = select.dataset.chosen = name;
     };
@@ -3847,6 +3934,7 @@ function setupEventListeners() {
         const finishSaving = startSaving('task');
         
         await finishDeletions();
+        await saving;
         // Ensure section exists in the project Markdown file
         if (section !== 'Default') {
             try {
@@ -3865,7 +3953,10 @@ function setupEventListeners() {
             finishSaving();
             return;
         }
-        const result = await sendChange('/tasks', taskPayload);
+        const sent = sendChange('/tasks', taskPayload);
+        saving = sent;
+        const result = await sent;
+        if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);
         const stillOpen = finishSaving();
         if (result.error) {
             const message = `The task was not saved: ${result.error}.`
@@ -4066,7 +4157,7 @@ function setupEventListeners() {
             quadrant.classList.remove('drag-over');
             
             const taskId = e.dataTransfer.getData('text/plain');
-            const task = state.tasks.find(t => t.id === taskId);
+            const task = asChanged(taskId);
             if (!task) return;
             
             // Determine quadrant based on classes
@@ -4095,7 +4186,7 @@ function setupEventListeners() {
             navInbox.classList.remove('drag-over');
             
             const taskId = e.dataTransfer.getData('text/plain');
-            const task = state.tasks.find(t => t.id === taskId);
+            const task = asChanged(taskId);
             if (!task || task.project === 'Inbox') return;
             
             await moveTask(task, { project: 'Inbox', section: '' });
@@ -4345,11 +4436,8 @@ function getNextWeekISO() {
     return addDaysISO(7);
 }
 
-async function updateTaskSingleField(taskId, updates) {
-    const task = state.tasks.find(t => t.id === taskId);
-    if (!task) return;
-    await sayChange(await sendChange('/tasks', { ...task, ...updates }),
-        `Saved \u201c${task.title}\u201d`, `Could not save \u201c${task.title}\u201d`);
+function updateTaskSingleField(taskId, updates) {
+    return changeTask(taskId, updates, 'Saved', 'Could not save');
 }
 
 // The dates offered by the reschedule sheet and the task menu.

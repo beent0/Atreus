@@ -113,3 +113,14 @@ def test_save_task_itself_refuses_a_mark_of_another_note(vault, make_task):
         vault_parser.save_task(task)
 
     assert read(vault, "Project") == SWIM
+
+
+def test_a_move_answers_with_the_new_id(client, vault):
+    write(vault, "Daily", RUN + "    - [ ] Warm up ^warm01\n")
+    write(vault, "Project", SWIM)
+    task = load(client, "Daily")
+
+    saved = client.post("/api/tasks", json={**task, "project": "Project"}).json()["task"]
+
+    tasks = client.get("/api/tasks").json()
+    assert next(t["title"] for t in tasks if t["id"] == saved["id"]) == "Run"
