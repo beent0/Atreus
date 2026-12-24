@@ -14,11 +14,12 @@ from typing import Dict
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from backend import paths
+from backend import paths, upgrade
 from backend.activity_db import copy_db, get_setting, log_action, set_setting
 from backend.checks import require_vault_dir
-from backend.field_markers import DONE, convert_text, convert_vault
+from backend.field_markers import DONE, convert_text, converted_lines, shown
 from backend.sync import trigger_broadcast_sync
+from backend.upgrade import DB_ENTRY
 from backend.vault_parser import (
     StaleTask, delete_empty_folders, get_vault_path, is_hidden, is_note, one_writer,
     outlasts_the_notes, write_atomic
@@ -28,7 +29,7 @@ router = APIRouter()
 
 BACKUP_DIR = os.path.join(paths.APP_DIR, "backups")
 COUCH_EXPORT = "couchdb-export.json"  # backups made while CouchDB was supported
-DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
+INCOMPLETE = "incomplete_"  # in the name of a backup that had to leave something out
 BACKUP_INTERVAL = 24 * 60 * 60  # seconds between automatic backups
 KEPT = 10  # of each kind: see rotate
 
@@ -39,6 +40,25 @@ async def back_up_periodically():
             await asyncio.to_thread(create_zip_backup, auto=True)
         except Exception as e:
             print(f"Auto backup failed: {e}")
+
+def files_to_save(vault_path: str):
+    """The files of the vault, and the paths in it that cannot go in a zip: a broken link, a
+    file or folder that cannot be read, a name that is not UTF-8."""
+    left_out = []
+    files = []
+    for root, _, names in os.walk(vault_path, onerror=lambda error: left_out.append(error.filename)):
+        for path in (os.path.join(root, name) for name in names):
+            usable = os.path.isfile(path) and os.access(path, os.R_OK) and shown(path) == path
+            (files if usable else left_out).append(path)
+    return files, sorted(os.path.relpath(path, vault_path) for path in left_out)
+
+def left_out_of(zip_path: str) -> list:
+    """What a backup says it does not hold."""
+    try:
+        with zipfile.ZipFile(zip_path) as zipf:
+            return json.loads(zipf.comment or b"[]")
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return []
 
 def require_stored_vault():
     """409 if the stored vault is missing: get_vault_path would answer with the default one."""
@@ -59,7 +79,8 @@ def rotate(prefix: str, *spared: str):
     newest dates, and the first of each of the last KEPT days, as many may be made in one day by
     a server that keeps restarting. Those dated after now are counted apart: either they or the
     others were made with a wrong clock, and neither may push out the other."""
-    names = [f for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")]
+    names = [f for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")
+             and (INCOMPLETE in f) == (INCOMPLETE in prefix)]
     dated = {os.path.join(BACKUP_DIR, name): made_at(os.path.join(BACKUP_DIR, name)) for name in names}
     keep = {*spared, *(os.path.join(BACKUP_DIR, name) for name in made_last(prefix))}
     now = datetime.now()
@@ -79,13 +100,15 @@ def made_last(prefix: str) -> list:
 def files_in(folder: str) -> list:
     return [os.path.join(root, name) for root, _, names in os.walk(folder) for name in names]
 
-def add_vault(zipf: zipfile.ZipFile, vault_path: str):
-    """Adds the vault's files. If another app deletes or renames one meanwhile, they are listed
-    again, so that a renamed one is added under its new name."""
+def add_vault(zipf: zipfile.ZipFile, vault_path: str) -> list:
+    """Adds the vault's files, and returns those that had to be left out. If another app deletes
+    or renames one meanwhile, they are listed again, so that a renamed one is added under its
+    new name."""
     added = {DB_ENTRY}
     for _ in range(3):  # not for ever, if files keep coming and going
         gone = False
-        for filepath in files_in(vault_path):
+        files, left_out = files_to_save(vault_path)
+        for filepath in files:
             name = os.path.relpath(filepath, vault_path)
             if name in added:
                 continue
@@ -93,49 +116,65 @@ def add_vault(zipf: zipfile.ZipFile, vault_path: str):
                 zipf.write(filepath, name)
                 added.add(name)
             except FileNotFoundError:
-                if os.path.lexists(filepath):  # a link that leads nowhere
+                if os.path.lexists(filepath):
                     raise
                 gone = True
         if not gone:
-            return
+            # A note that is a link to nowhere is there, so a backup without it would lack a note.
+            for name in left_out:
+                path = os.path.join(vault_path, name)
+                if is_note(name) and os.path.islink(path) and not os.path.exists(path):
+                    raise RuntimeError(f"{shown(name)} is a link that leads nowhere")
+            return left_out
     raise RuntimeError("Files kept being renamed or deleted while they were saved")
 
 @one_writer
 def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
-    """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`."""
+    """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`.
+    One that has to leave something out is named `incomplete` and lists what, in its comment."""
     if not prefix:
         require_stored_vault()
     vault_path = get_vault_path()
-    if all(os.path.basename(f) == DONE for f in files_in(vault_path)):
+    if all(os.path.basename(f) == DONE for f in files_to_save(vault_path)[0]):
         raise RuntimeError("Nothing to back up: the vault is empty")
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
     
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     prefix = prefix or ("auto_" if auto else "manual_")
-    zip_filename = f"{prefix}backup_{timestamp}.zip"
-    number = 1
-    while os.path.exists(os.path.join(BACKUP_DIR, zip_filename)):  # never overwrite a backup
-        number += 1
-        zip_filename = f"{prefix}backup_{timestamp}_{number}.zip"
-    zip_path = os.path.join(BACKUP_DIR, zip_filename)
+    # Named as a backup only once it is whole, in case the server is stopped
+    partial = os.path.join(BACKUP_DIR, f".atreus-{secrets.token_hex(8)}.tmp")
     
     try:
-        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
-            add_vault(zipf, vault_path)
+        # Not strict: a zip cannot hold a date before 1980, and such a file gets that year
+        with zipfile.ZipFile(partial, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as zipf:
+            left_out = add_vault(zipf, vault_path)
             with tempfile.TemporaryDirectory() as folder:
                 copy = os.path.join(folder, "activity.db")
                 copy_db(copy)
                 zipf.write(copy, DB_ENTRY)
-    except Exception:
-        os.remove(zip_path)  # half a backup is not one
-        raise
+            if left_out:
+                names = [shown(name) for name in left_out]
+                while len(comment := json.dumps(names).encode()) > zipfile.ZIP_MAX_COMMENT:
+                    names = names[:len(names) // 2] + ["and more"]
+                zipf.comment = comment
+        kind = f"{prefix}{INCOMPLETE}" if left_out else prefix
+        zip_filename = f"{kind}backup_{timestamp}.zip"
+        number = 1
+        while os.path.exists(os.path.join(BACKUP_DIR, zip_filename)):  # never overwrite a backup
+            number += 1
+            zip_filename = f"{kind}backup_{timestamp}_{number}.zip"
+        zip_path = os.path.join(BACKUP_DIR, zip_filename)
+        os.replace(partial, zip_path)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
                 
-    # Automatic backups never push out manual ones, and the only copy of the lines as they
-    # were before bracket fields is never dropped.
+    # Automatic backups never push out manual ones, nor incomplete ones the last that are
+    # whole, and the only copy of the lines as they were before bracket fields is never dropped.
     if prefix != "pre_fields_":
-        set_setting(f"backups_made_{prefix}", json.dumps([*made_last(prefix), zip_filename][-KEPT:]))
-        rotate(prefix, zip_path, keep)
+        set_setting(f"backups_made_{kind}", json.dumps([*made_last(kind), zip_filename][-KEPT:]))
+        rotate(kind, zip_path, keep)
 
     return zip_filename
 
@@ -152,7 +191,8 @@ def list_backups():
             backups.append({
                 "filename": f,
                 "created_at": made_at(path).isoformat(),
-                "size_kb": round(stat.st_size / 1024, 1)
+                "size_kb": round(stat.st_size / 1024, 1),
+                "left_out": left_out_of(path) if INCOMPLETE in f else []
             })
             
     backups.sort(key=lambda b: b["created_at"], reverse=True)
@@ -163,7 +203,8 @@ def trigger_backup(background_tasks: BackgroundTasks):
     try:
         filename = create_zip_backup(auto=False)
         log_action("backup_created", "", filename, "Backups")
-        return {"status": "success", "filename": filename}
+        return {"status": "success", "filename": filename,
+                "left_out": left_out_of(os.path.join(BACKUP_DIR, filename))}
     except (HTTPException, StaleTask):
         raise
     except Exception as e:
@@ -205,6 +246,14 @@ def check_restorable(zip_path: str, vault_path: str):
     if conflicts:
         raise HTTPException(status_code=400,
                             detail=f"The backup has a file where a folder is, or the reverse: {sorted(conflicts)[0]}")
+
+def require_all_saved(zip_path: str, vault_path: str):
+    """Raises if a restore would change something that the snapshot of the vault cannot hold."""
+    with zipfile.ZipFile(zip_path) as zipf:
+        names = [os.path.normpath(name) for name in zipf.namelist()]
+    for lost in files_to_save(vault_path)[1]:
+        if is_note(lost) or any(name == lost or name.startswith(f"{lost}/") for name in names):
+            raise RuntimeError(f"{shown(lost)} cannot be read. Move it out of the vault or repair it, then try again")
 
 def extract_atomic(zipf: zipfile.ZipFile, name: str, vault_path: str):
     """Extracts one entry, already checked to stay inside the vault. A link is replaced, and so
@@ -332,6 +381,7 @@ class Replacement:
 
     def extract(self):
         entries = entries_of(self.zipf)
+        entries.pop(DONE, None)  # the record follows, once the notes are there
         extra = [name for name in notes_in(self.vault_path) if name not in entries]
         for name, entry in entries.items():
             if entry.is_dir():
@@ -358,14 +408,13 @@ class Replacement:
         return os.path.lexists(self.path(name)) and self.file_id(name) in self.placed \
             and os.lstat(self.path(name)).st_nlink == 1
 
-    def convert(self):
-        """Converts the lines of a backup from before the fields; the snapshot is the way back."""
+    def convert(self, zip_path: str):
+        """Converts what the zip has in the older form; the snapshot is the way back."""
         self.converted = True
         entries = entries_of(self.zipf)
         for name in self.placed.values():
             self.changed.setdefault(self.name_before(name), entries[name])
-        self.changed[DONE] = None
-        convert_vault(self.vault_path, None, force=True)
+        upgrade.after_restore(zip_path)
 
     def is_as_left(self, name: str) -> bool:
         """Whether nothing but the restore has written the file at `name`."""
@@ -379,7 +428,8 @@ class Replacement:
         if not (self.converted and is_note(name)):
             return False
         with open(path, "rb") as f:
-            return f.read() == convert_text(self.zipf.read(entry).decode("utf-8")).encode("utf-8")
+            text = self.zipf.read(entry).decode("utf-8")
+            return f.read() == convert_text(text, converted_lines(self.vault_path, name)).encode("utf-8")
 
     def undo(self) -> list:
         """Tries every file, and returns what was not put back and why."""
@@ -442,6 +492,7 @@ def restore_backup(data: Dict[str, str]):
     snapshot = None
     if any(name != DONE for _, _, names in os.walk(vault_path) for name in names):
         try:
+            require_all_saved(zip_path, vault_path)
             snapshot = create_zip_backup(prefix="pre_restore_", keep=zip_path)
             flush_to_disk(os.path.join(BACKUP_DIR, snapshot))
         except Exception as e:
@@ -452,9 +503,11 @@ def restore_backup(data: Dict[str, str]):
     with kept as before, zipfile.ZipFile(zip_path) as zipf:
         replacement = Replacement(vault_path, zipf, before)
         try:
+            replacement.changed[DONE] = None  # written here, so `undo` returns it too
+            upgrade.before_restore(vault_path, filename)
             replacement.extract()
-            if DONE not in zipf.namelist():
-                replacement.convert()
+            # Its lines may be from before the fields
+            replacement.convert(zip_path)
 
             log_action("backup_restored", "", filename, "Backups")
             trigger_broadcast_sync()

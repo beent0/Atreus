@@ -36,10 +36,15 @@ def _keep_owner(fd: int, old: os.stat_result):
         except (OSError, AttributeError):
             pass
 
-def write_atomic(path: str, content, follow_link: bool = True):
+class ChangedMeanwhile(Exception):
+    """A file no longer holds what was read from it, so it was not written."""
+
+
+def write_atomic(path: str, content, follow_link: bool = True, expected: bytes = None):
     """Replaces a file in one step, so a crash leaves the old content or the new, never a part.
     Keeps its mode and, where allowed, its owner. A linked file is written through unless
-    `follow_link` is false, which replaces the link."""
+    `follow_link` is false, which replaces the link. With `expected`, raises ChangedMeanwhile
+    and writes nothing if the file no longer holds that just before it is replaced."""
     target = os.path.realpath(path) if follow_link else path
     try:
         old = os.stat(target, follow_symlinks=follow_link)
@@ -60,6 +65,14 @@ def write_atomic(path: str, content, follow_link: bool = True):
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
+        if expected is not None:  # last, as another program may write at any moment
+            try:
+                with open(target, "rb") as f:
+                    current = f.read()
+            except FileNotFoundError:
+                current = None
+            if current != expected:
+                raise ChangedMeanwhile(f"{path} changed while it was being written")
         try:
             os.replace(temporary, target)
         except OSError as e:
