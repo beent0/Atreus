@@ -13,7 +13,7 @@ sources:
 Built per request by `build_assistant_system_prompt`: today's date, projects with active counts, **every task**, the action syntax, then `ai_custom_instructions`. The prompt says each action is a proposal that the user approves.
 
 ## Actions
-`[ACTION: NAME | key: value | …]`, read by `parse_assistant_actions` and run, once approved, by `run_assistant_action`. A value may hold pairs of square brackets, not nested ones; a lone `]` ends the tag.
+`[ACTION: NAME | key: value | …]`, read by `parse_assistant_actions` and run, once approved, by `run_assistant_action`. A value may hold pairs of square brackets, not nested ones; a lone `]` ends the tag, and so does the start of another. Tags without an end or without values are taken out of the reply, which then says how many were left out.
 
 | Name | Keys |
 | --- | --- |
@@ -24,15 +24,21 @@ Built per request by `build_assistant_system_prompt`: today's date, projects wit
 
 `COMPLETE_TASK` on a recurring task creates its next occurrence ([[Task and Project Routes#Recurring tasks]]).
 
-Every value is put on one line, and an empty one counts as not given (`action_params`). The summary says when a new task also makes a project, and when a completed one repeats.
+Every value is put on one line, and an empty one counts as not given (`action_params`). So does `None` or `null`, except where an edit could mean to clear something: it clears the due date, and is refused for the rest.
 
-`POST /api/assistant/actions` takes `{actions: [{type, params}]}` and answers `{status, results: [{ok, error?}]}` in the order sent, under the vault's one writer lock. `CREATE_PROJECT` actions run first. One that fails does not stop the rest. It fails on:
+The summary says when an action also makes a project, and when a completed task repeats. If another task has the same title, it adds the project, section and date (`task_name`); completed ones do not count for an open task.
+
+A new due date leaves the deadline where it is, as Reschedule does (`move_due_date`).
+
+`POST /api/assistant/actions` takes `{actions: [{type, params, summary}]}` and answers `{status, results: [{ok, error?}]}` in the order sent, under the vault's one writer lock. `CREATE_PROJECT` actions run first. One that fails does not stop the rest. It fails on:
 
 - an unknown action, or a key the action does not read (`ACTION_KEYS`)
 - a new task without a title, a new project without a name, an edit that changes nothing
 - a priority outside 1 to 4, a date that is not `YYYY-MM-DD` or `None`, a repeat rule the app does not know
 - a task that is not there; completing one already completed
-- creating a project that exists; a project name that starts with a dot or would leave the vault ([[Markdown Storage#Project names]])
+- a `summary` that would read differently now, as the task was renamed or repeats since (all are compared before the first change)
+- a title that holds a task field such as `[due:: …]`
+- creating a project that exists; a project name that starts with a dot, is in a folder named `Archive` or would leave the vault ([[Markdown Storage#Project names]])
 
 Related: [[Storage]]
 

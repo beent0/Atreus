@@ -27,7 +27,7 @@ sources:
 | `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename |
 | `DELETE /api/projects/{name}/sections/{section}` | Delete, along with its tasks |
 
-Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. A project name from a path, query or request body is rejected with 400 if it could leave the vault ([[Markdown Storage#Project names]]). Creating a project, also from a template, is refused with 400 if a part of its name starts with a dot, as it would not be listed.
+Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. A project name from a path, query or request body is rejected with 400 if it could leave the vault ([[Markdown Storage#Project names]]). Creating a project, also from a template, is refused with 400 if a part of its name starts with a dot or it is in a folder named `Archive`, as it would not be listed.
 
 A task route answers 409 when the ID no longer says which task is meant ([[Markdown Storage]]). `POST /api/tasks` takes `loaded_from`, and toggle `?project=`: the note the app read the task from. The app says the task changed, and the edit form stays open.
 
