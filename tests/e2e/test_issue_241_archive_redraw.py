@@ -116,6 +116,8 @@ def test_keyboard_focus_stays_on_its_row(view, server):
     refresh(view)
     expect(view.locator(f"{LIST} .task-item")).to_have_count(152)
     assert view.evaluate("held === document.activeElement && held.isConnected")
+    # The ring reaches past the row on a phone, where the row would otherwise clip it.
+    assert view.evaluate("getComputedStyle(held.closest('.task-item')).overflowClipMargin") == "6px"
 
 
 def test_a_search_outlasts_a_refresh_and_clears(view, server):

@@ -924,8 +924,9 @@ body {
     position: relative;
 }
 
-/* The archive only grows, so rows out of sight are not laid out. Heights are remembered once seen. */
-#archive-tasks-content .task-item { content-visibility: auto; contain-intrinsic-size: auto 90px; }
+/* The archive only grows, so rows out of sight are not laid out. Heights are remembered once seen.
+   The margin keeps the focus ring whole. */
+#archive-tasks-content .task-item { content-visibility: auto; contain-intrinsic-size: auto 90px; overflow-clip-margin: 6px; }
 
 .task-item:hover {
     background-color: var(--bg-card);
