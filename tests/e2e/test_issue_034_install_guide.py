@@ -10,4 +10,4 @@ def test_the_guide_opens_on_request(phone):
     assert round(summary.bounding_box()["height"]) >= 44
     summary.tap()
     expect(phone.get_by_role("heading", name="Linux Desktop App")).to_be_visible()
-    expect(phone.get_by_role("heading", name="Android Native App")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Android Home Screen")).to_be_visible()

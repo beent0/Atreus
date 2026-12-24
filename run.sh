@@ -58,6 +58,10 @@ fi
 echo -e "${BLUE}[3/3] Scanning network adapters for mobile connections...${NC}"
 IP_ADDRS=$(hostname -I 2>/dev/null)
 PRIMARY_IP=$(echo "$IP_ADDRS" | awk '{print $1}')
+if [ -z "$PRIMARY_IP" ]; then
+    # Not every hostname has -I: ask which address this machine uses to reach others
+    PRIMARY_IP=$(ip route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p')
+fi
 
 if [ -z "$PRIMARY_IP" ]; then
     PRIMARY_IP="YOUR-HOMESERVER-IP"
@@ -71,6 +75,12 @@ echo -e "👉 ${CYAN}http://localhost:8000/${NC}"
 echo -e ""
 echo -e "${YELLOW}ANDROID APP PORTAL (Homeserver connection):${NC}"
 echo -e "👉 ${CYAN}http://${PRIMARY_IP}:8000/${NC}"
+echo -e "--------------------------------------------------------"
+if [ -z "$ATREUS_PASSWORD" ]; then
+    echo -e "${YELLOW}No ATREUS_PASSWORD is set: unless you set up Google sign-in, everyone on your network can read and change your tasks.${NC}"
+fi
+echo -e "This script does not read .env. To ask for a password, run:"
+echo -e "👉 ${CYAN}ATREUS_PASSWORD='your password' ./run.sh${NC}"
 echo -e "--------------------------------------------------------"
 echo -e "${BLUE}Starting FastAPI Uvicorn engine...${NC}"
 echo -e ""
