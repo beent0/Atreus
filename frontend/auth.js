@@ -123,6 +123,7 @@ function hideSignIn() {
     document.getElementById('sign-in').hidden = true;
     document.getElementById('sign-in-password').value = '';
     for (const other of document.body.children) other.inert = false;
+    coverPage(); // a dialog may still be open under it
 }
 
 // The app's way out of a server whose password is not known: its own settings are covered
