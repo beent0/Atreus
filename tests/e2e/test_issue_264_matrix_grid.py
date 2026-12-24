@@ -1,0 +1,103 @@
+"""The Priority Matrix is a 2x2 on every screen, with labelled axes (#264)."""
+from datetime import datetime, timezone
+
+import pytest
+from playwright.sync_api import expect
+
+from test_app import eventually
+
+NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
+LONG = "A task with a very long title that goes on and on well past the two lines a box can give it"
+SIZES = {"phone": (412, 915), "narrow": (320, 640), "landscape": (844, 390)}
+
+
+def box(page, quadrant):
+    return page.locator(f"#view-matrix .matrix-quadrant[data-quadrant='{quadrant}']")
+
+
+def inbox(server):
+    return (server.vault / "Inbox.md").read_text()
+
+
+@pytest.fixture
+def matrix(open_page, server):
+    def open_at(width=412, height=915, touch=True):
+        drops = "".join(f"- [ ] Someday {i} ^drop{i:02}\n" for i in range(20))
+        (server.vault / "Inbox.md").write_text(
+            "## Tasks\n- [ ] Water the plants [due:: 2026-03-20] ^plant1\n"
+            "- [ ] File taxes [due:: 2026-03-01] [priority:: 1] ^tax001\n"
+            f"- [ ] {LONG} [due:: 2026-03-20] [priority:: 2] ^long01\n{drops}")
+        page = open_page(viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
+                         now=NOW, reduced_motion="reduce")
+        page.evaluate("switchView('matrix')")
+        expect(box(page, "q1")).to_contain_text("File taxes")
+        return page
+    return open_at
+
+
+@pytest.mark.parametrize("size", [*SIZES, "desktop"])
+def test_two_by_two_with_labelled_axes(matrix, size):
+    page = matrix(*SIZES.get(size, (1280, 800)), touch=size != "desktop")
+    q1, q2, q3, q4 = (box(page, f"q{i}").bounding_box() for i in range(1, 5))
+    assert q1["y"] == q2["y"] and q3["y"] == q4["y"] > q1["y"]
+    assert q1["x"] == q3["x"] and q2["x"] == q4["x"] > q1["x"]
+    for i, name in enumerate(["Do", "Plan", "Delegate", "Drop"], 1):
+        expect(box(page, f"q{i}").locator("h4")).to_have_text(name)
+    top = page.locator(".matrix-axis-top span")
+    expect(top).to_have_text(["Urgent", "Not urgent"])
+    side = page.locator(".matrix-axis-side")
+    expect(side).to_have_text(["Important", "Not important"])
+    for label, column in zip(top.all(), (q1, q2)):
+        at = label.bounding_box()
+        assert column["x"] <= at["x"] + at["width"] / 2 <= column["x"] + column["width"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_it_fits_one_screen_and_each_box_scrolls(matrix, size):
+    page = matrix(*SIZES[size])
+    viewport = page.locator("#view-viewport")
+    assert viewport.evaluate("v => v.scrollHeight - v.clientHeight") <= 0
+    for i in range(1, 5):
+        at = box(page, f"q{i}").bounding_box()
+        assert at["y"] + at["height"] <= page.viewport_size["height"]
+    flow = page.locator("#quadrant-q4-tasks")
+    assert flow.evaluate("f => f.scrollHeight > f.clientHeight && getComputedStyle(f).overflowY === 'auto'")
+    # A redraw keeps each box where it was scrolled to.
+    flow.evaluate("f => f.scrollTop = 120")
+    page.evaluate("renderActiveView()")
+    assert flow.evaluate("f => f.scrollTop") == 120
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_box_row_is_a_tick_and_a_title(matrix, size):
+    page = matrix(*SIZES[size])
+    row = box(page, "q1").locator(".task-item", has_text="File taxes")
+    expect(row.locator(".task-checkbox")).to_be_visible()
+    expect(row.locator(".task-meta")).to_be_hidden()
+    expect(row.locator(".task-actions")).to_be_hidden()
+    expect(row.get_by_role("img", name="Overdue")).to_be_visible()
+    later = box(page, "q2").locator(".task-item", has_text="A task with").locator(".task-title")
+    expect(later.get_by_role("img", name="Overdue")).to_have_count(0)
+    lines = later.evaluate("t => t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)")
+    assert lines <= 2.05
+    colour = "t => getComputedStyle(t).color"
+    assert row.locator(".task-title").evaluate(colour) != later.evaluate(colour)
+
+
+def test_a_desktop_row_keeps_its_date_and_actions(matrix):
+    page = matrix(1280, 800, touch=False)
+    row = box(page, "q1").locator(".task-item", has_text="File taxes")
+    expect(row.locator(".task-meta .date-tag")).to_be_visible()
+    expect(row.locator(".task-actions button")).to_have_count(2)
+    expect(row.get_by_role("img", name="Overdue")).to_be_hidden()
+
+
+def test_a_tap_on_a_box_row_ticks_or_edits(matrix, server):
+    page = matrix()
+    row = box(page, "q1").locator(".task-item", has_text="File taxes")
+    row.locator(".task-title").tap()
+    expect(page.locator("#task-input-title")).to_have_value("File taxes")
+    page.locator("#btn-task-modal-close").tap()
+    row.locator(".task-checkbox").tap()
+    expect(box(page, "q1")).not_to_contain_text("File taxes")

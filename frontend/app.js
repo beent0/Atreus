@@ -2600,6 +2600,7 @@ function renderPriorityMatrix() {
     Object.keys(quadrants).forEach(flowId => {
         const flowEl = document.getElementById(flowId);
         if (!flowEl) return;
+        const scrolled = flowEl.scrollTop; // on a phone each box scrolls on its own
         flowEl.innerHTML = '';
         
         const tasksList = quadrants[flowId];
@@ -2615,7 +2616,7 @@ function renderPriorityMatrix() {
                              task.priority === 2 ? 'var(--prio-2)' : 
                              task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                              
-            card.className = `task-item ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+            card.className = `task-item matrix-task ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
             card.dataset.taskId = task.id;
             card.style.setProperty('--prio-color', prioColor);
                         
@@ -2645,6 +2646,12 @@ function renderPriorityMatrix() {
                 `;
             }
             tagsHtml += deadlineTag(task);
+            // A phone's box has no chips, so the title itself says it.
+            const moment = deadlineMoment(task);
+            const late = isOverdue(task.due_date) || (moment && moment < new Date());
+            const lateMark = late
+                ? '<i class="fa-solid fa-circle-exclamation overdue-mark" role="img" aria-label="Overdue" title="Overdue"></i> '
+                : '';
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
@@ -2653,7 +2660,7 @@ function renderPriorityMatrix() {
                     </button>
                 </div>
                 <div class="task-details" style="flex-grow:1;">
-                    <div class="task-title">${escapeHtml(task.title)}</div>
+                    <div class="task-title">${lateMark}${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
                         ${projectTag(task)}
                         ${tagsHtml}
@@ -2664,6 +2671,7 @@ function renderPriorityMatrix() {
             bindTaskItem(card, task);
             flowEl.appendChild(card);
         });
+        flowEl.scrollTop = scrolled;
     });
 }
 
@@ -4141,12 +4149,7 @@ function setupEventListeners() {
             const task = state.tasks.find(t => t.id === taskId);
             if (!task) return;
             
-            // Determine quadrant based on classes
-            let quadrantId = 'q4';
-            if (quadrant.classList.contains('q-urgent-important')) quadrantId = 'q1';
-            else if (quadrant.classList.contains('q-not-urgent-important')) quadrantId = 'q2';
-            else if (quadrant.classList.contains('q-urgent-not-important')) quadrantId = 'q3';
-            moveToQuadrant(task, quadrantId);
+            moveToQuadrant(task, quadrant.dataset.quadrant);
         });
     });
     
