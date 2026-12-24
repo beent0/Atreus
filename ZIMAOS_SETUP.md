@@ -74,11 +74,43 @@ Update the server first, then the Android app: a newer app may not be able to sa
 ```sh
 docker compose pull && docker compose up -d
 ```
+Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_backup_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top. While it says it is read-only, do not edit notes in Obsidian.
+
+Keep the same `TZ` across the update, and one `data` folder per vault: it remembers what was done to the vault it was used with.
+
+If dates still show as emoji in titles, stop Atreus, delete `data/vault/.atreus-fields` and start it:
+```sh
+docker compose stop
+rm data/vault/.atreus-fields   # with sudo if the files are root's
+docker compose start
+```
+All remaining date and priority emoji become fields, including ones you typed as text.
+
 An address set in Settings on an install without sign-in is no longer used: if `docker-compose.yml` has no `OLLAMA_URL` line, add `- OLLAMA_URL=${OLLAMA_URL:-}` under `environment`, then set the address in `.env` (see [AI assistant](#ai-assistant-optional)).
 
 `latest` is the newest release. To stay on one, replace `latest` in `docker-compose.yml` with its tag from the [releases page](https://github.com/beent0/Atreus/releases). Tags with `testing` have only an Android app, no Docker image. An older version may not read everything a newer one wrote, so copy `./data` before changing versions.
 
 `update-zimaos.sh` is another way to update, for a server that runs from a Git checkout. It installs every change on `main`, released or not. Do not change such a server to `latest` until a release newer than its checkout is out: `main` may already have rewritten your task lines in a way that an older release, such as v1.2.0, cannot fully read.
+
+### Go back to v1.2.0
+v1.2.0 does not read all of the new task lines, so put the old ones back too. Tasks return to how they were at the update: changes made since are only in the backup that step 2 makes.
+
+1. In `docker-compose.yml` replace `latest` with `v1.2.0`, then run `docker compose up -d` and reload the page.
+2. In Backups, restore the newest one whose name starts with `pre_fields_`.
+3. Put the project templates back, in the folder of `docker-compose.yml` (with `sudo` if the files are root's; skip it if there is no such folder):
+   ```sh
+   cp -a data/templates/.atreus-before-fields/. data/templates/
+   ```
+
+If there is no such backup, or restoring it fails, copy the notes instead of step 2. Projects made since the update stay:
+```sh
+docker compose stop
+cp -a data/vault/.atreus-before-fields/. data/vault/
+docker compose start
+```
+Keep the `/.` at the end: it brings a hidden file along that a later update needs. If `data/vault/Archive` is a link, also run `cp -a data/vault/.atreus-before-fields/Archive/. data/vault/Archive/`, as neither way covers it.
+
+The newer Android app works with v1.2.0, but cannot save Settings. To update again, put `latest` back: the old lines are converted again. Where it cannot tell a date from an emoji you typed, the app asks.
 
 ## AI assistant (optional)
 Run Ollama on the host with `OLLAMA_HOST=0.0.0.0`, then put `OLLAMA_URL=http://host.docker.internal:11434` in a `.env` file beside `docker-compose.yml`, and run `docker compose up -d`. Ollama then answers your whole network without a password, so let the host's firewall accept port 11434 from Docker's networks only: closed to everyone, it shuts Atreus out too. If Ollama itself runs in Docker, ufw does not guard a port it publishes.
