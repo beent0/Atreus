@@ -1,6 +1,8 @@
 """Date and time fields show dd/mm and 24h in any browser language (#27)."""
 from playwright.sync_api import expect
 
+from test_plan_the_year import NOW, start
+
 
 def open_task(open_page):
     page = open_page(locale="en-US")
@@ -79,14 +81,8 @@ def test_a_wrong_deadline_that_was_switched_off_does_not_block_the_save(open_pag
 
 
 def test_the_year_planner_reads_dd_mm_within_its_year(open_page):
-    page = open_page(locale="en-US", now="2026-03-04T12:00:00Z")
-    page.evaluate("""() => {
-        const holder = document.body.appendChild(document.createElement('form'));
-        planning = { year: 2027 };
-        planRow(holder, { label: 'Trip', hint: '' }, null, true);
-        holder.id = 'probe';
-    }""")
-    first = page.locator("#probe").get_by_role("textbox", name="First day, if you know it")
+    page = start(open_page(locale="en-US", now=NOW))
+    first = box(page, "First day, if you know it")
     first.fill("07/04/2026")
     assert first.evaluate("el => el.validationMessage") == "Choose a day from 01/01/2027 to 31/12/2027"
     first.fill("07/04/2027")
