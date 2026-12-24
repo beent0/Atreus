@@ -154,17 +154,24 @@ ACTION_KEYS = {
     "CREATE_PROJECT": {"name"},
 }
 
-def action_params(params: Dict[str, str]) -> Dict[str, str]:
-    """Each value on one line, so it cannot add to a note; an empty one is not given."""
-    tidy = {" ".join(k.split()): " ".join(v.split()) for k, v in params.items()}
-    return {k: v for k, v in tidy.items() if v}
+def action_params(action_type: str, params: Dict[str, str]) -> Dict[str, str]:
+    """Each value on one line, so it cannot add to a note. An empty one is not given, nor is None
+    or null, but for what an edit can be asked to clear: that is done, or refused."""
+    tidy = {}
+    for key, value in params.items():
+        key, value = " ".join(key.split()), " ".join(value.split())
+        if value.lower() in ("none", "null"):
+            value = "None" if action_type == "EDIT_TASK" and key not in ("title", "project") else ""
+        if value:
+            tidy[key] = value
+    return tidy
 
 def parse_assistant_actions(response_text: str):
     """The reply without its action tags, and the changes they propose."""
     actions = []
     tasks = None
     for action_type, params_str in re.findall(ACTION_PATTERN, response_text):
-        params = action_params(dict(pair.split(":", 1) for pair in params_str.split("|") if ":" in pair))
+        params = action_params(action_type, dict(pair.split(":", 1) for pair in params_str.split("|") if ":" in pair))
         if tasks is None:
             tasks = get_all_tasks()
         actions.append({"type": action_type, "params": params,
@@ -183,11 +190,11 @@ def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
             text += " (a new project)"
         if params.get("section", "Default") != "Default":
             text += f", section {params['section']}"
-        if due and due != "None":
+        if due:
             text += f", due {due}"
         if params.get("priority"):
             text += f", priority {params['priority']}"
-        if params.get("recurring", "None") != "None":
+        if params.get("recurring"):
             text += f", {params['recurring']}"
         return text
     if action_type == "EDIT_TASK":
@@ -240,7 +247,6 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
         if not params.get("title"):
             raise ActionFailed("it has no title")
         recurring = params.get("recurring")
-        recurring = None if recurring == "None" else recurring
         if recurring and not plan_repeat({"recurring": recurring}):
             raise ActionFailed(f"Atreus does not know how to repeat “{recurring}”")
         new_task = {
@@ -303,7 +309,7 @@ def apply_assistant_actions(request: AssistantActions):
     # New projects first, as other actions may put tasks in them
     for i, action in sorted(enumerate(request.actions), key=lambda a: a[1].type != "CREATE_PROJECT"):
         try:
-            run_assistant_action(action.type, action_params(action.params))
+            run_assistant_action(action.type, action_params(action.type, action.params))
         except HTTPException as e:
             results[i] = {"ok": False, "error": str(e.detail)}
         except Exception as e:
