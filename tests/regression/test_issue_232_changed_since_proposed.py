@@ -28,6 +28,32 @@ def test_a_task_that_repeats_since_is_not_completed(client, vault, make_task):
     assert "- [x]" not in (vault / "Inbox.md").read_text()
 
 
+@pytest.mark.parametrize("fields", [{}, {"recurring": "every day", "due_date": "2026-03-04"}])
+def test_a_task_completed_since_is_not_edited(client, vault, make_task, fields):
+    client.post("/api/tasks", json=make_task(**fields))
+    actions = assistant.parse_assistant_actions("[ACTION: EDIT_TASK | id: task01 | due_date: 2027-02-02]")[1]
+    client.post("/api/tasks/task01/toggle")
+    before = (vault / "Inbox.md").read_text()
+    assert "changed since" in approve(client, actions)[0]["error"]
+    assert (vault / "Inbox.md").read_text() == before
+
+
+def test_an_edit_after_completing_in_one_answer_is_refused(client, vault, make_task):
+    client.post("/api/tasks", json=make_task(recurring="every day", due_date="2026-03-04"))
+    actions = assistant.parse_assistant_actions(
+        "[ACTION: COMPLETE_TASK | id: task01][ACTION: EDIT_TASK | id: task01 | due_date: 2027-02-02]")[1]
+    done, edited = approve(client, actions)
+    assert done["ok"] and "completed" in edited["error"]
+    assert "2027-02-02" not in (vault / "Inbox.md").read_text()
+
+
+def test_a_completed_task_can_still_be_edited_when_the_line_says_so(client, make_task):
+    client.post("/api/tasks", json=make_task(completed=True))
+    actions = assistant.parse_assistant_actions("[ACTION: EDIT_TASK | id: task01 | priority: 1]")[1]
+    assert actions[0]["summary"] == "Change “Run” (completed): priority 1"
+    assert approve(client, actions) == [{"ok": True}]
+
+
 def test_a_task_deleted_since_is_said_to_be_gone(client, make_task):
     client.post("/api/tasks", json=make_task())
     actions = assistant.parse_assistant_actions("[ACTION: COMPLETE_TASK | id: task01]")[1]

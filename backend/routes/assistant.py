@@ -2,10 +2,12 @@
 import asyncio
 import os
 import re
+import unicodedata
 from datetime import date, timedelta
 from typing import Dict, List, Optional
 
 import requests
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -33,6 +35,20 @@ class OllamaFailed(RuntimeError):
         super().__init__(error)
         self.summary, self.advice = summary, advice
 
+def too_slow() -> OllamaFailed:
+    return OllamaFailed("Ollama did not answer within 40 seconds.",
+                        "The model may still be loading: try again in a moment. If it keeps happening, "
+                        "the model is too slow on that machine, and a smaller one can be set in **Settings**.")
+
+def cut_short(error: Exception) -> OllamaFailed:
+    return OllamaFailed("The connection to Ollama closed before the answer was complete.",
+                        "Ollama may have stopped or restarted, for example when it runs out of memory. Try again, "
+                        "and look at its log if it keeps happening.", str(error))
+
+def whole_characters(text: str) -> str:
+    """The text without halves of a character, which JSON can hold but the reply to the app cannot."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
 def call_ollama_sync(url: str, payload: dict) -> dict:
     # 1. Clean the URL (remove trailing slashes, strip whitespace)
     url = url.strip().rstrip('/')
@@ -44,15 +60,21 @@ def call_ollama_sync(url: str, payload: dict) -> dict:
     try:
         response = requests.post(chat_url, json=payload, timeout=40)
     except requests.exceptions.ReadTimeout:
-        raise OllamaFailed("Ollama did not answer within 40 seconds.",
-                           "The model may still be loading: try again in a moment. If it keeps happening, "
-                           "the model is too slow on that machine, and a smaller one can be set in **Settings**.")
+        raise too_slow()
     except requests.exceptions.Timeout:
         raise RuntimeError("The server could not be reached within 40 seconds.")
     except requests.exceptions.ConnectionError as ce:
+        # requests wraps what goes wrong after connecting in the same error as no connection.
+        cause = ce.args[0] if ce.args else None
+        if isinstance(cause, ReadTimeoutError):
+            raise too_slow()
+        if isinstance(cause, ProtocolError):
+            raise cut_short(ce)
         raise RuntimeError(f"Connection failed: {ce}. Please check if the Ollama server is running and accessible at this URL.")
-    except requests.exceptions.RequestException as re:
-        raise RuntimeError(f"Request failed: {re}")
+    except requests.exceptions.ChunkedEncodingError as e:
+        raise cut_short(e)
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Request failed: {e}")
 
     try:
         data = response.json()
@@ -130,6 +152,7 @@ Available Action Syntax:
    [ACTION: CREATE_TASK | title: Task Title | project: ProjectName | due_date: YYYY-MM-DD | priority: 1-4 | recurring: every day/etc | section: SectionName]
 2. To RESCHEDULE or EDIT a task:
    [ACTION: EDIT_TASK | id: taskID | due_date: YYYY-MM-DD | priority: 1-4 | title: Optional New Title | project: Optional Project]
+   Leave out the keys that stay as they are. To remove the due date, write due_date: none
 3. To COMPLETE a task:
    [ACTION: COMPLETE_TASK | id: taskID]
 4. To CREATE a new Project:
@@ -147,10 +170,60 @@ Be helpful, concise, and focused on maximum productivity. Your responses are ren
         prompt += f"\n\nADDITIONAL USER INSTRUCTIONS & PERSONA CONTROLS:\n{custom_inst}\n"
     return prompt
 
-# A value may hold a pair of brackets, as in "Fix [bug] today", but not the start of another action.
-ACTION_PATTERN = r"\[ACTION:\s*(\w+)\s*\|\s*((?:\[(?!ACTION:)[^\[\]]*\]|(?!\[ACTION:)[^\]])+)\]"
-# What is left of one that was cut off or has no values
-UNREADABLE_ACTION = r"\[ACTION:(?:[^\]\n]*\]|[^\n]*)"
+# Where a tag starts. In another case or spacing, only what goes on like a tag counts.
+ACTION_START = re.compile(r"\[ACTION(?::|\Z)|\[\s*(?i:action)\s*:(?=\s*\w+\s*\|)")
+ACTION_HEAD = re.compile(r"\s*(\w+)\s*\|")
+TAG_MARK = re.compile(r"[\[\]|\n]")
+SPACES = re.compile(r"\s*")
+STRAY_END = re.compile(r"[^\[\]\n]*\]")
+
+def read_tag(text: str, start: int, limit: int):
+    """Reads the tag whose values start at `start`, up to `limit`, where the next one starts.
+    Returns (where it ends, whether it is whole). Brackets inside a value go in pairs; an open
+    one that is never closed there was text. A line may break only beside a `|` or at the end."""
+    opened, piped = 0, True
+    for mark in iter(lambda: TAG_MARK.search(text, start, limit), None):
+        between, start = text[start:mark.start()], mark.end()
+        piped = piped and not between.strip()
+        if mark[0] == "[":
+            opened += 1
+            piped = False
+        elif mark[0] == "|":
+            opened, piped = 0, True
+        elif mark[0] == "]":
+            if not opened:
+                return start, True
+            opened -= 1
+            piped = False
+        else:
+            start = SPACES.match(text, start, limit).end()
+            if not piped and text[start:min(start + 1, limit)] not in ("|", "]"):
+                return mark.start(), False
+    return limit, False
+
+def split_actions(text: str):
+    """The text without its action tags, the (type, values) of each, and how many could not be read.
+    One that may have lost a part of a value counts as unreadable."""
+    starts = list(ACTION_START.finditer(text))
+    kept, tags, unreadable, end = [], [], 0, 0
+    for i, start in enumerate(starts):
+        if start.start() < end:
+            continue
+        kept.append(text[end:start.start()])
+        limit = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        end, whole = read_tag(text, start.end(), limit)
+        head = ACTION_HEAD.match(text, start.end(), end)
+        pairs = [p for p in text[head.end():end - 1].split("|") if p.strip()] if whole and head else []
+        # An end left over on the line means that the tag ended too early, unless it is `[[ACTION: …]]`.
+        stray = STRAY_END.match(text, end, limit) if whole else None
+        if stray and not (len(stray[0]) == 1 and text[:start.start()].endswith("[")):
+            whole, end = False, stray.end()
+        if whole and head and all(":" in p for p in pairs):
+            tags.append((head[1].upper(), dict(p.split(":", 1) for p in pairs)))
+        else:
+            unreadable += 1
+    kept.append(text[end:])
+    return "".join(kept).strip(), tags, unreadable
 
 class ActionFailed(Exception):
     """Why one of the assistant's actions could not be done, for the user to read."""
@@ -164,83 +237,104 @@ ACTION_KEYS = {
 }
 
 def action_params(action_type: str, params: Dict[str, str]) -> Dict[str, str]:
-    """Each value on one line, so it cannot add to a note. An empty one is not given, nor is None
-    or null, but for what an edit can be asked to clear: that is done, or refused."""
+    """Each value on one line, so it cannot add to a note. An empty one or null is not given.
+    None is not either, but for what an edit can be asked to clear: that is done, or refused."""
     tidy = {}
     for key, value in params.items():
         key, value = " ".join(key.split()), " ".join(value.split())
-        if value.lower() in ("none", "null"):
-            value = "None" if action_type == "EDIT_TASK" and key not in ("title", "project") else ""
+        if value.lower() == "none" and action_type == "EDIT_TASK" and key not in ("title", "project"):
+            value = "None"
+        elif value.lower() in ("none", "null"):
+            value = ""
         if value:
             tidy[key] = value
     return tidy
 
 def parse_assistant_actions(response_text: str):
     """The reply without its action tags, and the changes they propose."""
+    reply, tags, unreadable = split_actions(response_text)
+    tasks = get_all_tasks() if tags else []
     actions = []
-    tasks = None
-    for action_type, params_str in re.findall(ACTION_PATTERN, response_text):
-        params = action_params(action_type, dict(pair.split(":", 1) for pair in params_str.split("|") if ":" in pair))
-        if tasks is None:
-            tasks = get_all_tasks()
+    for action_type, values in tags:
+        params = action_params(action_type, values)
         actions.append({"type": action_type, "params": params,
                         "summary": describe_action(action_type, params, tasks)})
-    reply, unreadable = re.subn(UNREADABLE_ACTION, "", re.sub(ACTION_PATTERN, "", response_text))
     if unreadable:
         left_out = ("One proposed change could not be read and is" if unreadable == 1
                     else f"{unreadable} proposed changes could not be read and are")
-        reply = f"{reply.strip()}\n\n({left_out} left out.)"
-    return reply.strip(), actions
+        reply = f"{reply}\n\n({left_out} left out.)".strip()
+    return reply, actions
 
-def task_name(task, tasks) -> str:
-    """A task's title, with what tells it apart if another has the same one."""
-    name = f"“{task['title']}”"
-    # The completed ones of a repeating task do not make the open one unclear.
-    if not any(t["title"] == task["title"] and t["id"] != task["id"] and (task["completed"] or not t["completed"])
-               for t in tasks):
-        return name
-    details = [task["project"]]
+BIDI_CONTROLS = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+def shown(text: str) -> str:
+    """A value as the confirmation shows it, unable to change the order of the words around it."""
+    text = BIDI_CONTROLS.sub("", text)
+    right_to_left = any(unicodedata.bidirectional(c) in ("R", "AL") for c in text)
+    return f"\u2068{text}\u2069" if right_to_left else text
+
+def task_details(task, tasks) -> str:
+    """What tells a task apart from another with the same title."""
+    details = [f"#{shown(label)}" for label in task["labels"]] + [shown(task["project"])]
+    parent = next((t for t in tasks if task["parent_id"] and t["id"] == task["parent_id"]
+                   and t["project"] == task["project"]), None)
+    if parent:
+        details.append(f"under “{shown(parent['title'])}”")
     if task["section"] not in ("Default", "Tasks"):
-        details.append(f"section {task['section']}")
+        details.append(f"section {shown(task['section'])}")
     details.append(f"due {task['due_date']}" if task["due_date"] else "no date")
     if task["completed"]:
         details.append("completed")
-    return f"{name} ({', '.join(details)})"
+    return ", ".join(details)
+
+def task_name(task, tasks) -> str:
+    """A task's title, with what tells it apart if another has the same one."""
+    name = f"“{shown(task['title'])}”"
+    # The completed ones of a repeating task do not make the open one unclear.
+    same = [t for t in tasks if shown(t["title"]) == shown(task["title"]) and (task["completed"] or not t["completed"])]
+    if len(same) < 2:
+        return f"{name} (completed)" if task["completed"] else name
+    details = task_details(task, tasks)
+    alike = [t["id"] for t in same if task_details(t, tasks) == details]
+    if len(alike) > 1:
+        details += f", number {alike.index(task['id']) + 1} of {len(alike)} from the top"
+    return f"{name} ({details})"
 
 def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
     """One line saying what an action would change."""
     task = find_task(tasks, params["id"]) if params.get("id") else None
     name = task_name(task, tasks) if task else "a task that does not exist"
-    project = params.get("project", "Inbox")
-    if project != "Inbox" and all(p["name"] != project for p in get_projects()):
+    project = shown(params.get("project", "Inbox"))
+    if "project" in params and params["project"] != "Inbox" and all(
+            p["name"] != params["project"] for p in get_projects()):
         project += " (a new project)"
     due = params.get("due_date")
     if action_type == "CREATE_TASK":
-        text = f"Create “{params.get('title', '')}” in {project}"
+        text = f"Create “{shown(params.get('title', ''))}” in {project}"
         if params.get("section", "Default") != "Default":
-            text += f", section {params['section']}"
+            text += f", section {shown(params['section'])}"
         if due:
             text += f", due {due}"
         if params.get("priority"):
             text += f", priority {params['priority']}"
         if params.get("recurring"):
-            text += f", {params['recurring']}"
+            text += f", {shown(params['recurring'])}"
         return text
     if action_type == "EDIT_TASK":
         changes = []
         if due:
-            changes.append("no date" if due == "None" else f"due {due}")
+            changes.append("due date removed" if due == "None" else f"due {due}")
         if "priority" in params:
             changes.append(f"priority {params['priority']}")
         if "title" in params:
-            changes.append(f"renamed “{params['title']}”")
+            changes.append(f"renamed “{shown(params['title'])}”")
         if "project" in params:
             changes.append(f"moved to {project}")
         return f"Change {name}: {', '.join(changes) or 'nothing'}"
     if action_type == "COMPLETE_TASK":
         return f"Complete {name}" + (", which then repeats" if task and plan_repeat(task) else "")
     if action_type == "CREATE_PROJECT":
-        return f"Create the project {params.get('name', '')}"
+        return f"Create the project {shown(params.get('name', ''))}"
     return f"{action_type}, which Atreus cannot do"
 
 def action_priority(value: str) -> int:
@@ -252,6 +346,8 @@ def action_date(value: str) -> Optional[str]:
     if value in (None, "None"):
         return None
     try:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError(value)
         return date.fromisoformat(value).isoformat()
     except ValueError:
         raise ActionFailed(f"the date must be YYYY-MM-DD, not “{value}”")
@@ -359,6 +455,10 @@ def apply_assistant_actions(request: AssistantActions):
                 if action.type in ("EDIT_TASK", "COMPLETE_TASK"):
                     action_task(params)  # one that is gone says so
                 raise ActionFailed("something has changed since this was proposed. Ask again")
+            if action.type == "EDIT_TASK" and action_task(params)["completed"]:
+                before = find_task(tasks, params["id"])
+                if before and not before["completed"]:
+                    raise ActionFailed("another of these changes completed the task")
             run_assistant_action(action.type, params)
         except HTTPException as e:
             results[i] = {"ok": False, "error": str(e.detail)}
@@ -388,7 +488,7 @@ async def assistant_chat(request: ChatRequest):
     
     try:
         response_data = await call_ollama_async(ollama_url, payload)
-        raw_reply = response_data["message"]["content"]
+        raw_reply = whole_characters(response_data["message"]["content"])
         
         # Nothing is changed until the user approves it (/api/assistant/actions)
         clean_reply, actions = parse_assistant_actions(raw_reply)
@@ -397,7 +497,7 @@ async def assistant_chat(request: ChatRequest):
                                "Ask again, or in other words. If it keeps happening, try another model in **Settings**.")
         return {"response": clean_reply, "actions": actions}
     except Exception as e:
-        err_str = str(e)
+        err_str = whole_characters(str(e))
         # `response` is one line for the chat bubble; `error` is what the user can unfold.
         if isinstance(e, OllamaFailed):
             summary = e.summary

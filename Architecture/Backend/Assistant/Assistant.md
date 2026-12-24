@@ -24,7 +24,7 @@ Nothing is changed by a reply. Each action comes back as `{type, params, summary
 
 The chat takes one question at a time: until the answer is there, Send is off and what is typed stays in the field.
 
-A failure also has status 200: `response` is one line and `error` holds the troubleshooting text and the raw error. It tells apart an Ollama that cannot be reached, one that is too slow, one without the model, one that reports another error, another program at the address, and an empty answer (`OllamaFailed`). The chat shows the line with the rest folded under Details, and leaves the unanswered question out of the history it sends ([[Frontend]]).
+A failure also has status 200: `response` is one line and `error` holds the troubleshooting text and the raw error. It tells apart an Ollama that cannot be reached, one that closes the connection early, one that is too slow, one without the model, one that reports another error, another program at the address, and an empty answer (`OllamaFailed`). The chat shows the line with the rest folded under Details, and leaves the unanswered question out of the history it sends ([[Frontend]]).
 
 Detail: [[Prompt and Actions]]
 

@@ -37,7 +37,7 @@ def test_an_edit_says_what_it_changes(client, make_task, monkeypatch):
     reply = chat(client, monkeypatch,
                  "[ACTION: EDIT_TASK | id: task01 | due_date: None | priority: 1 | title: Jog]")
     assert [a["summary"] for a in reply["actions"]] == [
-        "Change “Run”: no date, priority 1, renamed “Jog”"]
+        "Change “Run”: due date removed, priority 1, renamed “Jog”"]
 
 
 def test_approved_actions_run(client, make_task):

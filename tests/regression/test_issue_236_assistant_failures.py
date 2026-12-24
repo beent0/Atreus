@@ -1,6 +1,7 @@
 """What the user is told when Ollama gives no usable answer (#236, #237)."""
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -18,9 +19,11 @@ def ask(client, monkeypatch):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
             self.send_response(answer["status"])
-            self.send_header("Content-Length", str(len(answer["body"])))
+            self.send_header("Content-Length", str(len(answer["body"]) + answer["missing"]))
             self.end_headers()
             self.wfile.write(answer["body"])
+            self.wfile.flush()
+            time.sleep(answer["stall"])
 
         def log_message(self, *args):
             pass
@@ -29,8 +32,8 @@ def ask(client, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("OLLAMA_URL", f"http://127.0.0.1:{server.server_port}")
 
-    def ask(body, status=200):
-        answer.update(status=status, body=body if isinstance(body, bytes) else json.dumps(body).encode())
+    def ask(body, status=200, missing=0, stall=0):
+        answer.update(status=status, missing=missing, stall=stall, body=body if isinstance(body, bytes) else json.dumps(body).encode())
         response = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "hi"}]})
         assert response.status_code == 200
         return response.json()
@@ -88,3 +91,21 @@ def test_an_address_that_cannot_be_reached(ask, monkeypatch):
     monkeypatch.setattr(assistant.requests, "post", unreachable)
     reply = ask({})
     assert "Could not communicate" in reply["response"] and "ollama serve" in reply["error"]
+
+
+def test_a_connection_that_drops_partway(ask):
+    reply = ask(b"{", missing=100)
+    assert reply["response"] == "The connection to Ollama closed before the answer was complete."
+    assert "ollama serve" not in reply["error"]
+
+
+def test_an_answer_that_stalls_partway_is_slow(ask, monkeypatch):
+    post = requests.post
+    monkeypatch.setattr(assistant.requests, "post", lambda *a, **kw: post(*a, **{**kw, "timeout": 0.3}))
+    assert ask(b"{", missing=100, stall=1)["response"] == "Ollama did not answer within 40 seconds."
+
+
+@pytest.mark.parametrize("body", [b'{"message": {"content": "hi \\ud800"}}', b'{"error": "bad \\ud800"}'])
+def test_half_a_character_does_not_break_the_reply(ask, body):
+    reply = ask(body)
+    assert "hi ?" in reply["response"] or "bad ?" in reply["error"]
