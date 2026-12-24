@@ -1,0 +1,168 @@
+"""The question before a delete counts every task that goes, one ticked just before too (#258)."""
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from test_app import eventually, row
+
+GYM = ("## Tasks\n- [ ] Run 5k ^run001\n\n## Gym\n- [ ] Lift ^lift01\n  - [ ] Warm up ^warm01\n"
+       "    - [ ] Row ^row001\n  - [ ] Cool down ^cool01\n- [ ] Stretch ^str001\n")
+DELETE = {
+    "section": "triggerDeleteSection('Areas/Health', 'Gym')",
+    "project": "triggerDeleteProject('Areas/Health')",
+    "task": "triggerDeleteTask('Areas/Health', 'lift01')",
+}
+
+
+def note(server, folder=""):
+    path = server.vault / folder / "Areas/Health.md"
+    return path.read_text() if path.exists() else ""
+
+
+def ids(text):
+    return set(re.findall(r"\^(\w+)$", text, re.M))
+
+
+@pytest.fixture
+def app(open_page, server):
+    def open_in(archive, text=GYM, refuse=False):
+        (server.vault / "Areas/Health.md").write_text(text)
+        page = open_page(install_clock=True)
+        page.evaluate("archive => { state.settings.auto_archive_completed = archive; }", archive)
+        page.evaluate("switchView('project', 'Areas/Health')")
+        expect(row(page, "Stretch")).to_be_visible()
+        page.asked, page.deletes = [], []
+        if refuse:  # `open_page` accepts every dialog, so the question is answered in the page
+            page.evaluate("() => { window.asked = []; window.confirm = m => (window.asked.push(m), false); }")
+        else:
+            page.on("dialog", lambda d: page.asked.append(d.message))
+        page.on("request", lambda r: page.deletes.append(r.url) if r.method == "DELETE" else None)
+        return page
+    return open_in
+
+
+def tick(page, task_id):
+    page.evaluate("id => completeTask(state.tasks.find(t => t.id === id))", task_id)
+
+
+def hold_completions(page):
+    """The server hears of a completion only once `letGo()` is called."""
+    page.evaluate("""() => {
+        const real = window.fetch;
+        const held = new Promise(done => { window.letGo = done; });
+        window.fetch = (url, options) => /\\/archive$|\\/toggle/.test(url)
+            ? held.then(() => real(url, options)) : real(url, options);
+    }""")
+
+
+def ask(page, what):
+    page.evaluate(f"() => {{ {DELETE[what]}; }}")
+
+
+def counted(page):
+    """How many tasks the question said would go, the named one included."""
+    eventually(page, lambda: page.asked)
+    [asked] = page.asked
+    number = re.search(r"its (\d+) (sub)?task", asked)
+    return (int(number[1]) if number else 0) + ("section" not in asked and "project" not in asked)
+
+
+@pytest.mark.parametrize("sending", [False, True], ids=["waiting", "sending"])
+@pytest.mark.parametrize("archive", [True, False], ids=["archived", "kept"])
+@pytest.mark.parametrize("ticked", ["warm01", "row001"])
+@pytest.mark.parametrize("what", DELETE)
+def test_what_is_counted_is_what_goes(app, server, what, ticked, archive, sending):
+    page = app(archive)
+    if sending:
+        hold_completions(page)
+    tick(page, ticked)
+    if sending:
+        page.evaluate("() => { commitPending(); }")
+    ask(page, what)
+    if sending:
+        page.wait_for_timeout(200)
+        page.evaluate("letGo()")
+    number = counted(page)
+    page.clock.run_for(7000)
+    eventually(page, lambda: page.deletes and "lift01" not in note(server))
+    archived = ids(note(server, "Archive"))
+    assert (ticked in archived) == archive
+    assert number == len(ids(GYM) - ids(note(server)) - archived), page.asked
+    assert ("completed)" in page.asked[0]) == (not archive), page.asked
+
+
+@pytest.mark.parametrize("archive, asked", [(True, "its 1 task?"), (False, "its 2 tasks (1 completed)?")])
+def test_the_next_occurrence_is_counted(app, server, archive, asked):
+    page = app(archive, "## Gym\n- [ ] Stretch [due:: 2026-03-02] [repeat:: every day] ^str001\n")
+    tick(page, "str001")
+    ask(page, "section")
+    eventually(page, lambda: page.asked)
+    assert page.asked[0].endswith(asked), page.asked
+
+
+def test_a_completed_task_is_named_as_such(app):
+    page = app(False, GYM.replace("- [ ] Warm up", "- [x] Warm up [completion:: 2026-03-01]"))
+    ask(page, "task")
+    assert page.asked == ["Delete \u201cLift\u201d and its 3 subtasks (1 completed)?"]
+
+
+def test_a_completion_that_fails_is_counted_as_open(app):
+    page = app(True)
+    page.route("**/archive", lambda route: route.fulfill(status=500, json={"detail": "disk full"}))
+    tick(page, "str001")
+    ask(page, "section")
+    eventually(page, lambda: page.asked)
+    assert "Delete the section \u201cGym\u201d and its 5 tasks?" in page.asked
+
+
+def test_nothing_is_asked_while_the_completion_gets_no_answer(app, server):
+    page = app(False)
+    hold_completions(page)
+    tick(page, "warm01")
+    ask(page, "section")
+    ask(page, "section")
+    page.clock.run_for(6000)
+    expect(page.locator("#undo-toast")).to_contain_text("Nothing was deleted")
+    page.evaluate("letGo()")
+    eventually(page, lambda: "- [x] Warm up" in note(server))
+    page.clock.run_for(7000)
+    page.wait_for_timeout(200)
+    assert page.asked == [] and page.deletes == []
+    ask(page, "section")
+    eventually(page, lambda: page.asked)
+    assert "its 5 tasks (1 completed)" in page.asked[0]
+
+
+def test_asking_twice_while_it_waits_asks_once(app):
+    page = app(False)
+    hold_completions(page)
+    tick(page, "warm01")
+    ask(page, "section")
+    ask(page, "section")
+    page.evaluate("letGo()")
+    eventually(page, lambda: page.asked)
+    page.wait_for_timeout(200)
+    assert len(page.asked) == 1
+
+
+def test_a_completion_elsewhere_keeps_its_undo(app):
+    page = app(False, refuse=True)
+    tick(page, "plant1")
+    ask(page, "section")
+    assert page.evaluate("window.asked") == ["Delete the section \u201cGym\u201d and its 5 tasks?"]
+    page.locator("#undo-toast").get_by_role("button", name="Undo").click()
+    assert page.evaluate("state.tasks.some(t => t.id === 'plant1' && !t.completed)")
+
+
+def test_waiting_for_one_project_keeps_the_undo_of_another(app):
+    page = app(False, refuse=True)
+    hold_completions(page)
+    tick(page, "warm01")
+    page.clock.run_for(400)  # past the double-tap guard
+    tick(page, "plant1")  # sends the first, and waits with its own Undo
+    ask(page, "section")
+    page.evaluate("letGo()")
+    eventually(page, lambda: page.evaluate("window.asked.length"))
+    page.locator("#undo-toast").get_by_role("button", name="Undo").click()
+    assert page.evaluate("state.tasks.some(t => t.id === 'plant1' && !t.completed)")

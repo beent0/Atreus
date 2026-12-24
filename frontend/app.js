@@ -1716,10 +1716,11 @@ async function triggerRenameSection(projectName, oldName) {
     }
 }
 
-function triggerDeleteSection(projectName, sectionName) {
+async function triggerDeleteSection(projectName, sectionName) {
+    if (!await completionsSaved(projectName)) return;
     const covers = t => t.project === projectName && (t.section || 'Default') === sectionName;
     const name = `\u201c${sectionName}\u201d`;
-    if (!confirm(`Delete the section ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    if (!confirm(`Delete the section ${name} and its ${countOfTasks(state.tasks.filter(covers), 'task')}?`)) return;
     deleteWithUndo({
         url: `/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`,
         name: `the section ${name}`, covers, project: projectName, section: sectionName,
@@ -2967,7 +2968,37 @@ async function triggerUnarchiveTask(project, taskId) {
 
 const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function triggerDeleteTask(project, taskId, confirmed = () => {}) {
+function countOfTasks(tasks, word) {
+    const done = tasks.filter(t => t.completed).length;
+    return countOf(tasks.length, word) + (done ? ` (${done} completed)` : '');
+}
+
+const DELETE_WAIT_MS = 5000;
+let savingCompletions = false;
+
+// Whether a delete in this project can be asked about. A completion not yet on the server decides
+// what will be there to delete: the task may be archived, stay, or leave its next occurrence.
+async function completionsSaved(project) {
+    const waiting = () => [...completing].some(entry => entry.task.project === project);
+    if (!waiting()) return true;
+    if (savingCompletions) return false; // asked twice
+    savingCompletions = true;
+    try {
+        const tooLong = new Promise(done => setTimeout(() => done(false), DELETE_WAIT_MS));
+        while (waiting()) {
+            if (pendingAction?.task?.project === project) commitPending();
+            if (await Promise.race([committing.then(syncAllData), tooLong])) continue;
+            reportChanges(null, 'Nothing was deleted: the server did not answer');
+            return false;
+        }
+        return true;
+    } finally {
+        savingCompletions = false;
+    }
+}
+
+async function triggerDeleteTask(project, taskId, confirmed = () => {}) {
+    if (!await completionsSaved(project)) return;
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     // Plain IDs within the note: an ID's mark may go or come while the delete waits.
@@ -2979,20 +3010,22 @@ function triggerDeleteTask(project, taskId, confirmed = () => {}) {
         state.tasks.forEach(t => { if (t.project === task.project && ids.has(plainId(t.parent_id))) ids.add(plainId(t.id)); });
     } while (ids.size > size);
     const name = `\u201c${task.title}\u201d`;
-    const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
+    const covers = t => t.project === task.project && ids.has(plainId(t.id));
+    const subtasks = state.tasks.filter(t => t !== task && covers(t));
+    const under = subtasks.length ? ` and its ${countOfTasks(subtasks, 'subtask')}` : '';
     if (!confirm(`Delete ${name}${under}?`)) return;
     confirmed();
     deleteWithUndo({
-        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name,
-        covers: t => t.project === task.project && ids.has(plainId(t.id)),
+        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name, covers,
     });
 }
 
 // ----------------- PROJECT ACTIONS -----------------
-function triggerDeleteProject(projectName) {
+async function triggerDeleteProject(projectName) {
+    if (!await completionsSaved(projectName)) return;
     const covers = t => t.project === projectName;
     const name = `\u201c${projectName}\u201d`;
-    if (!confirm(`Delete the project ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    if (!confirm(`Delete the project ${name} and its ${countOfTasks(state.tasks.filter(covers), 'task')}?`)) return;
     deleteWithUndo({ url: `/projects?name=${encodeURIComponent(projectName)}`, name, covers, project: projectName });
     if (state.activeProject === projectName) switchView('inbox');
 }
