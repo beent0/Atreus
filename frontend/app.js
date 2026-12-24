@@ -3683,11 +3683,14 @@ function closeProjectModal() {
 
 // ----------------- BACKUP RESTORE HANDLER -----------------
 async function triggerRestoreBackup(filename) {
-    if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". You might lose any modifications made after the backup date. Proceed?`)) return;
+    if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". Your vault as it is now is saved first, as a pre_restore backup you can restore. Settings and templates stay as they are. Proceed?`)) return;
     
     showSyncBanner();
     await finishDeletions();
+    let sent = false;
     try {
+        await fetch(`${API_BASE}/backups`);
+        sent = true;
         const res = await fetch(`${API_BASE}/backups/restore`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -3695,13 +3698,16 @@ async function triggerRestoreBackup(filename) {
         });
         const result = await res.json();
         if (result.status === 'success') {
-            alert("Obsidian database rolled back and restored successfully!");
+            alert("Restored." + (result.snapshot ? ` To go back, restore ${result.snapshot}.` : '')
+                + (result.left_out.length ? ` Left out, as this drive cannot tell the name from another one: ${result.left_out.join(', ')}.` : ''));
             await syncAllData();
+            await fetchBackups();
         } else {
             alert("Error: " + whyRefused(result));
         }
     } catch (err) {
         console.error(err);
+        alert(!sent ? "No answer from the server, so nothing was restored." : "No answer from the server, so the restore may have stopped halfway. Once it is back, restore the backup again, or the newest pre_restore backup to undo it.");
     } finally {
         hideSyncBanner();
     }

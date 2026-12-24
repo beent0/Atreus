@@ -246,18 +246,18 @@ def test_an_empty_vault_needs_no_snapshot(client, app_dirs):
 
 def test_snapshots_rotate_alone_and_never_drop_the_zip_being_restored(client, app_dirs):
     folder(app_dirs.vault, "Inbox.md")
-    for i, name in enumerate([f"pre_restore_backup_{n}.zip" for n in range(10)]
+    for i, name in enumerate([f"pre_restore_backup_{n}.zip" for n in range(12)]
                              + ["manual_backup_0.zip", "auto_backup_0.zip"]):
         make_zip(app_dirs.backups / name, {"Old.md": name})
         os.utime(app_dirs.backups / name, (1_000_000 + i, 1_000_000 + i))
-    assert restore(client, "pre_restore_backup_0.zip").status_code == 200
-    assert (app_dirs.vault / "Old.md").read_text() == "pre_restore_backup_0.zip"
+    assert restore(client, "pre_restore_backup_1.zip").status_code == 200
+    assert (app_dirs.vault / "Old.md").read_text() == "pre_restore_backup_1.zip"
     assert (app_dirs.backups / "manual_backup_0.zip").exists()
     assert (app_dirs.backups / "auto_backup_0.zip").exists()
-    assert len(snapshots(app_dirs)) == 11  # ten and the one in use
+    assert len(snapshots(app_dirs)) == 12  # ten, the first of its day and the one in use
     assert restore(client, "manual_backup_0.zip").status_code == 200
-    assert len(snapshots(app_dirs)) == 10
-    assert not (app_dirs.backups / "pre_restore_backup_0.zip").exists()
+    assert len(snapshots(app_dirs)) == 11
+    assert not (app_dirs.backups / "pre_restore_backup_1.zip").exists()
 
 
 def test_quick_restores_do_not_overwrite_a_snapshot(client, app_dirs):
