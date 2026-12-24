@@ -45,11 +45,11 @@ def list_tasks():
 def upsert_task(task: TaskModel):
     require_project_name(task.project)
     try:
-        saved = task_service.save(task.dict(), task.loaded_from)
+        saved, next_due = task_service.save(task.dict(), task.loaded_from)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()
-        return {"status": "success", "task": saved}
+        return {"status": "success", "task": saved, "next_due": next_due}
     except (HTTPException, StaleTask):
         raise
     except Exception as e:

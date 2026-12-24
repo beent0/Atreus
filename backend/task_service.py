@@ -13,15 +13,20 @@ def _log(action: str, task: Dict[str, Any]):
 @one_writer
 def save(task: Dict[str, Any], loaded_from: str = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from.
-    Returns the task as saved, or None if it could not be."""
-    task = dict(task)
+    Returns (the task as saved or None, the next occurrence's date or None)."""
+    task, next_due = dict(task), None
     saved = vault_parser.find_saved(vault_parser.get_all_tasks(), task["id"], task["project"], loaded_from)
     action = "edited" if saved else "created"
     if saved and saved["completed"] != task["completed"]:
         action = "completed" if task["completed"] else "uncompleted"
-    elif saved and task["completed"]:
+        if task["completed"]:
+            # Before the other edits, as moving a task can give it a new ID.
+            saved, next_due = vault_parser.set_completed(saved["id"], True, saved["project"])
+    if saved and task["completed"]:
         task["completion_date"] = task.get("completion_date") or saved["completion_date"]
+    if next_due:
+        task["recurring"] = None  # the next occurrence took it
     if not vault_parser.save_task(task, old_project=saved["project"] if saved else None):
-        return None
+        return None, None
     _log(action, task)
-    return task
+    return task, next_due

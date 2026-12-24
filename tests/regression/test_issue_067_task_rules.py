@@ -46,3 +46,37 @@ def test_a_completion_date_can_be_changed(client, vault):
     [task] = tasks(client)
     save(client, task, completion_date="2026-02-03")
     assert tasks(client)[0]["completion_date"] == "2026-02-03"
+
+
+def actions(client):
+    return [(a["action"], a["task_title"], a["project"], a["details"]) for a in client.get("/api/activity").json()]
+
+
+WATER = "- [ ] Water [due:: 2026-03-04] [priority:: 2] [repeat:: every week] ^water1\n"
+
+
+def test_saving_a_recurring_task_as_completed_creates_the_next(client, vault):
+    write(vault, f"## Tasks\n{WATER}  - both pots\n  - [ ] Balcony [repeat:: every day] ^balcony\n")
+    task = next(t for t in tasks(client) if t["id"] == "water1")
+    answer = save(client, task, completed=True, title="Water plants")
+    assert answer["next_due"] == "2026-03-11"
+    assert (answer["task"]["recurring"], answer["task"]["completion_date"]) == (None, "2026-03-04")
+    done = next(t for t in tasks(client) if t["id"] == "water1")
+    [new] = [t for t in tasks(client) if t["recurring"] == "every week"]
+    assert (done["title"], done["completed"], done["completion_date"]) == ("Water plants", True, "2026-03-04")
+    assert (new["completed"], new["due_date"], new["comments"]) == (False, "2026-03-11", ["both pots"])
+    assert (vault / "Inbox.md").read_text().count("[repeat::") == 2  # the next one's and its subtask's
+    assert actions(client) == [("completed", "Water plants", "Inbox", {"priority": 2})]
+
+
+@pytest.mark.parametrize("move", [{"project": "Garden"}, {"section": "Later"}])
+def test_completing_and_moving_in_one_save(client, vault, move):
+    write(vault, f"## Tasks\n{WATER}")
+    (vault / "Garden.md").write_text("## Tasks\n- [ ] Dig ^dig001\n")
+    [task] = [t for t in tasks(client) if t["id"] == "water1"]
+    save(client, task, completed=True, **move)
+    [done, new] = sorted((t for t in tasks(client) if t["title"] == "Water"), key=lambda t: not t["completed"])
+    assert done == {**done, "id": "water1", "completed": True, "recurring": None, **move}
+    assert (new["project"], new["section"], new["due_date"], new["recurring"]) == (
+        "Inbox", "Tasks", "2026-03-11", "every week")
+    assert "[repeated:: yes]" in "".join(p.read_text() for p in vault.glob("*.md"))
