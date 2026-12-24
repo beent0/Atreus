@@ -418,7 +418,7 @@
                             <div class="form-group-col">
                                 <label for="setting-server-url">Atreus Backend Server URL</label>
                                 <input type="text" id="setting-server-url" class="form-control" placeholder="e.g. http://192.168.1.100:8000">
-                                <span class="input-tip">Needed in the Android app. In a browser, leave it empty: this page already comes from your server. Another address works only if that server lists this page in ATREUS_ALLOWED_ORIGINS.</span>
+                                <span class="input-tip">Needed in the Android app. In a browser, leave it empty: this page already comes from your server. Another address works only if that server lists this page's address in ATREUS_ALLOWED_ORIGINS.</span>
                             </div>
 
                             <div class="form-group-col">
@@ -535,7 +535,7 @@
                                     <li>Open Chrome on Android.</li>
                                     <li>Go to your server's address (e.g. <code>http://your-server-ip:8000/</code>).</li>
                                     <li>Tap the three dots menu, and select <strong>"Add to Home Screen"</strong> or <strong>"Install App"</strong>.</li>
-                                    <li>At an <code>https</code> address it opens in full screen, like an app. At an <code>http</code> address it is a shortcut that opens in the browser.</li>
+                                    <li>At an <code>https</code> address it opens in full screen, like an app. At an <code>http</code> address it opens in the browser, or in a window with a small address bar.</li>
                                 </ol>
                             </div>
                             <div class="guide-box">
@@ -932,8 +932,8 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="auth.js?v=6"></script>
-    <script src="app.js?v=57"></script>
+    <script src="auth.js?v=7"></script>
+    <script src="app.js?v=60"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=4"></script>
