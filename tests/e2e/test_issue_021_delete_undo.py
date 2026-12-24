@@ -73,7 +73,7 @@ def test_without_undo_the_task_is_deleted(app, server):
 
 def test_deleting_a_section_counts_its_tasks(app, server):
     delete_section(app)
-    assert app.asked == ["Delete the section \u201cGym\u201d and its 2 tasks?"]
+    assert app.asked == ["Delete the section \u201cGym\u201d, its 2 tasks and any other text under its heading?"]
     expect(row(app, "Lift")).to_have_count(0)
     app.evaluate("syncAllData()")
     expect(app.locator("#tasks-list-content")).not_to_contain_text("Gym")
@@ -83,6 +83,20 @@ def test_deleting_a_section_counts_its_tasks(app, server):
     app.clock.run_for(7000)
     eventually(app, lambda: "Gym" not in health(server))
     assert "run001" in health(server)
+
+
+def test_a_section_delete_stops_at_an_h1(app, server):
+    """What the question counts is what goes (#230)."""
+    rest = "# Reference\nLocker code: 4417\n- [ ] Renew the card ^card01\n"
+    (server.vault / "Areas" / "Health.md").write_text(f"{HEALTH}{rest}")
+    app.evaluate("syncAllData()")
+    delete_section(app)
+    assert app.asked == ["Delete the section \u201cGym\u201d, its 2 tasks and any other text under its heading?"]
+    expect(row(app, "Lift")).to_have_count(0)
+    expect(row(app, "Renew the card")).to_be_visible()
+    app.clock.run_for(7000)
+    eventually(app, lambda: "Gym" not in health(server))
+    assert health(server) == HEALTH.split("## Gym")[0] + rest
 
 
 def test_deleting_a_project_counts_its_tasks(app, server):

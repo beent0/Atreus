@@ -3,6 +3,9 @@ venv/
 __pycache__/
 *.pyc
 
+# Settings for Docker Compose, which can hold the password
+.env
+
 # Local SQLite databases
 *.db
 backend/*.db

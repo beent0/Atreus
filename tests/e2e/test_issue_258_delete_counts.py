@@ -92,7 +92,7 @@ def test_what_is_counted_is_what_goes(app, server, what, ticked, archive, sendin
     assert ("completed)" in page.asked[0]) == (not archive), page.asked
 
 
-@pytest.mark.parametrize("archive, asked", [(True, "its 1 task?"), (False, "its 2 tasks (1 completed)?")])
+@pytest.mark.parametrize("archive, asked", [(True, "its 1 task and any other text under its heading?"), (False, "its 2 tasks (1 completed) and any other text under its heading?")])
 def test_the_next_occurrence_is_counted(app, server, archive, asked):
     page = app(archive, "## Gym\n- [ ] Stretch [due:: 2026-03-02] [repeat:: every day] ^str001\n")
     tick(page, "str001")
@@ -113,7 +113,7 @@ def test_a_completion_that_fails_is_counted_as_open(app):
     tick(page, "str001")
     ask(page, "section")
     eventually(page, lambda: page.asked)
-    assert "Delete the section \u201cGym\u201d and its 5 tasks?" in page.asked
+    assert "Delete the section \u201cGym\u201d, its 5 tasks and any other text under its heading?" in page.asked
 
 
 def test_nothing_is_asked_while_the_completion_gets_no_answer(app, server):
@@ -150,7 +150,7 @@ def test_a_completion_elsewhere_keeps_its_undo(app):
     page = app(False, refuse=True)
     tick(page, "plant1")
     ask(page, "section")
-    assert page.evaluate("window.asked") == ["Delete the section \u201cGym\u201d and its 5 tasks?"]
+    assert page.evaluate("window.asked") == ["Delete the section \u201cGym\u201d, its 5 tasks and any other text under its heading?"]
     page.locator("#undo-toast").get_by_role("button", name="Undo").click()
     assert page.evaluate("state.tasks.some(t => t.id === 'plant1' && !t.completed)")
 

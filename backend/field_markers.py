@@ -7,8 +7,8 @@ records, so an emoji typed afterwards is text like any other.
 import os
 import re
 
-from backend.vault_parser import (SECTION_TAG, _is_checkbox, _walk_visible, build_markdown_line,
-                                  fenced_lines, is_note, vault_lock, write_atomic)
+from backend.note import SECTION_TAG, fenced_lines, is_checkbox
+from backend.vault_parser import _walk_visible, build_markdown_line, is_note, vault_lock, write_atomic
 
 # Hidden, so neither the app nor Obsidian shows it; backups keep it. It lists the notes
 # that could not be converted, to be tried again.
@@ -25,7 +25,7 @@ _TIME = r"\d{2}:\d{2}"
 
 def convert_line(line: str) -> str:
     """A task line with its emoji markers as fields. A line without any is left as it is."""
-    if not _is_checkbox(line):
+    if not is_checkbox(line):
         return line
     head, text, block_id, end = _LINE.fullmatch(line).groups()
     kept = []
