@@ -9,6 +9,7 @@ sources:
   - backend/paths.py
   - backend/origins.py
   - backend/requirements.txt
+  - backend/task_service.py
   - backend/vault_parser.py
   - backend/year_plan.py
   - backend/activity_db.py
@@ -27,6 +28,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
 | `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
+| `backend/task_service.py` | What completing, archiving and saving a task does and logs, between the routes and `vault_parser` ([[Task and Project Routes#Task service]]) |
 | `backend/vault_parser.py` | Task, project and section storage |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |
 | `backend/activity_db.py` | Settings and activity log |
