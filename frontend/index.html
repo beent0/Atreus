@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=56">
+    <link rel="stylesheet" href="styles.css?v=57">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -38,6 +38,12 @@
             <!-- Navigation Links -->
             <nav class="sidebar-nav">
                 <ul class="nav-list">
+                    <li>
+                        <button type="button" class="nav-item" data-view="search" id="nav-search" aria-keyshortcuts="s" title="Shortcut: s">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <span>Search</span>
+                        </button>
+                    </li>
                     <li>
                         <button type="button" class="nav-item active" data-view="inbox" id="nav-inbox" aria-keyshortcuts="g i" title="Shortcut: g i">
                             <i class="fa-solid fa-inbox"></i>
@@ -187,6 +193,21 @@
                     <div class="tasks-container" id="tasks-list-content">
                         <!-- Loaded dynamically via JS -->
                     </div>
+                </div>
+
+                <!-- SEARCH VIEW -->
+                <div class="view-content" id="view-search">
+                    <div class="search-bar">
+                        <input type="search" id="search-input" class="form-control" placeholder="Search all tasks..." aria-label="Search all tasks" autocomplete="off">
+                        <label class="search-option"><input type="checkbox" id="search-archived"> Include archived</label>
+                    </div>
+                    <p class="search-status" id="search-status" role="status"></p>
+                    <div class="tasks-container" id="search-results"></div>
+                    <section id="search-archive" aria-labelledby="search-archive-title" hidden>
+                        <h3 class="section-block-title" id="search-archive-title">Archived</h3>
+                        <p class="search-status" id="search-archive-status" role="status"></p>
+                        <div class="tasks-container" id="search-archive-results"></div>
+                    </section>
                 </div>
 
                 <!-- 2. UPCOMING VIEW -->
@@ -946,7 +967,7 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
     <script src="auth.js?v=12"></script>
-    <script src="app.js?v=73"></script>
+    <script src="app.js?v=74"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=7"></script>
