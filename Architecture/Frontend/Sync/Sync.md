@@ -8,7 +8,7 @@ sources:
 
 # Sync
 
-The client holds a copy of the data and refetches it with `syncAllData`: tasks, projects, stats and the open project's sections. Settings are read at the start, and by later syncs only until the server has given them once (`settingsRead`).
+The client holds a copy of the data and refetches it with `syncAllData`: tasks, projects, stats and the open project's sections (not settings).
 
 A task whose completion is still waiting for Undo is left out of what is fetched ([[View Rules]]).
 
