@@ -4,12 +4,13 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend import task_service
 from backend.activity_db import log_action
 from backend.checks import IN_VAULT, require_project_name
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
-    StaleTask, archive_task, block_id, delete_task, duplicate_task, find_saved, find_task, get_all_tasks,
-    get_archived_tasks, save_task, set_completed, unarchive_task, vault_lock
+    StaleTask, archive_task, block_id, delete_task, duplicate_task, find_task, get_all_tasks,
+    get_archived_tasks, set_completed, unarchive_task, vault_lock
 )
 
 router = APIRouter()
@@ -44,29 +45,11 @@ def list_tasks():
 def upsert_task(task: TaskModel):
     require_project_name(task.project)
     try:
-        with vault_lock:
-            # Determine if it's a new task or edit
-            existing_tasks = get_all_tasks()
-            existing = find_saved(existing_tasks, task.id, task.project, task.loaded_from)
-
-            # Save to Markdown
-            success = save_task(task.dict(), old_project=existing["project"] if existing else None)
-        if not success:
+        saved = task_service.save(task.dict(), task.loaded_from)
+        if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
-            
-        # Log action and adjust Karma
-        if not existing:
-            log_action("created", task.id, task.title, task.project, {"priority": task.priority})
-        else:
-            # Check if toggled completion
-            if existing["completed"] != task.completed:
-                action = "completed" if task.completed else "uncompleted"
-                log_action(action, task.id, task.title, task.project, {"priority": task.priority})
-            else:
-                log_action("edited", task.id, task.title, task.project, {"priority": task.priority})
-                
         trigger_broadcast_sync()
-        return {"status": "success", "task": task}
+        return {"status": "success", "task": saved}
     except (HTTPException, StaleTask):
         raise
     except Exception as e:
