@@ -74,3 +74,21 @@ def test_a_task_whose_id_holds_a_caret_is_found(vault):
     vp.save_task({**run, "title": "Swim"})
 
     assert read(vault) == "## Tasks\n- [ ] Swim ^a^b\n"
+
+
+@pytest.mark.parametrize("between", ["Prose\n", "- plain bullet\n", "# Heading\n"])
+def test_lines_under_other_text_are_not_the_tasks(vault, between):
+    """Reading went on past the end of a task, so an edit wrote a second copy of the line."""
+    text = f"## Tasks\n- [ ] Run ^task01\n{between}  - its own note\n  - [ ] Lone ^lone01\n"
+    put(vault, text)
+    run = task("task01")
+    assert (run["comments"], task("lone01")["parent_id"]) == ([], None)
+
+    vp.save_task({**run, "comments": ["new"]})
+
+    assert read(vault) == text.replace("^task01\n", "^task01\n  - new\n")
+
+
+def test_a_subtask_is_under_the_task_whose_block_holds_it(vault):
+    put(vault, "## Tasks\n- [ ] Run ^task01\n  - [ ] Sub ^sub001\n  - plain\n    - [ ] Deep ^deep01\n    note\n")
+    assert task("deep01")["parent_id"] == "task01"

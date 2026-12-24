@@ -268,21 +268,26 @@ class Note:
     def tasks(self, project: str, keep_subtask_sections: bool = False) -> List[Dict[str, Any]]:
         """Every task, in order. A subtask is in its parent's section; with
         `keep_subtask_sections` (archive files) its own tag wins."""
-        found, above = [], []  # above: the tasks the next line may be under
+        found = []
+        above = []  # the tasks the next line may be under
+        last = None  # the task it would be a comment of
         headings = dict(self.headings())
         fenced = fenced_lines(self.lines)
-        current_section, last = "Default", None
+        current_section = "Default"
         for i, line in enumerate(self.lines):
+            if fenced.get(i) == fenced.get(i - 1, -1) or not line.strip():
+                continue  # blank, or in a code block but not its first line
+            indent = indent_of(line)
+            # Any line ends the blocks of the tasks that are as deep, as in `_find`.
+            while above and above[-1]["indent_level"] >= indent:
+                above.pop()
+                last = None
             if i in fenced:
                 continue
             if i in headings:
-                current_section, last, above = section_name(headings[i]), None, []
-                continue
-            indent = indent_of(line)
-            if is_checkbox(line):
+                current_section = section_name(headings[i])
+            elif is_checkbox(line):
                 task = read_task_line(line)
-                while above and above[-1]["indent_level"] >= indent:
-                    above.pop()
                 parent = above[-1] if above else None
                 section = parent["section"] if parent else task["section"] or current_section
                 if keep_subtask_sections and task["section"]:
@@ -292,7 +297,7 @@ class Note:
                         "comments": [], "indent_level": indent}
                 found.append(last)
                 above.append(last)
-            elif last and line.strip() and indent > last["indent_level"]:
+            elif last:
                 last["comments"].append(comment_text(line))
         return found
 
