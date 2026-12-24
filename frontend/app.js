@@ -9,6 +9,7 @@ const state = {
         ollama_url: 'http://localhost:11434',
         ollama_model: 'llama3'
     },
+    settingsLoaded: false, // until then `settings` are only defaults
     stats: null,
     backups: [],
     offline: false, // the last fetch of the tasks got no usable answer
@@ -149,16 +150,17 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
-    await fetchSettings();
-    const loaded = await syncAllData();
-    setupWebSocket();
-    renderSidebar();
+    // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
+    const loaded = await syncAllData();
+    setupWebSocket();
+    renderSidebar();
     // With nothing loaded there is no list to check the address against, so it is kept.
     const route = parseRoute(location.hash, loaded ? state.projects : null);
-    switchView(route.view, route.project, { history: 'replace' });
+    // A view opened during the wait stays, with what was typed in it.
+    if (!lastVisit) switchView(route.view, route.project, { history: 'replace' });
 
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
@@ -263,6 +265,8 @@ let reportedUnsent = false;
 // False when the server could not be read.
 async function syncAllData() {
     const sync = ++lastSync;
+    // Asked for until they come, as the phone may have started away from the server.
+    const settings = state.settingsLoaded ? null : fetchSettings();
     try {
         // The time limit is for an address that never answers.
         const tasksRes = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
@@ -274,6 +278,7 @@ async function syncAllData() {
         state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
         state.offline = false;
         newestSync = sync;
+        await settings; // they decide how the views are drawn
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = hideDeletedProjects(await projRes.json());
@@ -319,8 +324,12 @@ async function fetchSections(project) {
 
 async function fetchSettings() {
     try {
-        const res = await fetch(`${API_BASE}/settings`);
-        if (res.ok) state.settings = await res.json();
+        const res = await fetch(`${API_BASE}/settings`, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) return;
+        state.settings = await res.json();
+        const first = !state.settingsLoaded;
+        state.settingsLoaded = true;
+        if (first && state.activeView === 'settings') populateServerSettings();
     } catch (err) {
         console.error("Error fetching settings:", err);
     }
@@ -654,8 +663,13 @@ function evaluateTaskQuery(task, queryStr) {
 }
 
 function populateSettingsForm() {
+    document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
+    populateServerSettings();
+}
+
+// Those kept on the server; its address is this device's own.
+function populateServerSettings() {
     if (state.settings) {
-        document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
         document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
         const ollamaUrl = document.getElementById('setting-ollama-url');
         ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
@@ -764,7 +778,8 @@ function onPopState() {
         if (overlays.length) pushOverlayEntry();
         return;
     }
-    const route = parseRoute(location.hash, state.projects);
+    // Before the projects have come, a project in the address is taken at its word.
+    const route = parseRoute(location.hash, state.projects.length ? state.projects : null);
     switchView(route.view, route.project, { history: 'replace' });
 }
 
@@ -3850,6 +3865,11 @@ function setupEventListeners() {
             localStorage.setItem('atreus_server_url', newServerUrl);
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
+            return;
+        }
+        // The form holds defaults, which would replace what the server has.
+        if (!state.settingsLoaded) {
+            alert("The settings were not saved: they could not be read from the server yet. Try again once it is connected.");
             return;
         }
         
