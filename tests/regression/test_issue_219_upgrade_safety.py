@@ -23,7 +23,7 @@ not_as_root = pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywh
 def fresh_status():
     yield
     upgrade.status.__dict__.update(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None,
-                                   templates=None, template_lines=[])
+                                   templates=None, template_lines=[], templates_failed=False, ask_templates=False)
 
 
 @pytest.fixture
@@ -47,6 +47,12 @@ def note(app_dirs, text=None, name="Inbox.md"):
 
 def pre_fields(app_dirs):
     return sorted(app_dirs.backups.glob("pre_fields_*.zip"))
+
+
+def reply(client, convert):
+    """Answers the question, as the app does, with the lines it showed."""
+    lines = client.get("/api/older-lines").json()["lines"]
+    return client.post("/api/older-lines", json={"convert": convert, "lines": lines})
 
 
 def logged_by_1_2(action, title="Task"):
@@ -154,7 +160,7 @@ def test_lines_1_2_added_to_converted_notes_are_asked_about(app_dirs, start):
     assert note(app_dirs) == both
     assert start()["count"] == 2  # until it is answered
 
-    start(lambda client: client.post("/api/older-lines", json={"convert": True}).raise_for_status())
+    start(lambda client: reply(client, True).raise_for_status())
     assert "- [ ] Added in 1.2 [due:: 2026-05-05] ^n" in note(app_dirs)
     assert len(pre_fields(app_dirs)) == 2
     assert start()["count"] == 0
@@ -165,7 +171,7 @@ def test_the_user_can_say_that_the_emoji_are_text(app_dirs, start):
     start()
     note(app_dirs, TYPED)
     logged_by_1_2("edited")
-    start(lambda client: client.post("/api/older-lines", json={"convert": False}).raise_for_status())
+    start(lambda client: reply(client, False).raise_for_status())
     assert start()["count"] == 0
     assert note(app_dirs) == TYPED
 
@@ -209,7 +215,7 @@ def unreadable(app_dirs):
 def test_an_odd_attachment_does_not_stop_the_conversion(app_dirs, start, oddity):
     note(app_dirs, OLD)
     oddity(app_dirs)
-    assert start() == {"blocked": None, "notices": [], "lines": [], "count": 0}
+    assert start() == {"blocked": None, "notices": [], "lines": [], "count": 0, "retry": False}
     assert note(app_dirs) == NEW
     [made] = pre_fields(app_dirs)
     assert ("incomplete" in made.name) == (oddity is not dated_1970)
@@ -238,7 +244,7 @@ def test_a_vault_that_cannot_be_written_is_shown_and_not_changed(app_dirs, start
         assert len(client.get("/api/tasks").json()) == 1
         refused = client.post("/api/tasks", json=make_task())
         assert refused.status_code == 503 and "Permission denied" in refused.json()["detail"]
-        assert client.post("/api/older-lines", json={"convert": True}).json()["blocked"]
+        assert client.post("/api/older-lines", json={"convert": None}).json()["blocked"]
     for _ in range(3):
         assert "Permission denied" in start(use)["blocked"]
     app_dirs.vault.chmod(0o755)
@@ -471,7 +477,7 @@ def converting_on_try_again(app_dirs, start, monkeypatch, arm):
     def try_again(client):
         monkeypatch.setattr(field_markers, "write_atomic", write)
         done.append(arm(app_dirs.vault / "Inbox.md"))
-        assert not client.post("/api/older-lines", json={"convert": True}).json()["blocked"]
+        assert not client.post("/api/older-lines", json={"convert": None}).json()["blocked"]
     start(try_again)
     return app_dirs.vault, "Inbox.md", done[0]
 
@@ -485,7 +491,7 @@ def converting_on_dates_and_priorities(app_dirs, start, monkeypatch, arm):
 
     def answer(client):
         done.append(arm(app_dirs.vault / "Inbox.md"))
-        client.post("/api/older-lines", json={"convert": True}).raise_for_status()
+        reply(client, True).raise_for_status()
     start(answer)
     return app_dirs.vault, "Inbox.md", done[0]
 
@@ -605,7 +611,7 @@ def test_a_restore_alone_by_1_2_of_its_own_backup_is_asked_about(app_dirs, start
     note(app_dirs, OLD)
     start()
     made = added_and_restored_by_1_2(app_dirs)
-    start(lambda client: client.post("/api/older-lines", json={"convert": True}).raise_for_status())
+    start(lambda client: reply(client, True).raise_for_status())
     restored_by_1_2(app_dirs, made)
     assert start()["lines"] == [ADDED]
 
@@ -629,9 +635,9 @@ def test_a_template_exported_by_1_2_is_asked_about(app_dirs, start, answer, expe
     assert said["lines"] == [OLD.splitlines()[1].replace(" ^a", "")] and said["count"] == 1
     assert start()["count"] == 1  # until it is answered
 
-    def reply(client):
-        assert client.post("/api/older-lines", json={"convert": answer}).json()["count"] == 0
-    start(reply)
+    def answering(client):
+        assert reply(client, answer).json()["count"] == 0
+    start(answering)
     assert made.read_text() == expected
     assert start()["count"] == 0
 
@@ -653,3 +659,149 @@ def test_templates_are_asked_about_though_the_vault_cannot_be_converted(app_dirs
     assert start()["blocked"]
     monkeypatch.setattr(field_markers, "write_atomic", write)
     assert start()["lines"] == [OLD.splitlines()[1]]
+
+
+# ----------------- Only an open question is answered -----------------
+
+def asked(app_dirs, start, lines=ADDED + "\n"):
+    note(app_dirs, OLD)
+    start()
+    note(app_dirs, NEW + lines)
+    logged_by_1_2("created")
+
+
+def test_try_again_answers_nothing(app_dirs, start):
+    asked(app_dirs, start)
+
+    def retry(client):
+        assert client.post("/api/older-lines", json={"convert": None}).json()["count"] == 1
+    start(retry)
+    assert note(app_dirs) == NEW + ADDED + "\n"
+
+
+@pytest.mark.parametrize("convert", [True, False])
+def test_an_answer_without_a_question_is_refused(app_dirs, start, convert):
+    note(app_dirs, OLD)
+    start()
+    note(app_dirs, TYPED)
+
+    def stale(client):
+        body = {"convert": convert, "lines": [TYPED.strip()]}
+        assert client.post("/api/older-lines", json=body).status_code == 409
+    start(stale)
+    assert note(app_dirs) == TYPED
+    assert len(pre_fields(app_dirs)) == 1
+
+
+# ----------------- The answer covers what was shown -----------------
+
+MANY = "".join(f"- [ ] Added {i} 📅 2026-05-05 ^n{i}\n" for i in range(8))
+
+
+def test_every_line_in_question_is_shown(app_dirs, start):
+    asked(app_dirs, start, MANY)
+    said = start()
+    assert said["lines"] == MANY.splitlines() and said["count"] == 8
+
+
+@pytest.mark.parametrize("convert", [True, False])
+def test_lines_that_changed_since_they_were_shown_are_shown_again(app_dirs, start, convert):
+    asked(app_dirs, start)
+
+    def answering(client):
+        shown = client.get("/api/older-lines").json()["lines"]
+        note(app_dirs, NEW + ADDED + "\n" + TYPED)
+        said = client.post("/api/older-lines", json={"convert": convert, "lines": shown}).json()
+        assert said["changed"] and said["lines"] == [ADDED, TYPED.strip()]
+    start(answering)
+    assert note(app_dirs) == NEW + ADDED + "\n" + TYPED
+
+
+@pytest.mark.parametrize("convert", [True, False])
+def test_the_zip_made_before_an_answer_brings_the_question_back(app_dirs, start, convert):
+    asked(app_dirs, start)
+    before = note(app_dirs)
+    start()
+    had = pre_fields(app_dirs)
+
+    def answering(client):
+        reply(client, convert).raise_for_status()
+        [made] = set(pre_fields(app_dirs)) - set(had)
+        client.post("/api/backups/restore", json={"filename": made.name}).raise_for_status()
+        assert client.get("/api/older-lines").json()["lines"] == [ADDED]
+    start(answering)
+    assert note(app_dirs) == before
+    assert start()["lines"] == [ADDED]
+    assert note(app_dirs) == before
+
+
+# ----------------- A log that says nothing of the vault -----------------
+
+@pytest.mark.parametrize("text, lines", [(NEW + ADDED + "\n", [ADDED]), (NEW, [])])
+def test_with_another_database_the_lines_are_asked_about(app_dirs, start, monkeypatch, text, lines):
+    note(app_dirs, OLD)
+    start()
+    note(app_dirs, text)
+    monkeypatch.setattr(activity_db, "DB_PATH", str(app_dirs.root / "other.db"))
+    activity_db.init_db()
+    assert start()["lines"] == lines
+    assert note(app_dirs) == text
+
+
+@pytest.mark.parametrize("by", ["the environment", "settings"])
+def test_another_vault_is_asked_about_and_not_converted(app_dirs, start, monkeypatch, by):
+    note(app_dirs, OLD)
+    before = zipped_by_1_2(app_dirs)
+    start()
+    other = app_dirs.root.parent / f"{app_dirs.root.name}-other"
+    other.mkdir()
+    (other / "Inbox.md").write_text(TYPED)
+    (other / ".atreus-fields").touch()
+    logged_by_1_2("backup_restored", before.name)  # of the first vault
+    if by == "the environment":
+        monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(other))
+    else:
+        monkeypatch.delenv("OBSIDIAN_VAULT_PATH")
+        activity_db.set_setting("obsidian_vault_path", str(other))
+    assert start()["lines"] == [TYPED.strip()]
+    assert (other / "Inbox.md").read_text() == TYPED
+
+
+def test_a_missing_vault_folder_blocks_until_it_is_back(app_dirs, start, monkeypatch, make_task):
+    monkeypatch.delenv("OBSIDIAN_VAULT_PATH")
+    activity_db.set_setting("obsidian_vault_path", str(app_dirs.vault))
+    note(app_dirs, OLD)
+    away = app_dirs.root / "away"
+    app_dirs.vault.rename(away)
+
+    def use(client):
+        refused = client.post("/api/tasks", json=make_task())
+        assert refused.status_code == 503 and "missing" in refused.json()["detail"]
+        away.rename(app_dirs.vault)
+        assert not client.post("/api/older-lines", json={"convert": None}).json()["blocked"]
+    assert "missing" in start(use)["blocked"]
+    assert note(app_dirs) == NEW
+
+
+# ----------------- Try again, for templates too -----------------
+
+@pytest.mark.parametrize("vault_too", [True, False])
+def test_try_again_converts_the_templates(app_dirs, start, monkeypatch, vault_too):
+    note(app_dirs, OLD if vault_too else "## Tasks\n")
+    template = app_dirs.root / "templates" / "Run_template.md"
+    template.parent.mkdir()
+    template.write_text(OLD)
+    write = field_markers.write_atomic
+
+    def full(path, *args, **kwargs):
+        if str(path).startswith(str(template.parent)) or vault_too:
+            raise OSError(28, "No space left on device")
+        write(path, *args, **kwargs)
+    monkeypatch.setattr(field_markers, "write_atomic", full)
+
+    def retry(client):
+        monkeypatch.setattr(field_markers, "write_atomic", write)
+        said = client.post("/api/older-lines", json={"convert": None}).json()
+        assert not said["blocked"] and said["notices"] == []
+    start(retry)
+    assert template.read_text() == NEW

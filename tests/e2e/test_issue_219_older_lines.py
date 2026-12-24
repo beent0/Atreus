@@ -86,3 +86,19 @@ def test_a_note_left_behind_is_named_until_dismissed(server, restart, open_page)
     page.reload()
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     expect(box).to_be_hidden()
+
+
+def test_lines_that_changed_since_they_were_shown_are_shown_again(server, restart, open_page):
+    changed_by_1_2(server)
+    restart()
+    page = open_page()
+    box = page.locator("#older-lines")
+    expect(box).to_contain_text("applies to every line listed")
+    inbox = server.vault / "Inbox.md"
+    inbox.write_text(inbox.read_text() + "- [ ] Buy ⭐ stickers ^star01\n")
+    page.get_by_role("button", name="Dates and priorities").click()
+    expect(box).to_contain_text("Buy ⭐ stickers")
+    assert "Call Ana 📅 2099-05-05 🔺" in inbox.read_text()
+    page.get_by_role("button", name="Dates and priorities").click()
+    expect(box).to_be_hidden()
+    assert "[priority:: 2]" in inbox.read_text()

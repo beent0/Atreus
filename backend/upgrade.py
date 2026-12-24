@@ -10,12 +10,13 @@ import tempfile
 import time
 import zipfile
 from types import SimpleNamespace
+from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from starlette.responses import JSONResponse
 
-from backend.activity_db import mark_actions_seen, unseen_actions
+from backend.activity_db import get_setting, mark_actions_seen, seen_vault, unseen_actions
 from backend.field_markers import (
     ASK, DONE, EVERY, RESTORING, ask_about_older_lines, convert_vault, parse_list, read_list, reason, write_list
 )
@@ -24,7 +25,7 @@ from backend.vault_parser import get_vault_path, is_note, vault_lock
 
 router = APIRouter()
 status = SimpleNamespace(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None,
-                         templates=None, template_lines=[])
+                         templates=None, template_lines=[], templates_failed=False, ask_templates=False)
 
 DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
 LEFTOVER = re.compile(r"\.atreus-[0-9a-f]{16}\.tmp")  # as write_atomic names them
@@ -61,6 +62,13 @@ def _older_version_wrote(backups: str, database: str = None):
         except (OSError, zipfile.BadZipFile):
             pass  # the zip is gone, so what it held is not known
     return "some" if any(action != "backup_created" for action, _ in actions) else None
+
+
+def _as_known(path: str, wrote: str):
+    """The log tells nothing of a vault if it was last read for another one, or never. What an
+    older version did there is then not known, so the user is asked."""
+    seen = seen_vault()
+    return "some" if seen is None or seen and seen != os.path.realpath(path) else wrote
 
 
 def _record_of(zipf: zipfile.ZipFile, zip_path: str) -> list:
@@ -138,7 +146,8 @@ def convert(path: str, back_up, wrote: str = None):
     lines = ask_about_older_lines(path, True if wrote == "some" else None)
     for notice in notices:
         print(notice)
-    mark_actions_seen()  # dealt with, and not to be read again beside what is typed from now on
+    # Dealt with, and not to be read again beside what is typed from now on
+    mark_actions_seen(os.path.realpath(path))
     status.path, status.blocked, status.notices, status.lines = path, None, notices, lines
 
 
@@ -149,7 +158,7 @@ def switch_vault(path: str, back_up):
         if status.blocked:
             raise OSError(status.blocked)
     else:
-        convert(path, back_up)
+        convert(path, back_up, _as_known(path, None))
 
 
 def at_start(templates: str, backups: str, back_up):
@@ -157,47 +166,58 @@ def at_start(templates: str, backups: str, back_up):
     def vault():
         try:
             path = status.path = get_vault_path()
+            stored = get_setting("obsidian_vault_path")
+            if not os.environ.get("OBSIDIAN_VAULT_PATH") and stored and not os.path.isdir(stored):
+                raise OSError(f"The vault folder is missing: {stored}")  # `path` is the default one
             remove_leftovers(path)
             status.unfinished += _finish_record(path, backups)
-            convert(path, back_up, _older_version_wrote(backups))
+            convert(path, back_up, _as_known(path, _older_version_wrote(backups)))
             status.notices = status.unfinished + status.notices
         except Exception as e:
             print(f"Task lines from an older version are not converted: {e!r}")
             status.blocked = reason(e)
 
-    status.unfinished, status.retry, status.back_up, status.backups = [], vault, back_up, backups
-    status.templates, status.template_lines = templates, []
-    # Before the vault, which marks what an older version logged as dealt with.
+    def exported_templates() -> list:
+        status.templates_failed = False
+        try:
+            os.makedirs(templates, exist_ok=True)  # marked now, so what is exported later stays as typed
+            remove_leftovers(templates)
+            status.ask_templates |= seen_vault() is None or any(
+                action == "template_exported" for action, _ in unseen_actions())
+            notices = convert_vault(templates, None)
+            status.template_lines = ask_about_older_lines(templates, True if status.ask_templates else None)
+            status.ask_templates = False  # the record of the folder says it from now on
+        except Exception as e:
+            status.templates_failed = True
+            notices = [f"cannot be converted: {reason(e)}"]
+        for notice in notices:
+            print(f"Templates: {notice}")
+        return [f"Templates: {notice}" for notice in notices]
+
+    def run():
+        status.notices = []
+        notices = exported_templates()  # first: the vault marks what an older version logged as dealt with
+        vault()
+        status.notices = status.notices + notices
+
+    status.unfinished, status.retry, status.back_up, status.backups = [], run, back_up, backups
+    status.templates, status.template_lines, status.ask_templates = templates, [], False
     try:
         remove_leftovers(backups)
-        os.makedirs(templates, exist_ok=True)  # marked now, so what is exported later stays as typed
-        remove_leftovers(templates)
-        exported = any(action == "template_exported" for action, _ in unseen_actions())
-        notices = convert_vault(templates, None)
-        status.template_lines = ask_about_older_lines(templates, True if exported else None)
-    except Exception as e:
-        notices = [f"cannot be converted: {reason(e)}"]
-    for notice in notices:
-        print(f"Templates: {notice}")
-    vault()
-    status.notices = status.notices + [f"Templates: {notice}" for notice in notices]
-
-
-def _answer_about_templates(convert: bool):
-    """The templates an older version exported, which are asked about with the notes."""
-    if convert:
-        status.notices = status.notices + [f"Templates: {notice}" for notice in
-                                           convert_vault(status.templates, None, force=True)]
-    status.template_lines = ask_about_older_lines(status.templates, None if convert else False)
+    except OSError as e:
+        print(f"Cannot remove leftover files in {backups}: {e}")
+    run()
 
 
 class Answer(BaseModel):
-    convert: bool
+    convert: Optional[bool] = None  # None only tries again what failed
+    lines: List[str] = []  # as they were shown, which is what an answer is about
 
 
 def report() -> dict:
     lines = status.lines + status.template_lines
-    return {"blocked": status.blocked, "notices": status.notices, "lines": lines[:5], "count": len(lines)}
+    return {"blocked": status.blocked, "notices": status.notices, "lines": lines, "count": len(lines),
+            "retry": status.templates_failed}
 
 
 @router.get("/api/older-lines")
@@ -205,25 +225,47 @@ def fetch_older_lines():
     return report()
 
 
+def _answer(convert_them: bool):
+    """Only what was asked about is converted: elsewhere an emoji is text."""
+    if status.lines:
+        path = get_vault_path()
+        status.back_up(prefix="pre_fields_")  # the record in it says "asked", so restoring it asks again
+        if convert_them:
+            convert(path, None, "all")
+        else:
+            ask_about_older_lines(path, False)
+            status.lines = []
+    if status.template_lines:
+        if convert_them:
+            status.notices = status.notices + [f"Templates: {notice}" for notice in
+                                               convert_vault(status.templates, None, force=True)]
+        status.template_lines = ask_about_older_lines(status.templates, None if convert_them else False)
+
+
 @router.post("/api/older-lines")
 def settle_older_lines(answer: Answer):
-    """Tries again if the conversion was blocked. Otherwise says what the lines in question are."""
+    """Tries again, or answers what the lines in question are."""
+    changed = False
     try:
         with vault_lock:
-            if status.blocked:
-                status.retry()
+            if answer.convert is None:
+                if status.blocked or status.templates_failed:
+                    status.retry()
+            elif status.blocked or not (status.lines or status.template_lines):
+                raise HTTPException(status_code=409, detail="There is no question to answer. Reload the page.")
             else:
-                # Only what was asked about: elsewhere an emoji is text.
-                if status.lines and answer.convert:
-                    convert(get_vault_path(), status.back_up, "all")
-                elif status.lines:
-                    ask_about_older_lines(get_vault_path(), False)
-                    status.lines = []
+                if status.lines:
+                    status.lines = ask_about_older_lines(get_vault_path())
                 if status.template_lines:
-                    _answer_about_templates(answer.convert)
+                    status.template_lines = ask_about_older_lines(status.templates)
+                changed = status.lines + status.template_lines != answer.lines
+                if not changed:
+                    _answer(answer.convert)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    return {"status": "success", **report()}
+    return {"status": "success", "changed": changed, **report()}
 
 
 class WriteGuard:
@@ -237,6 +279,6 @@ class WriteGuard:
         path = scope.get("path", "").removeprefix(scope.get("root_path", ""))
         if (status.blocked and scope["type"] == "http" and scope["method"] not in SAFE_METHODS
                 and path.startswith("/api/") and not path.startswith(self.OPEN)):
-            detail = f"Atreus is read-only until it can convert your older task lines: {status.blocked}"
+            detail = f"Atreus is read-only until this is solved: {status.blocked}"
             return await JSONResponse({"detail": detail}, status_code=503)(scope, receive, send)
         await self.app(scope, receive, send)

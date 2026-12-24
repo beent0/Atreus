@@ -261,7 +261,10 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
         if fresh:
             names = names or list(_notes(path))
         else:
-            names += [name for name in _put_back(path) if name not in names]
+            # While the user is asked, a note as it was may come from the zip made before an
+            # answer, which must not convert it.
+            if not ask:
+                names += [name for name in _put_back(path) if name not in names]
             if not names:
                 return said
         changes, waiting = [], []

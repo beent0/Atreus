@@ -98,10 +98,19 @@ def unseen_actions(path: str = None) -> list:
         return db.execute("SELECT action, task_title FROM activity_log WHERE id > ? ORDER BY id",
                           (int(seen[0]),)).fetchall() if seen else []
 
-def mark_actions_seen():
+SEEN_VAULT = "activity_seen_vault"  # the vault folder that was in use then
+
+def mark_actions_seen(vault: str):
     with get_db() as conn:
         conn.execute("INSERT OR REPLACE INTO system_settings (key, value) "
                      "SELECT ?, COALESCE(MAX(id), 0) FROM activity_log", (SEEN,))
+        conn.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)", (SEEN_VAULT, vault))
+
+def seen_vault():
+    """None if no version with `SEEN` used this database, "" if it did not say which vault."""
+    with closing(sqlite3.connect(DB_PATH)) as db:
+        stored = dict(db.execute("SELECT key, value FROM system_settings WHERE key IN (?, ?)", (SEEN, SEEN_VAULT)))
+    return stored.get(SEEN_VAULT, "") if SEEN in stored else None
 
 def get_activity_log(limit: int = 50):
     """Retrieves the recent activity log."""
