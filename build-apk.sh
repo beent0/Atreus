@@ -34,8 +34,10 @@ fi
 # Gradle takes JAVA_HOME first, then the PATH.
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 JAVA_MAJOR=$("$JAVA" -version 2>&1 | sed -n 's/.* version "\([0-9]*\).*/\1/p' || true)
-if [ "$JAVA_MAJOR" != "21" ]; then
-    echo -e "${RED}Error: JDK 21 is required to build the APK (found: ${JAVA_MAJOR:-none}).${NC}"
+# A JDK has javac beside its java; a runtime alone cannot build.
+if [ "$JAVA_MAJOR" != "21" ] || ! command -v "${JAVA}c" > /dev/null; then
+    echo -e "${RED}Error: JDK 21 is required to build the APK.${NC}"
+    echo -e "Looked at: $JAVA (version: ${JAVA_MAJOR:-none}), and for ${JAVA}c beside it."
     echo -e "Install it via pacman, then run this script again with it:"
     echo -e "${YELLOW}👉 sudo pacman -S jdk21-openjdk${NC}"
     echo -e "${YELLOW}👉 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk${NC}"

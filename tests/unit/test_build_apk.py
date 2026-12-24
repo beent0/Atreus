@@ -19,7 +19,7 @@ def build(tmp_path):
         shutil.copy(ROOT / name, project)
 
     def run(fails="nothing", java='openjdk version "21.0.9" 2025-10-21', **extra):
-        for name in ("node", "npm", "npx", "java", "python3"):
+        for name in ("node", "npm", "npx", "java", "javac", "python3"):
             tool = tools / name
             tool.write_text(f'#!/bin/sh\necho "$PWD: {name} $*" >> "{tmp_path}/calls"\n'
                             f'case "{name} $*" in "{fails}"*) exit 1;; esac\n')
@@ -59,12 +59,32 @@ def test_another_java_is_refused_before_anything_is_installed(build, java):
 
 
 def test_java_home_is_the_java_that_counts_as_for_gradle(build, tmp_path):
-    java = tmp_path / "jdk21" / "bin" / "java"
-    java.parent.mkdir(parents=True)
-    java.write_text("#!/bin/sh\necho 'openjdk version \"21.0.9\"' >&2\n")
-    java.chmod(0o755)
-    result, _ = build(java='openjdk version "27.0.1"', JAVA_HOME=str(java.parents[1]))
+    result, _ = build(java='openjdk version "27.0.1"', JAVA_HOME=java_home(tmp_path, "java", "javac"))
     assert result.returncode == 0
+
+
+def java_home(tmp_path, *tools):
+    home = tmp_path / "home"
+    (home / "bin").mkdir(parents=True)
+    for name in tools:
+        tool = home / "bin" / name
+        tool.write_text("#!/bin/sh\necho 'openjdk version \"21.0.9\"' >&2\n")
+        tool.chmod(0o755)
+    return str(home)
+
+
+def test_a_java_without_a_compiler_is_not_a_jdk(build, tmp_path):
+    result, calls = build(JAVA_HOME=java_home(tmp_path, "java"))
+    assert result.returncode != 0
+    assert "JDK 21 is installed" not in result.stdout and "javac" in result.stdout
+    assert not [call for call in calls if ": npm" in call or ": npx" in call]
+
+
+def test_a_wrong_java_home_names_the_java_it_looked_at(build, tmp_path):
+    home = java_home(tmp_path)
+    result, _ = build(JAVA_HOME=home)
+    assert result.returncode != 0
+    assert f"{home}/bin/java" in result.stdout
 
 
 def test_it_installs_the_locked_packages_only(build):
