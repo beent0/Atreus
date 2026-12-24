@@ -6,8 +6,9 @@
 # if changes are detected, and cleans up old unused Docker images.
 #
 # It follows the main branch, so it also installs changes that are not
-# released yet. For releases only, do not use this script; run instead:
-#   docker compose pull && docker compose up -d
+# released yet. Do not change such a server to the image `latest` until a
+# release newer than its checkout is out: main may already have rewritten
+# your task lines in a way that an older release cannot read.
 #
 # Instructions:
 # 1. Place this script in your application folder on ZimaOS.
