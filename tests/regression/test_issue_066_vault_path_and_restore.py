@@ -113,9 +113,9 @@ def test_an_unchanged_or_empty_path_is_accepted(client, stored_vault, kept):
     assert stored() == kept
 
 
-def test_the_path_is_ignored_when_the_environment_sets_it(client, app_dirs):
+def test_the_path_is_refused_when_the_environment_sets_it(client, app_dirs):
     activity_db.set_setting("obsidian_vault_path", "/before")
-    assert save_path(client, "/").status_code == 200
+    assert save_path(client, "/").status_code == 400
     assert stored() == "/before"
 
 
