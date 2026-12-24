@@ -508,15 +508,13 @@ Inbox.md
 """,
     "delete the last section": """\
 Inbox.md
-@@ -42,8 +41,0 @@
+@@ -42,6 +41,0 @@
 -## Later
 -  - orphan note
 -
 -- [ ] Read [section:: Later] ^read01
 -
 -
--# Closing words
--The end.
 """,
 }
 
