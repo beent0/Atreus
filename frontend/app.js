@@ -915,15 +915,15 @@ function openDrawer() {
     document.getElementById('app-sidebar').classList.add('active');
     openOverlay('drawer', closeDrawer);
     document.getElementById('nav-inbox').focus();
+    coverPage();
 }
 
 function closeDrawer() {
     const sidebar = document.getElementById('app-sidebar');
-    // Hand the focus back before the closed drawer hides it.
-    if (sidebar.classList.contains('active') && sidebar.contains(document.activeElement)) {
-        document.getElementById('sidebar-toggle').focus();
-    }
+    const hadFocus = sidebar.classList.contains('active') && sidebar.contains(document.activeElement);
     sidebar.classList.remove('active');
+    coverPage();
+    if (hadFocus) document.getElementById('sidebar-toggle').focus();
     closeOverlay('drawer');
 }
 
@@ -1267,7 +1267,7 @@ function renderSidebar() {
         
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
-        if (focused && focused.project === p.name) li.querySelector(focused.control)?.focus();
+        if (focused && focused.project === p.name) li.querySelector(focused.control)?.focus({ preventScroll: true });
     });
 }
 
@@ -3198,7 +3198,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     await updateSectionsDropdownForProject(currentProj, section);
     
     setMoreOptions();
-    document.getElementById('task-modal').style.display = 'flex';
+    showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
@@ -3388,7 +3388,7 @@ async function openEditTaskModal(taskId) {
     await updateSectionsDropdownForProject(task.project, task.section || 'Default');
     
     setMoreOptions(task);
-    document.getElementById('task-modal').style.display = 'flex';
+    showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-open-actions').hidden = false;
@@ -3546,7 +3546,7 @@ function openTemplateModal() {
     document.getElementById('template-input-project').value = name;
     newForm('template');
     showFormError('template-form-error', '');
-    document.getElementById('template-modal').style.display = 'flex';
+    showDialog('template-modal');
     openOverlay('template', dismissTemplateModal);
     document.getElementById('template-input-project').focus();
 }
@@ -3619,13 +3619,6 @@ async function mayOverwrite(opened) {
     return (plainId(current.parent_id) === plainId(opened.parent_id)
             && JSON.stringify(asOpened) === JSON.stringify(opened))
         || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
-}
-
-// It fades out for a moment longer, so the focus must leave it now.
-function hideDialog(id) {
-    const dialog = document.getElementById(id);
-    if (dialog.contains(document.activeElement)) document.activeElement.blur();
-    dialog.style.display = 'none';
 }
 
 function closeTaskModal() {
@@ -3972,7 +3965,7 @@ function setupEventListeners() {
         document.getElementById('project-input-name').value = '';
         newForm('project');
         showFormError('project-form-error', '');
-        document.getElementById('project-modal').style.display = 'flex';
+        showDialog('project-modal');
         openOverlay('project', dismissProjectModal);
         document.getElementById('project-input-name').focus();
         offerTemplates();
@@ -4205,7 +4198,7 @@ function setupAIChatEventListeners() {
     };
     const toggle = () => {
         if (panel.style.display === 'none') {
-            panel.style.display = 'flex';
+            showDialog('ai-chat-panel', { modal: false });
             openOverlay('ai', close);
             inputField.focus();
         } else {
@@ -4463,7 +4456,7 @@ function openRescheduleSheet(taskId) {
         const date = button.querySelector('.choice-date');
         if (date) date.textContent = choiceDate(button.dataset.dateChoice);
     });
-    document.getElementById('reschedule-sheet').style.display = 'flex';
+    showDialog('reschedule-sheet');
     openOverlay('reschedule', closeRescheduleSheet);
 }
 
@@ -4518,14 +4511,14 @@ function getContextMenuElement() {
     return menuEl;
 }
 
-let menuOpener = null; // the button that gets the focus back
+let menuOpener = null; // the place of the button that gets the focus back
 
 function hideContextMenu() {
     const menuEl = document.getElementById('custom-context-menu');
     if (menuEl) {
         const hadFocus = menuEl.contains(document.activeElement);
         menuEl.style.display = 'none';
-        if (hadFocus && menuOpener?.isConnected) menuOpener.focus();
+        if (hadFocus && menuOpener) focusPlace(menuOpener);
     }
     closeOverlay('menu');
 }
@@ -4542,8 +4535,9 @@ function positionAndShowMenu(e, menuEl) {
     
     // A button pressed from the keyboard has no pointer: the menu opens at the button.
     const byKeyboard = e.type === 'click' && e.detail === 0;
-    menuOpener = e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : null;
-    const rect = byKeyboard && menuOpener?.getBoundingClientRect();
+    const button = e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : null;
+    menuOpener = placeOf(button);
+    const rect = byKeyboard && button?.getBoundingClientRect();
     const pressX = rect ? rect.left : e.clientX;
     const pressY = rect ? rect.bottom : e.clientY;
     let posX = pressX;

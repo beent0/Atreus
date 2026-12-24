@@ -11,6 +11,7 @@ sources:
   - frontend/year.js
   - frontend/plan-year.js
   - frontend/motion.js
+  - frontend/focus.js
   - frontend/versions.js
   - frontend/older-lines.js
   - frontend/sw.js
@@ -30,6 +31,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `plan-year.js` | "Plan 2027", the steps that fill the Great Deed, Raids and Oaths ([[Year#Planning a year]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |
+| `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |
 | `versions.js` | The App Version card in Settings ([[Android#Choosing a version]]) |
 | `older-lines.js` | Says what an upgrade could not do with older task lines, and asks ([[Task Line Format#Older lines]]) |
 | `styles.css` | Styles: the one theme, Winter light |
@@ -53,6 +55,9 @@ Changes go through `sendChange`, which answers with the server's reply or with w
 ## Keyboard and screen readers
 - Navigation entries, project names included, are `<button>`s inside the list items. The focus ring is drawn inside them, as the sidebar clips.
 - `renderSidebar` rebuilds the project list at every sync and returns the focus to the entry that had it.
+- Views are rebuilt too. `keepFocus`, called by `moveRows` and `drawYear`, finds the same button of the same task, section or Year item again, without scrolling. When that is gone, or was completed, the keyboard's focus goes to the button now in its place, or to the view's title when there is none. After a press of the mouse or a finger it goes nowhere, as Space would then act on a row nobody chose. Archive and Backups redraw after asking the server and are not covered.
+- Dialogs open with `showDialog` and close with `hideDialog`. Opening focuses the close button, which raises no phone keyboard; a form that starts in a field focuses it next. While a dialog or the drawer is open, `coverPage` makes what is under it `inert`. The toast is still announced, but its Undo is covered. Closing gives the focus back to what opened the dialog, found again if its list was rebuilt. The assistant uses the same pair with `modal: false`, which leaves the page open. The sign-in screen covers everything itself, and `coverPage` leaves it alone.
+- A held Enter presses a button once, as the focus may have moved to another one.
 - A button holding only an icon has an `aria-label` or a `title`; the project menu button in the drawer names its project.
 - Every view is listed in the drawer: the planning views on top, Filters, Archive, Backups and Settings at the foot.
 - Shortcuts: [[Keyboard Shortcuts]].
@@ -65,7 +70,7 @@ Motion never delays a change: a view is drawn first, and the animation runs over
 - **Rows** (`moveRows`): lists are rebuilt from scratch, so rows are matched by `data-task-id` before and after. They slide to their new place, a new one arrives, and one that is gone leaves as an inert copy (`.row-leaving`). A completed one is ticked and struck through first. More than five rows gone from the screen is another list, and nothing moves.
 - **Views** (`enterView`): the header's ridge is drawn and the first rows settle.
 - **The Year**: new spans grow (`growBars`), and a month opens from its tile (`zoomBoard`).
-- **Dialogs** close through `hideDialog`, which takes the focus out at once, and CSS then fades them. A fading dialog takes no presses.
+- **Dialogs** close through `hideDialog`, which moves the focus at once, and CSS then fades them. A fading dialog takes no presses.
 
 ## Layout and colour
 - The sidebar, main header and sync banner never shrink; only `.viewport` takes the leftover space and scrolls.
