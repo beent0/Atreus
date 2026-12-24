@@ -1,7 +1,8 @@
 """#226: rotation could delete the only good backup."""
 import os
-import time
 from datetime import datetime, timedelta
+
+import pytest
 
 from backend import activity_db, vault_parser
 from backend.routes import backups
@@ -67,3 +68,49 @@ def test_nothing_is_backed_up_in_place_of_a_missing_vault(client, app_dirs, monk
     assert response.status_code == 409, response.text
     assert "unmounted" in response.json()["detail"]
     assert not app_dirs.backups.exists()
+
+
+def make(app_dirs, monkeypatch, clock, count):
+    """Backups made while the clock says `clock`, a minute apart."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.time
+    names = []
+    monkeypatch.setattr(backups, "datetime", Clock)
+    for n in range(count):
+        Clock.time = clock + timedelta(minutes=n)
+        names.append(backups.create_zip_backup(auto=True))
+        os.utime(app_dirs.backups / names[-1], (Clock.time.timestamp(),) * 2)
+    return names
+
+
+def left(app_dirs, names):
+    return [n for n in names if (app_dirs.backups / n).exists()]
+
+
+@pytest.mark.parametrize("wrong", [timedelta(days=4000), timedelta(days=-4000), timedelta(hours=-3), timedelta(hours=3)])
+def test_a_wrong_clock_does_not_cost_the_real_backups(app_dirs, monkeypatch, wrong):
+    (app_dirs.vault / "Inbox.md").write_text("x\n")
+    now = datetime(2026, 12, 24, 12)
+    older = [make(app_dirs, monkeypatch, now - timedelta(days=n), 1)[0] for n in range(12, 0, -1)]
+    during = make(app_dirs, monkeypatch, now + wrong, 15)
+    assert left(app_dirs, older)[-9:] == older[-9:]
+    assert left(app_dirs, during)[-10:] == during[-10:]
+    after = make(app_dirs, monkeypatch, now + timedelta(hours=1), 3)
+    assert left(app_dirs, after) == after
+    assert left(app_dirs, during)[-7:] == during[-7:]  # with the three, the last ten made
+    assert left(app_dirs, older)[-9:] == older[-9:]
+    make(app_dirs, monkeypatch, now + timedelta(hours=2), 40)
+    assert left(app_dirs, older)[-8:] == older[-8:]
+    assert len(list(app_dirs.backups.iterdir())) <= 50
+
+
+def test_ten_starts_after_a_clock_that_was_ahead_keep_the_earlier_days(app_dirs, monkeypatch):
+    (app_dirs.vault / "Inbox.md").write_text("x\n")
+    now = datetime(2026, 12, 24, 12)
+    for n in range(20):  # one for each of twenty days to come
+        make(app_dirs, monkeypatch, now + timedelta(days=4000 + n), 1)
+    older = [make(app_dirs, monkeypatch, now - timedelta(days=n), 1)[0] for n in range(9, 0, -1)]
+    make(app_dirs, monkeypatch, now, 15)
+    assert left(app_dirs, older) == older

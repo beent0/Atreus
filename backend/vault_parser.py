@@ -1,4 +1,5 @@
 import calendar
+import contextlib
 import errno
 import functools
 import secrets
@@ -211,11 +212,12 @@ def _holds_only_notes(path: str) -> bool:
 
 @one_writer
 def delete_empty_folders(vault_path: str):
-    """Deletes every empty folder outside hidden folders."""
+    """Deletes every empty folder outside hidden folders, but for one that is in use."""
     folders = [root for root, _, _ in _walk_visible(vault_path)]
     for folder in reversed(folders[1:]):  # deepest first, never the vault itself
-        if not os.path.islink(folder) and not os.listdir(folder):
-            os.rmdir(folder)
+        if not os.path.islink(folder):
+            with contextlib.suppress(OSError):  # not empty, a mount point, or already gone
+                os.rmdir(folder)
 
 def outlasts_the_notes(path: str) -> bool:
     """Whether `path` is a folder that would still be there once the notes are deleted."""
