@@ -138,6 +138,65 @@ function isOverdue(dateStr) {
     return dateStr < getTodayISO();
 }
 
+// ================= SHARED FROM ANOTHER APP =================
+const SHARE_KEY = 'atreus_shared';     // the title waiting for the add form, over a reload too
+const SHARE_LINK_KEY = 'atreus_share_link'; // the last one of the Android app taken
+const SHARE_FIELDS = ['title', 'text', 'url'];
+const SHARE_LENGTH = 500;
+let shownShare = null; // the one the add form now holds
+let sharedForm = null; // that form's values as filled in
+
+// One line for a new task: what was shared, each part once, with the link last and whole.
+function sharedTitle({ title, text, url }) {
+    const [name, body, link] = [title, text, url].map(v => (v || '').replace(/\s+/g, ' ').trim());
+    let words = body.includes(name) ? body : name.includes(body) ? name : `${name} ${body}`;
+    // Android sends a link as the text
+    const rest = words.includes(link) ? '' : link;
+    if (words.length > SHARE_LENGTH) words = `${words.slice(0, SHARE_LENGTH)}…`;
+    return [words, rest].filter(Boolean).join(' ');
+}
+
+function takeShare(params) {
+    const title = sharedTitle(Object.fromEntries(SHARE_FIELDS.map(f => [f, params.get(f)])));
+    if (title) sessionStorage.setItem(SHARE_KEY, title);
+    openShare();
+}
+
+// The installed web app is opened with ?title=&text=&url= (manifest.json)
+function takeSharedAddress() {
+    const params = new URLSearchParams(location.search);
+    if (!SHARE_FIELDS.some(f => params.has(f))) return openShare(); // one from before a reload
+    const others = new URLSearchParams(location.search);
+    SHARE_FIELDS.forEach(f => others.delete(f));
+    const query = others.toString();
+    history.replaceState(history.state, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
+    takeShare(params);
+}
+
+// atreus://shared?…, made by the Android app's MainActivity
+function takeShareLink(url) {
+    if (!url?.startsWith('atreus://shared?') || localStorage.getItem(SHARE_LINK_KEY) === url) return;
+    localStorage.setItem(SHARE_LINK_KEY, url); // Android gives a launch link again after a reload
+    takeShare(new URL(url).searchParams);
+}
+
+// Fills the add form, for the user to save. A form with something typed is left alone:
+// closing it brings the share up.
+async function openShare() {
+    const title = sessionStorage.getItem(SHARE_KEY);
+    if (!title || title === shownShare) return;
+    const open = overlays.some(o => o.name === 'task');
+    const untouched = () => [taskFormAsOpened, sharedForm].includes(taskFormValues());
+    if (open && (isSaving('task') || !untouched())) return;
+    shownShare = title;
+    await openAddTaskModal(null, 'Inbox');
+    document.getElementById('task-input-due').value = '';
+    taskFormAsOpened = taskFormValues(); // so that closing asks before the share is lost
+    document.getElementById('task-input-title').value = title;
+    setQuickAdd(false); // another app's words are not commands
+    sharedForm = taskFormValues();
+}
+
 // ================= INITIALIZATION & WS CONNECTION =================
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
@@ -157,6 +216,7 @@ async function initApp() {
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
+    takeSharedAddress();
     setupWebSocket();
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
@@ -3323,8 +3383,6 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     newForm('task');
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
-    document.querySelector('.task-protip').hidden = false; // only a new title is read
-    document.getElementById('task-quick-add-chips').hidden = false;
     document.getElementById('task-open-actions').hidden = true;
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -3332,6 +3390,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     quickAddKept.clear();
     chipWords.clear();
     showQuickAddPreview([]);
+    setQuickAdd(true); // only a new title is read
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
     
@@ -3407,6 +3466,15 @@ function writeTaskForm(form) {
 // reading them again on Save would overwrite what the first reading set.
 let quickAddTitle = null;
 
+// Off in the edit form, and for a title shared from another app
+let quickAddOn = true;
+
+function setQuickAdd(on) {
+    quickAddOn = on;
+    document.querySelector('.task-protip').hidden = !on;
+    document.getElementById('task-quick-add-chips').hidden = !on;
+}
+
 // Fields set by hand in the add form: words in the title do not replace them.
 const quickAddKept = new Set();
 // The word each kind of chip has put in the title, so the next tap can take it back
@@ -3438,14 +3506,14 @@ function showQuickAddPreview(items) {
 }
 
 function updateQuickAddPreview() {
-    if (document.getElementById('task-input-id').value) return showQuickAddPreview([]);
+    if (!quickAddOn) return showQuickAddPreview([]);
     const form = readTaskForm();
     showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
 }
 
 // Reads a new task's title into the form. An edited title is left as typed.
 function quickAddIntoForm() {
-    if (document.getElementById('task-input-id').value) return;
+    if (!quickAddOn) return;
     const form = readTaskForm();
     if (form.title === quickAddTitle) return;
     const result = applyQuickAdd(form, quickAddKept);
@@ -3520,8 +3588,7 @@ async function openEditTaskModal(taskId) {
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
-    document.querySelector('.task-protip').hidden = true; // only a new title is read
-    document.getElementById('task-quick-add-chips').hidden = true;
+    setQuickAdd(false);
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
@@ -3784,6 +3851,9 @@ function closeTaskModal() {
     hideDialog('task-modal');
     activeEditingTask = null;
     closeOverlay('task');
+    if (shownShare && sessionStorage.getItem(SHARE_KEY) === shownShare) sessionStorage.removeItem(SHARE_KEY);
+    shownShare = sharedForm = null;
+    setTimeout(openShare); // one that came while the form was in use
 }
 
 function closeProjectModal() {
@@ -3902,6 +3972,10 @@ function setupEventListeners() {
     
     // Capacitor's App plugin swallows Android's Back where there is no history, unless the app
     // answers it. Minimizing keeps the page, and so what is still being sent.
+    appPlugin()?.addListener?.('appUrlOpen', ({ url }) => takeShareLink(url));
+    // A share may be what started the app
+    appPlugin()?.getLaunchUrl?.().then(launch => takeShareLink(launch?.url));
+    
     appPlugin()?.addListener?.('backButton', ({ canGoBack }) => {
         if (canGoBack) history.back();
         else appPlugin().minimizeApp();
@@ -3959,7 +4033,7 @@ function setupEventListeners() {
             let section = (task?.project === selectedProject && task.section) || 'Default';
             // A /Section typed before its project was picked
             const title = document.getElementById('task-input-title');
-            if (!document.getElementById('task-input-id').value && !quickAddKept.has('section')) {
+            if (quickAddOn && !quickAddKept.has('section')) {
                 const quoted = [];
                 const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
                     selectedProject);
@@ -4023,8 +4097,7 @@ function setupEventListeners() {
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
-        const isNew = !document.getElementById('task-input-id').value;
-        const title = isNew ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+        const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;

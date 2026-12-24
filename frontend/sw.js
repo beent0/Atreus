@@ -1,11 +1,11 @@
-const CACHE_NAME = 'atreus-cache-v86';
+const CACHE_NAME = 'atreus-cache-v87';
 const ASSETS = [
   './',
   './index.html',
   './styles.css?v=56',
   './focus.js?v=1',
   './auth.js?v=12',
-  './app.js?v=73',
+  './app.js?v=74',
   './datefields.js?v=3',
   './js/year-layout.js?v=1',
   './year.js?v=7',
@@ -66,19 +66,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // What another app shared (manifest.json) is for the page alone: the server and the
+  // cache are asked for the page without it
+  const shared = event.request.mode === 'navigate'
+    && ['title', 'text', 'url'].some((name) => url.searchParams.has(name));
+  const request = shared ? new Request('./') : event.request;
+
   // Network-First for static assets so user gets latest updates immediately
   event.respondWith(
-    fetch(event.request).then((networkResponse) => {
+    fetch(request).then((networkResponse) => {
       if (networkResponse && networkResponse.status === 200) {
         const responseClone = networkResponse.clone();
         caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseClone);
+          cache.put(request, responseClone);
         });
       }
-      return networkResponse;
+      return shared ? new Response(networkResponse.body, networkResponse) : networkResponse;
     }).catch(() => {
       // Fallback to cache when offline
-      return caches.match(event.request);
+      return caches.match(request);
     })
   );
 });
