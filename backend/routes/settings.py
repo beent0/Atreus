@@ -1,0 +1,82 @@
+"""Settings, and where the assistant's Ollama is."""
+import os
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend import auth
+from backend.activity_db import get_setting, set_setting
+from backend.checks import require_vault_dir
+from backend.field_markers import convert_vault
+from backend.routes.backups import create_zip_backup
+from backend.sync import trigger_broadcast_sync
+
+router = APIRouter()
+
+class SettingsModel(BaseModel):
+    obsidian_vault_path: str
+    ollama_url: Optional[str] = "http://localhost:11434"
+    ollama_model: Optional[str] = "llama3"
+    week_start: Optional[str] = "monday"
+    carry_over_overdue: Optional[bool] = True
+    auto_archive_completed: Optional[bool] = True
+    task_sort_order: Optional[str] = "priority_then_due"
+    ai_custom_instructions: Optional[str] = ""
+
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+
+def ollama_address():
+    """Task data is sent there, so a stored address counts only where a sign-in guards who stores it (#59)."""
+    stored = get_setting("ollama_url") if auth.required() else ""
+    return os.environ.get("OLLAMA_URL") or stored or DEFAULT_OLLAMA_URL
+
+def ollama_address_locked():
+    return bool(os.environ.get("OLLAMA_URL")) or not auth.required()
+
+@router.get("/api/settings")
+def fetch_settings():
+    ollama_model = os.environ.get("OLLAMA_MODEL") or get_setting("ollama_model", "llama3")
+    return {
+        "obsidian_vault_path": get_setting("obsidian_vault_path"),
+        "ollama_url": ollama_address(),
+        "ollama_url_locked": ollama_address_locked(),
+        "ollama_model": ollama_model,
+        "week_start": get_setting("week_start", "monday"),
+        "carry_over_overdue": get_setting("carry_over_overdue", "true") == "true",
+        "auto_archive_completed": get_setting("auto_archive_completed", "true") == "true",
+        "task_sort_order": get_setting("task_sort_order", "priority_then_due"),
+        "ai_custom_instructions": get_setting("ai_custom_instructions", "")
+    }
+
+@router.post("/api/settings")
+def save_settings(settings: SettingsModel):
+    # With OBSIDIAN_VAULT_PATH set the stored path is not used, so it is left alone.
+    path = None if os.environ.get("OBSIDIAN_VAULT_PATH") else settings.obsidian_vault_path.strip()
+    if path and path != get_setting("obsidian_vault_path"):
+        require_vault_dir(path, 400)
+    try:
+        if path is not None:
+            previous = get_setting("obsidian_vault_path")
+            set_setting("obsidian_vault_path", path)
+            if path:  # a vault newly pointed at may hold older lines
+                try:
+                    convert_vault(path, create_zip_backup)
+                except Exception:
+                    set_setting("obsidian_vault_path", previous)
+                    raise
+        if settings.ollama_url and not ollama_address_locked():
+            set_setting("ollama_url", settings.ollama_url.strip())
+        if settings.ollama_model:
+            set_setting("ollama_model", settings.ollama_model.strip())
+            
+        set_setting("week_start", settings.week_start or "monday")
+        set_setting("carry_over_overdue", "true" if settings.carry_over_overdue else "false")
+        set_setting("auto_archive_completed", "true" if settings.auto_archive_completed else "false")
+        set_setting("task_sort_order", settings.task_sort_order or "priority_then_due")
+        set_setting("ai_custom_instructions", settings.ai_custom_instructions or "")
+        
+        trigger_broadcast_sync()
+        return {"status": "success"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

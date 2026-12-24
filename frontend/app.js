@@ -476,10 +476,11 @@ function tidyTitle(title) {
 function takeSection(title, project) {
     let section = null;
     title = title.replace(/(^|\s)\/(\S+)/g, (match, before, word) => {
-        const name = word.replace(/[.,;:!?)]+$/, '');
-        const named = !section && sectionNamed(project, name);
-        if (!named) return match;
-        section = named;
+        if (section) return match;
+        // The whole word first, as a section's name may itself end in punctuation
+        let name = word;
+        while (!(section = sectionNamed(project, name)) && /[.,;:!?)]$/.test(name)) name = name.slice(0, -1);
+        if (!section) return match;
         return before + TAKEN + word.slice(name.length);
     });
     return { title, section };
@@ -489,7 +490,11 @@ const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', '
 
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?'
     + '|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-const DAY = '(\\d{1,2})(?:st|nd|rd|th)?';
+const DAY = '(0?[1-9]|[12]\\d|3[01])';
+// Only a year of this century, so an amount after the day is not one
+const YEAR = '(?:,?\\s+(20\\d{2}))?';
+// Either order in one pattern: where two dates overlap, the one that starts first is read.
+const MONTH_DATE = `(${MONTH})\\s+${DAY}(?:st|nd|rd|th)?${YEAR}|${DAY}(st|nd|rd|th)?\\s+(${MONTH})${YEAR}`;
 
 // A month and a day with no year is the next such date, today included. No such day, no date.
 function monthDate(month, day, year) {
@@ -508,15 +513,24 @@ function monthDate(month, day, year) {
     return null;
 }
 
+// The date a MONTH_DATE match means. "2 may" before a word is the verb, unless written 2nd or May.
+function monthDateOf(match) {
+    const [whole, month, day, year, dayFirst, ordinal, monthAfter, yearAfter] = match;
+    if (month) return monthDate(month, day, year);
+    const verb = monthAfter === 'may' && !ordinal && !yearAfter
+        && /^\s+\p{L}/u.test(match.input.slice(match.index + whole.length));
+    return verb ? null : monthDate(monthAfter, dayFirst, yearAfter);
+}
+
 // The ways a day can be typed, each with the date it means; the first that matches wins.
 const DATE_WORDS = [
     ['(?:on\\s+)?(\\d{4}-\\d{2}-\\d{2})', ([, iso]) => toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null],
-    [`(?:on\\s+)?(${MONTH})\\s+${DAY}(?:,?\\s+(\\d{4}))?`, ([, month, day, year]) => monthDate(month, day, year)],
-    [`(?:on\\s+)?${DAY}\\s+(?!may\\s+[a-z])(${MONTH})(?:,?\\s+(\\d{4}))?`, ([, day, month, year]) => monthDate(month, day, year)],
     ['today', () => getTodayISO()],
     ['tomorrow', () => getTomorrowISO()],
     ['in\\s+(\\d+)\\s+(day|week)s?', ([, n, unit]) => addDaysISO(n * (unit.toLowerCase() === 'week' ? 7 : 1))],
     ['next\\s+week', () => getNextWeekISO()],
+    // After the relative days ("today for Jan 5 party") and before a weekday ("monday march 30")
+    [`(?:on\\s+)?(?:${MONTH_DATE})`, monthDateOf],
     // The next occurrence, never today; Sunday is looked for last
     ...[1, 2, 3, 4, 5, 6, 0].map(day => [`(?:(?:next|on)\\s+)?${WEEKDAY_NAMES[day]}`,
         () => addDaysISO((day - new Date().getDay() + 7) % 7 || 7)]),
@@ -612,11 +626,10 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     // 6. Extract Due Dates (2026-12-20, today, tomorrow, in X days, monday, etc.)
     if (!keep.has('due_date')) {
         for (const [pattern, dateOf] of DATE_WORDS) {
-            const match = title.match(quickAddWord(pattern));
-            const date = match && dateOf(match);
-            if (!date) continue;
+            const match = [...title.matchAll(quickAddWord(pattern, 'giu'))].find(dateOf);
+            if (!match) continue;
             cut(match);
-            due_date = date;
+            due_date = dateOf(match);
             break;
         }
     }
@@ -635,11 +648,14 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     };
 }
 
+// Whether a title has more than spaces and punctuation left once its shortcuts are read.
+const hasWords = (title) => /[^\s.,;:!?)]/.test(title);
+
 // The add form's values with the title's shortcuts read into them, or null when
 // nothing would be left of the title. Only what the text names is overwritten.
 function applyQuickAdd(form, keep = new Set()) {
     const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
-    if (!/[^\s.,;:!?)]/.test(parsed.title)) return null;
+    if (!hasWords(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
     for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'project', 'section']) {
         if (parsed[field]) result[field] = parsed[field];
@@ -661,11 +677,12 @@ function quickAddPreview(form, keep = new Set()) {
     const result = applyQuickAdd(form, keep);
     if (!result) return [];
     const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
+    const day = (iso) => formatDateLong(iso) + (iso.slice(0, 4) === getTodayISO().slice(0, 4) ? '' : ` ${iso.slice(0, 4)}`);
     const date = parsed.due_date || (result.due_date !== form.due_date && result.due_date);
     return [
-        date && formatDateLong(date),
+        date && day(date),
         parsed.due_time,
-        parsed.is_deadline && `Deadline ${formatDateLong(parsed.deadline_date)}`,
+        parsed.is_deadline && `Deadline ${day(parsed.deadline_date)}`,
         parsed.priority && `Priority ${parsed.priority}`,
         parsed.recurring,
         parsed.project && `#${parsed.project}`,
@@ -3723,7 +3740,7 @@ function setupEventListeners() {
                 const quoted = [];
                 const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
                     selectedProject);
-                if (read.section) {
+                if (read.section && hasWords(read.title)) {
                     section = read.section;
                     title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
                     quickAddTitle = title.value;

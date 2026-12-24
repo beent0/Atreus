@@ -8,13 +8,13 @@ import zipfile
 
 import pytest
 
-from backend import main, vault_parser
+from backend import vault_parser
 
 NOTE = "# Inbox\n\n## Tasks\n- [ ] Water ^plant1\n"
 
 
 def fail_writes(monkeypatch):
-    """Every write through vault_parser or main dies halfway, as a full disk or a kill would."""
+    """Every write through vault_parser dies halfway, as a full disk or a kill would."""
     def dying_open(file, mode="r", *args, **kwargs):
         handle = builtins.open(file, mode, *args, **kwargs)
         if any(c in mode for c in "wxa"):

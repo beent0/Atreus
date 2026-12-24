@@ -3,7 +3,7 @@ level: 3
 tags: [architecture]
 sources:
   - frontend/app.js
-  - backend/main.py
+  - backend/sync.py
 ---
 
 # Sync

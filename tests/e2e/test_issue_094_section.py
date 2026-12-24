@@ -27,3 +27,14 @@ def test_a_section_typed_before_the_project_is_picked_still_counts(open_page, se
     page.locator("#task-input-project").select_option("Areas/Health")
     expect(page.locator("#task-input-section")).to_have_value("Admin")
     expect(page.locator("#task-input-title")).to_have_value("Pay")
+
+
+def test_a_title_that_is_only_a_section_is_kept_when_its_project_is_picked(open_page, server):
+    (server.vault / "Areas/Health.md").write_text("## Tasks\n- [ ] Run 5k ^run001\n\n## Admin\n")
+    page = open_page()
+    page.locator("#sidebar-quick-add-btn").click()
+    page.locator("#task-input-title").fill("/admin")
+    page.locator("#task-input-project").focus()
+    page.locator("#task-input-project").select_option("Areas/Health")
+    expect(page.locator("#task-input-section")).to_have_value("Default")
+    expect(page.locator("#task-input-title")).to_have_value("/admin")
