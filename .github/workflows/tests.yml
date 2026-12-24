@@ -36,4 +36,4 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt
       - run: playwright install --with-deps --only-shell chromium
-      - run: pytest tests/e2e
+      - run: pytest tests/e2e -n 4

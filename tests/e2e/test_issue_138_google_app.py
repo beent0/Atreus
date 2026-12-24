@@ -5,8 +5,6 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import expect
 
-import conftest
-
 # The part of Capacitor's App plugin that the sign-in uses
 CAPACITOR = """
 window.Capacitor = { Plugins: { App: {
@@ -18,9 +16,8 @@ window.Capacitor = { Plugins: { App: {
 
 
 @pytest.fixture
-def app_page(browser, monkeypatch, request):
-    port = conftest.free_port()
-    monkeypatch.setattr(conftest, "free_port", lambda: port)
+def app_page(browser, monkeypatch, request, server_socket):
+    port = server_socket.getsockname()[1]
     for name, value in {"ATREUS_GOOGLE_CLIENT_ID": "id", "ATREUS_GOOGLE_CLIENT_SECRET": "s",
                         "ATREUS_ALLOWED_EMAILS": "me@example.com", "ATREUS_PASSWORD": "",
                         "ATREUS_PUBLIC_URL": "https://atreus.example.ts.net",

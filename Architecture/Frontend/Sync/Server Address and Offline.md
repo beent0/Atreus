@@ -5,6 +5,7 @@ sources:
   - frontend/app.js
   - frontend/sw.js
   - frontend/index.html
+  - backend/frontend_files.py
 ---
 
 # Server address and offline
@@ -14,6 +15,9 @@ sources:
 
 ## Not connected
 When the tasks cannot be fetched (no answer within 8 s, an error status, or a reply that is not JSON, as the Android app gets with no address set), `state.offline` is set. An empty list then says "Not connected" with a button to Settings, and the Today header spells the same ([[Views]]). The next fetch that works clears it, and reads the settings if the app started without them. Until then Settings shows defaults and refuses to save them. Tasks already loaded stay on screen. The calendar, matrix, upcoming and workload views do not say it.
+
+## Static files
+`backend/frontend_files.py` sends every file of `frontend/` with `Cache-Control: no-cache`: the browser keeps its copy but asks before using it, and an unchanged file costs a 304 (by `ETag`). `.js` files are always `text/javascript`, whatever the host's MIME table says, as a browser refuses a module of another type.
 
 ## Service worker (`sw.js`)
 - `/api` and `/ws` are never cached.
