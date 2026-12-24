@@ -23,7 +23,8 @@ from backend.origins import SAFE_METHODS
 from backend.vault_parser import get_vault_path, is_note, vault_lock
 
 router = APIRouter()
-status = SimpleNamespace(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None)
+status = SimpleNamespace(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None,
+                         templates=None, template_lines=[])
 
 DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
 LEFTOVER = re.compile(r"\.atreus-[0-9a-f]{16}\.tmp")  # as write_atomic names them
@@ -46,18 +47,19 @@ def remove_leftovers(folder: str):
 def _older_version_wrote(backups: str, database: str = None):
     """What an older version did to the vault since this one last ran. "all": it restored a
     backup from before the fields, so every note is in the older form. "some": it logged
-    changes, so there may be emoji that are fields beside others that were typed as text."""
+    changes, so there may be emoji that are fields beside others that were typed as text.
+    A restore counts as a change, and so does what was logged before one: the restored
+    backup may hold it."""
     actions = unseen_actions(database)
     restored = [i for i, (action, _) in enumerate(actions) if action == "backup_restored"]
     if restored:
         name = actions[restored[-1]][1]
-        actions = actions[restored[-1] + 1:]
         try:
             with zipfile.ZipFile(os.path.join(backups, os.path.basename(name))) as zipf:
                 if DONE not in zipf.namelist():
                     return "all"
         except (OSError, zipfile.BadZipFile):
-            return "some"  # the zip is gone, so what it held is not known
+            pass  # the zip is gone, so what it held is not known
     return "some" if any(action != "backup_created" for action, _ in actions) else None
 
 
@@ -164,17 +166,29 @@ def at_start(templates: str, backups: str, back_up):
             status.blocked = reason(e)
 
     status.unfinished, status.retry, status.back_up, status.backups = [], vault, back_up, backups
-    vault()
+    status.templates, status.template_lines = templates, []
+    # Before the vault, which marks what an older version logged as dealt with.
     try:
         remove_leftovers(backups)
         os.makedirs(templates, exist_ok=True)  # marked now, so what is exported later stays as typed
         remove_leftovers(templates)
+        exported = any(action == "template_exported" for action, _ in unseen_actions())
         notices = convert_vault(templates, None)
+        status.template_lines = ask_about_older_lines(templates, True if exported else None)
     except Exception as e:
         notices = [f"cannot be converted: {reason(e)}"]
     for notice in notices:
         print(f"Templates: {notice}")
+    vault()
     status.notices = status.notices + [f"Templates: {notice}" for notice in notices]
+
+
+def _answer_about_templates(convert: bool):
+    """The templates an older version exported, which are asked about with the notes."""
+    if convert:
+        status.notices = status.notices + [f"Templates: {notice}" for notice in
+                                           convert_vault(status.templates, None, force=True)]
+    status.template_lines = ask_about_older_lines(status.templates, None if convert else False)
 
 
 class Answer(BaseModel):
@@ -182,8 +196,8 @@ class Answer(BaseModel):
 
 
 def report() -> dict:
-    return {"blocked": status.blocked, "notices": status.notices,
-            "lines": status.lines[:5], "count": len(status.lines)}
+    lines = status.lines + status.template_lines
+    return {"blocked": status.blocked, "notices": status.notices, "lines": lines[:5], "count": len(lines)}
 
 
 @router.get("/api/older-lines")
@@ -198,11 +212,15 @@ def settle_older_lines(answer: Answer):
         with vault_lock:
             if status.blocked:
                 status.retry()
-            elif answer.convert:
-                convert(get_vault_path(), status.back_up, "all")
             else:
-                ask_about_older_lines(get_vault_path(), False)
-                status.lines = []
+                # Only what was asked about: elsewhere an emoji is text.
+                if status.lines and answer.convert:
+                    convert(get_vault_path(), status.back_up, "all")
+                elif status.lines:
+                    ask_about_older_lines(get_vault_path(), False)
+                    status.lines = []
+                if status.template_lines:
+                    _answer_about_templates(answer.convert)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     return {"status": "success", **report()}

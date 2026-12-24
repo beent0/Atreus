@@ -186,10 +186,10 @@ def test_a_conversion_cut_short_does_not_redo_what_it_wrote(app_dirs, monkeypatc
     (vault / "B.md").write_text("- [ ] Run 🔺 ^b\n")
     write = field_markers.write_atomic
 
-    def full_disk(path, content):
+    def full_disk(path, content, **kwargs):
         if path == str(vault / "B.md"):
             raise OSError("disk full")
-        write(path, content)
+        write(path, content, **kwargs)
 
     monkeypatch.setattr(field_markers, "write_atomic", full_disk)
     monkeypatch.setattr(field_markers, "_notes", lambda path: ["A.md", "B.md"])

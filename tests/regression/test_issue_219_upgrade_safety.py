@@ -22,7 +22,8 @@ not_as_root = pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywh
 @pytest.fixture(autouse=True)
 def fresh_status():
     yield
-    upgrade.status.__dict__.update(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None)
+    upgrade.status.__dict__.update(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None,
+                                   templates=None, template_lines=[])
 
 
 @pytest.fixture
@@ -255,10 +256,10 @@ def test_a_full_disk_blocks_and_does_not_pile_up_zips(app_dirs, start, monkeypat
     note(app_dirs, OLD, "B.md")
     write = field_markers.write_atomic
 
-    def full(path, content):
+    def full(path, content, **kwargs):
         if path == str(app_dirs.vault / "B.md"):
             raise OSError(28, "No space left on device")
-        write(path, content)
+        write(path, content, **kwargs)
     monkeypatch.setattr(field_markers, "write_atomic", full)
     for _ in range(3):
         assert start()["blocked"] == "No space left on device"
@@ -339,7 +340,7 @@ def test_what_1_2_did_counts_once_even_if_the_start_was_blocked(app_dirs, start,
     restored_by_1_2(app_dirs, before)
     write = field_markers.write_atomic
 
-    def full(*args):
+    def full(*args, **kwargs):
         raise OSError(28, "No space left on device")
 
     def solve(client):
@@ -420,3 +421,235 @@ def test_starts_that_fail_right_after_the_zip_leave_none_behind(app_dirs, start,
     start()
     assert note(app_dirs) == NEW
     assert len(pre_fields(app_dirs)) == 1
+
+
+# ----------------- A note changed while it is converted -----------------
+
+LINE = "- [ ] Typed in Obsidian 📅 2026-07-07 ^o\n"
+LINE_NEW = "- [ ] Typed in Obsidian [due:: 2026-07-07] ^o\n"
+
+
+def changed_meanwhile(monkeypatch, file, edit, after="convert_text"):
+    """Runs `edit` once, as Obsidian or a sync tool might: after the conversion has read the
+    note, or (`after="_keep_original"`) after it has copied it."""
+    real = getattr(field_markers, after)
+    before = file.read_text()
+    done = []
+
+    def then(*args, **kwargs):
+        result = real(*args, **kwargs)
+        wanted = before.encode() if after == "_keep_original" else before
+        if not done and wanted in args:
+            done.append(True)
+            edit(file)
+        return result
+    monkeypatch.setattr(field_markers, after, then)
+    return done
+
+
+def appended(file):
+    with open(file, "a") as f:
+        f.write(LINE)
+
+
+def converting_at_start(app_dirs, start, monkeypatch, arm):
+    note(app_dirs, OLD)
+    done = arm(app_dirs.vault / "Inbox.md")
+    start()
+    return app_dirs.vault, "Inbox.md", done
+
+
+def converting_on_try_again(app_dirs, start, monkeypatch, arm):
+    note(app_dirs, OLD)
+    write = field_markers.write_atomic
+
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(field_markers, "write_atomic", full)
+    done = []
+
+    def try_again(client):
+        monkeypatch.setattr(field_markers, "write_atomic", write)
+        done.append(arm(app_dirs.vault / "Inbox.md"))
+        assert not client.post("/api/older-lines", json={"convert": True}).json()["blocked"]
+    start(try_again)
+    return app_dirs.vault, "Inbox.md", done[0]
+
+
+def converting_on_dates_and_priorities(app_dirs, start, monkeypatch, arm):
+    note(app_dirs, OLD)
+    start()
+    note(app_dirs, NEW + "- [ ] Added in 1.2 📅 2026-05-05 ^n\n")
+    logged_by_1_2("created")
+    done = []
+
+    def answer(client):
+        done.append(arm(app_dirs.vault / "Inbox.md"))
+        client.post("/api/older-lines", json={"convert": True}).raise_for_status()
+    start(answer)
+    return app_dirs.vault, "Inbox.md", done[0]
+
+
+def converting_when_settings_change(app_dirs, start, monkeypatch, arm):
+    other = app_dirs.root.parent / f"{app_dirs.root.name}-other"  # not inside the app
+    other.mkdir()
+    (other / "Inbox.md").write_text(OLD)
+    done = []
+
+    def switch(client):
+        monkeypatch.delenv("OBSIDIAN_VAULT_PATH")
+        done.append(arm(other / "Inbox.md"))
+        client.post("/api/settings", json={"obsidian_vault_path": str(other)}).raise_for_status()
+    start(switch)
+    return other, "Inbox.md", done[0]
+
+
+def converting_on_restore(app_dirs, start, monkeypatch, arm):
+    note(app_dirs, OLD)
+    before = zipped_by_1_2(app_dirs)
+    start()
+    done = []
+
+    def restore(client):
+        real = upgrade.after_restore
+
+        def armed(zip_path):
+            done.append(arm(app_dirs.vault / "Inbox.md"))
+            real(zip_path)
+        monkeypatch.setattr(upgrade, "after_restore", armed)
+        client.post("/api/backups/restore", json={"filename": before.name}).raise_for_status()
+    start(restore)
+    return app_dirs.vault, "Inbox.md", done[0]
+
+
+def converting_templates(app_dirs, start, monkeypatch, arm):
+    folder = app_dirs.root / "templates"
+    folder.mkdir()
+    (folder / "Run_template.md").write_text(OLD)
+    done = arm(folder / "Run_template.md")
+    start()
+    return folder, "Run_template.md", done
+
+
+PATHS = [converting_at_start, converting_on_try_again, converting_on_dates_and_priorities,
+         converting_when_settings_change, converting_on_restore, converting_templates]
+
+
+@pytest.mark.parametrize("after", ["convert_text", "_keep_original"])
+@pytest.mark.parametrize("converting", PATHS)
+def test_an_edit_made_while_converting_is_kept(app_dirs, start, monkeypatch, converting, after):
+    edited = []
+
+    def arm(file):
+        def edit(f):
+            appended(f)
+            edited.append(f.read_text())
+        return changed_meanwhile(monkeypatch, file, edit, after)
+    folder, name, done = converting(app_dirs, start, monkeypatch, arm)
+    assert done
+    text = (folder / name).read_text()
+    assert LINE_NEW in text and "📅" not in text
+    assert (folder / ".atreus-before-fields" / name).read_text() == edited[0] or any(
+        copy.read_text() == edited[0] for copy in folder.glob(".atreus-before-fields*/" + name))
+
+
+@pytest.mark.parametrize("after", ["convert_text", "_keep_original"])
+@pytest.mark.parametrize("converting", PATHS)
+def test_a_note_removed_while_converting_stays_removed(app_dirs, start, monkeypatch, converting, after):
+    def arm(file):
+        return changed_meanwhile(monkeypatch, file, os.remove, after)
+    folder, name, done = converting(app_dirs, start, monkeypatch, arm)
+    assert done
+    assert not (folder / name).exists()
+
+
+def test_a_note_that_never_stops_changing_waits(app_dirs, start, monkeypatch):
+    note(app_dirs, OLD)
+    real = field_markers._keep_original
+
+    def always(*args):
+        result = real(*args)
+        appended(app_dirs.vault / "Inbox.md")
+        return result
+    monkeypatch.setattr(field_markers, "_keep_original", always)
+    [notice] = start()["notices"]
+    assert "Inbox.md" in notice and "changing" in notice
+    assert note(app_dirs).startswith(OLD)
+    monkeypatch.setattr(field_markers, "_keep_original", real)
+    start()
+    assert "📅" not in note(app_dirs)
+
+
+# ----------------- A restore by 1.2 of what 1.2 made -----------------
+
+ADDED = "- [ ] Added in 1.2 📅 2026-05-05 ^n"
+
+
+def added_and_restored_by_1_2(app_dirs):
+    note(app_dirs, NEW + ADDED + "\n")
+    logged_by_1_2("created")
+    made = zipped_by_1_2(app_dirs)
+    logged_by_1_2("backup_created", made.name)
+    restored_by_1_2(app_dirs, made)
+    return made
+
+
+def test_what_1_2_logged_before_a_restore_is_still_asked_about(app_dirs, start):
+    note(app_dirs, OLD)
+    start()
+    added_and_restored_by_1_2(app_dirs)
+    assert start()["lines"] == [ADDED]
+
+
+def test_a_restore_alone_by_1_2_of_its_own_backup_is_asked_about(app_dirs, start):
+    note(app_dirs, OLD)
+    start()
+    made = added_and_restored_by_1_2(app_dirs)
+    start(lambda client: client.post("/api/older-lines", json={"convert": True}).raise_for_status())
+    restored_by_1_2(app_dirs, made)
+    assert start()["lines"] == [ADDED]
+
+
+# ----------------- Templates exported after going back -----------------
+
+def exported_by_1_2(app_dirs, text=OLD, name="Later"):
+    folder = app_dirs.root / "templates"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}_template.md").write_text(text)
+    logged_by_1_2("template_exported", f"{name}_template.md")
+    return folder / f"{name}_template.md"
+
+
+@pytest.mark.parametrize("answer, expected", [(True, NEW.replace(" ^a", "")), (False, OLD.replace(" ^a", ""))])
+def test_a_template_exported_by_1_2_is_asked_about(app_dirs, start, answer, expected):
+    note(app_dirs, "## Tasks\n")
+    start()
+    made = exported_by_1_2(app_dirs, OLD.replace(" ^a", ""))
+    said = start()
+    assert said["lines"] == [OLD.splitlines()[1].replace(" ^a", "")] and said["count"] == 1
+    assert start()["count"] == 1  # until it is answered
+
+    def reply(client):
+        assert client.post("/api/older-lines", json={"convert": answer}).json()["count"] == 0
+    start(reply)
+    assert made.read_text() == expected
+    assert start()["count"] == 0
+
+
+def test_templates_are_asked_about_though_the_vault_cannot_be_converted(app_dirs, start, monkeypatch):
+    note(app_dirs, OLD)
+    start()
+    exported_by_1_2(app_dirs)
+    note(app_dirs, OLD, "New.md")
+    logged_by_1_2("backup_restored", "gone.zip")
+    (app_dirs.vault / ".atreus-fields").write_text("*\n")
+    write = field_markers.write_atomic
+
+    def full(path, *args, **kwargs):
+        if str(path).startswith(str(app_dirs.vault)):
+            raise OSError(28, "No space left on device")
+        write(path, *args, **kwargs)
+    monkeypatch.setattr(field_markers, "write_atomic", full)
+    assert start()["blocked"]
+    monkeypatch.setattr(field_markers, "write_atomic", write)
+    assert start()["lines"] == [OLD.splitlines()[1]]

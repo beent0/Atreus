@@ -10,8 +10,8 @@ that says they are not converted, so putting them back undoes the record too.
 import os
 import re
 
-from backend.vault_parser import (SECTION_TAG, _is_checkbox, _walk_visible, build_markdown_line,
-                                  fenced_lines, is_note, vault_lock, write_atomic)
+from backend.vault_parser import (SECTION_TAG, ChangedMeanwhile, _is_checkbox, _walk_visible,
+                                  build_markdown_line, fenced_lines, is_note, vault_lock, write_atomic)
 
 # Hidden, so neither the app nor Obsidian shows it; backups keep it. Empty once all is
 # converted, or it lists the notes still to do. No file at all is the same as EVERY.
@@ -20,6 +20,7 @@ EVERY = "*"  # not converted: the notes named with it, or all of them
 RESTORING = ".zip"  # ends the name of a backup whose restore had begun; notes end in .md
 ASK = "?"  # an older version wrote here since; only the user knows which emoji are fields
 ORIGINALS = ".atreus-before-fields"  # each changed note as it was; "-1", "-2" hold earlier ones
+TRIES = 5  # to convert a note that another program keeps writing
 
 # The head is the checkbox, kept as written; the ID is the last word.
 _LINE = re.compile(r"(\s*- \[.\]\]?\s*)(.*?)(\s*\^[^\s^]+)?(\s*)", re.DOTALL)
@@ -208,6 +209,7 @@ def _free_folder(path: str) -> str:
 
 
 def _keep_original(path: str, name: str, content: bytes):
+    """Copies a note as it is, unless that is kept already. Returns the file it made."""
     file = os.path.join(path, ORIGINALS, name)
     if os.path.exists(file):  # the first copy is the one worth having
         if content in _copies(path, name):
@@ -215,6 +217,30 @@ def _keep_original(path: str, name: str, content: bytes):
         file = os.path.join(_free_folder(path), name)
     os.makedirs(os.path.dirname(file), exist_ok=True)
     write_atomic(file, content)
+    return file
+
+
+def _convert_note(path: str, name: str, file: str) -> bool:
+    """Converts a note as it is now, which Obsidian or a sync tool may have changed since
+    it was first read. False if it changed again each time."""
+    stale = None
+    for _ in range(TRIES):
+        try:
+            old = _read(file)
+        except FileNotFoundError:
+            return True  # removed meanwhile
+        new = convert_text(old.decode("utf-8"), _converted(path, name)).encode("utf-8")
+        if new == old:
+            return True
+        if stale:  # the copy to keep is of the note as it is converted
+            os.remove(stale)
+        stale = _keep_original(path, name, old)
+        try:
+            write_atomic(file, new, expected=old)
+            return True
+        except ChangedMeanwhile:
+            pass
+    return False
 
 
 def convert_vault(path: str, back_up, force: bool = False) -> list:
@@ -253,7 +279,7 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
             if new == old:
                 continue
             if os.access(file, os.W_OK) and os.access(os.path.dirname(os.path.realpath(file)), os.W_OK):
-                changes.append((name, file, old, new))
+                changes.append((name, file))
             else:
                 said.append(f"{shown(name)} is read-only, so its older task lines are not converted.")
                 waiting.append(name)
@@ -278,12 +304,16 @@ def convert_vault(path: str, back_up, force: bool = False) -> list:
             os.makedirs(originals, exist_ok=True)
             listed = read_list(originals)
             write_list(originals, [EVERY] + sorted({*listed, *left} - {EVERY}))
-        for name, file, old, new in changes:
+        for name, file in changes:
             try:
-                _keep_original(path, name, old)
-                write_atomic(file, new)
+                if not _convert_note(path, name, file):
+                    said.append(f"{shown(name)} kept changing, so its older task lines are not converted.")
+                    continue
             except PermissionError as e:
                 said.append(f"{shown(name)} cannot be written, so its older task lines are not converted: {reason(e)}")
+                continue
+            except ValueError as e:
+                said.append(f"{shown(name)} cannot be read, so its older task lines are not converted: {reason(e)}")
                 continue
             left.remove(name)
             write_list(path, ask + left)
