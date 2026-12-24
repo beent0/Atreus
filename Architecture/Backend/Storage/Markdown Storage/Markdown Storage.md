@@ -3,6 +3,7 @@ level: 4
 tags: [architecture]
 sources:
   - backend/vault_parser.py
+  - backend/note.py
   - backend/main.py
   - backend/checks.py
   - backend/routes/
@@ -21,11 +22,20 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
 | Checkbox line | Task, see [[Task Line Format]] |
 | Indented checkbox (spaces or tabs, a tab reaching the next fourth column) | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
-| Other indented line | Comment on the task above. That includes a bullet that opens with a wiki or Markdown link: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
+| Other indented line | Comment on the task above, unless a shallower line stands between them: any such line ends the task, for its comments and its subtasks alike. That includes a bullet that opens with a wiki or Markdown link: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
 | `Year/2027.md` | The plan of a year, not a project ([[Year Note]]). Other notes in `Year/` are projects |
 | `Archive/{project}.md` | Archived tasks |
 | Hidden file or folder (`.trash/`) | Not read; a new project cannot have a name starting with a dot |
 | Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence inside a list item ends where the item does; any other fence never closed counts as ordinary text |
+
+## One model, one writer
+`Note` (`backend/note.py`) reads a note's text into lines and knows its headings, code blocks and tasks. A task's block is its line and every deeper line under it. Every operation reads a note (`read_note`), calls methods of `Note` and writes `Note.text()` back (`write_note`); none edits the text itself.
+
+- Lines an operation is not about are written back byte for byte: prose, tables, code, odd indentation. Each keeps its own line ending, and a new line ends as the one above it. A last line with no ending gets one.
+- Only `\n`, `\r\n` and `\r` end a line. Other separators, such as U+2028, are text.
+- A task is found by the ID at the end of a checkbox line. Other text ending in the same `^id` is never taken for it.
+- A line break in a title, comment or section name is written as a space.
+- `tests/unit/test_vault_operations.py` pins what each operation writes to a note full of such lines.
 
 ## Behaviour
 - A blank `section` is written as `Default` (`section_name`). `Default` tasks are written under `## Tasks`, so saving one there as `Default` leaves it in place; a task with no heading saved as `Tasks` moves under it (`stays_in_place`).
@@ -34,9 +44,10 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 - An ID that no longer says which task is meant raises `StaleTask`, answered with 409: a mark that fits no note, a plain ID now in several notes, or one that the note the app read it from (`loaded_from`) has lost to another note. Nothing is written. A plain ID that no note has is added back.
 - Every request re-reads the files; there is no cache.
 - Writers take turns on one lock (`vault_lock`, `one_writer`). It covers each read-then-write, including reading that adds IDs, the task routes, duplicating, the assistant's actions, template import, backups and restore. It is held within this process only, so it does not stop Obsidian or a sync tool.
-- Every vault file is written with `write_atomic`: a hidden `.atreus-*.tmp` beside it, then a rename over it, so a crash leaves the old content or the new. The file keeps its mode (and owner, where allowed), a linked note is written through, and a read-only file is refused. A file that cannot be renamed over (a single-file mount: `EBUSY`, `EXDEV`) is written in place, which is not atomic. Archiving and moving write two files one after the other, not as one step.
-- While a task's comments are unchanged, the lines under it are kept as written. Changed comments are rewritten as `- ` bullets above the subtasks, which flattens any nesting among them.
-- Changing a task's section or project moves its whole block, including children. A moved, archived, unarchived or newly added task is written unindented, so a subtask leaves its parent; its subtasks are re-indented under it (`remove_task_from_file`, `add_task_to_file`). It goes at the top of its section, after any indented lines that start it, so it does not adopt them (`insert_under_heading`).
+- Every vault file is written with `write_atomic`: a hidden `.atreus-*.tmp` beside it, then a rename over it, so a crash leaves the old content or the new. The file keeps its mode (and owner, where allowed), a linked note is written through, and a read-only file is refused. A file that cannot be renamed over (a single-file mount: `EBUSY`, `EXDEV`) is written in place, which is not atomic. Archiving, unarchiving and moving to another project write two files, first the one that gains the task (`_write_move`): a crash in between leaves the task in both, and an error puts the first file back.
+- Changing a task's comments changes only the lines of those that changed (`write_comments`). An edited one keeps its indentation and bullet; a new one is a `- ` bullet, indented as the first comment. Where a code block that nothing closes would take in the new line, all comments are written anew as `- ` bullets above it.
+- Archiving a task that is still open dates it today, whatever completion date its line had.
+- Changing a task's section or project moves its whole block, including children. A moved, archived, unarchived or newly added task is written unindented, so a subtask leaves its parent; its subtasks are re-indented under it (`Note.take`, `Note.put`). It goes at the top of its section, after any indented lines and code blocks that start it, so it does not adopt them.
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 
 ## Project names
