@@ -482,7 +482,7 @@ const TAKEN = '\u2028';
 function tidyTitle(title) {
     return title
         .replace(/^(?: *\u2028[.,;:!?)]*)+(?!\S)/, '')
-        .replace(/[,;:\s]*\u2028[,;:]*[^\S\u2028]*$/, '')
+        .replace(/[,;:\s]*(?:\u2028[,;:]*\s*)+$/, '')
         .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
         .replace(/\s+/g, ' ').trim();
 }
@@ -3768,43 +3768,28 @@ function setupEventListeners() {
     
     // Support creating new section directly from dropdown
     document.getElementById('task-input-section').onchange = async (e) => {
-        if (e.target.value === '__create_new_section__') {
-            const selectedProject = document.getElementById('task-input-project').value;
-            const newSectionName = prompt(`Enter new section name for project "${selectedProject}":`);
-            if (newSectionName && newSectionName.trim()) {
-                const cleanName = newSectionName.trim();
-                const select = e.target;
-
-                // 1. Create section via backend API so it persists in project note & tab view
-                await finishDeletions();
-                try {
-                    const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(selectedProject)}/sections`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name: cleanName })
-                    });
-                    const result = await res.json();
-                    if (result.status === 'success') {
-                        await syncAllData();
-                    }
-                } catch (err) {
-                    console.error("Error creating section via dropdown:", err);
-                }
-
-                // 2. Insert into dropdown options and select it
-                let existingOpt = Array.from(select.options).find(o => o.value === cleanName);
-                if (!existingOpt) {
-                    existingOpt = document.createElement('option');
-                    existingOpt.value = cleanName;
-                    existingOpt.textContent = cleanName;
-                    select.insertBefore(existingOpt, select.options[select.options.length - 1]);
-                }
-                select.value = cleanName;
-            } else {
-                e.target.value = e.target.dataset.chosen; // as it was before the prompt
+        const select = e.target;
+        if (select.value !== '__create_new_section__') {
+            select.dataset.chosen = select.value;
+            return;
+        }
+        select.value = select.dataset.chosen; // stays so unless the section is added
+        showFormError('task-form-error', '');
+        const project = document.getElementById('task-input-project').value;
+        const name = prompt(`Enter new section name for project "${project}":`)?.trim();
+        if (!name) return;
+        
+        if (!Array.from(select.options).some(o => o.value === name)) {
+            await finishDeletions();
+            const { error } = await sendChange(`/projects/${encodeURIComponent(project)}/sections`, { name });
+            if (!error) await syncAllData();
+            if (document.getElementById('task-input-project').value !== project) return; // it has other sections
+            if (error) {
+                showFormError('task-form-error', `The section was not added: ${error}.`);
+                return;
             }
         }
-        e.target.dataset.chosen = e.target.value;
+        select.value = select.dataset.chosen = name;
     };
     
     // Task modal submit
