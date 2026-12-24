@@ -7,6 +7,7 @@ No files are read or written here; see backend/vault_parser.py.
 import random
 import re
 import string
+from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Tuple
 
 
@@ -215,18 +216,41 @@ def comment_text(line: str) -> str:
         return text[2:]
     return text[3:] if text.startswith("1. ") else text
 
-def write_comments(children: List[str], comments: List[str], written: List[str] = (),
-                   prefix: str = "") -> List[str]:
-    """The lines under a task with these comments. While they are the ones read from the
-    file (`written`), the lines stay as they are; changed ones go above the subtasks."""
-    if comments == written:
-        return children
+def _above_subtasks(children: List[str]) -> Tuple[int, Dict[int, str], List[str]]:
+    """What the lines under a task hold before its first subtask: where that part ends, the
+    comments in it by index, and its lines of code."""
     fenced = fenced_children(children)
-    first = next((i for i, line in enumerate(children)
-                  if i not in fenced and is_checkbox(line)), len(children))
-    # Code blocks are not read as comments, so they are kept here.
-    return ([f"{prefix}  - {comment}" for comment in comments]
-            + [line for i, line in enumerate(children[:first]) if i in fenced] + children[first:])
+    end = next((i for i, line in enumerate(children)
+                if i not in fenced and is_checkbox(line)), len(children))
+    while end and not children[end - 1].strip():
+        end -= 1
+    comments = {i: comment_text(children[i]) for i in range(end) if i not in fenced and children[i].strip()}
+    return end, comments, [children[i] for i in range(end) if i in fenced]
+
+def write_comments(children: List[str], comments: List[str], prefix: str = "") -> List[str]:
+    """The lines under a task, with these comments in place of the ones there. A comment that
+    stays keeps its line, and a changed one its indentation and bullet."""
+    end, written, code = _above_subtasks(children)
+    if comments == list(written.values()):
+        return children
+    at = list(written)
+    margin = prefix_of(children[at[0]]) if at else f"{prefix}  "
+    lines = [[line] for line in children] + [[]]  # what to write for each line, and at the end
+    changes = SequenceMatcher(None, list(written.values()), comments, autojunk=False).get_opcodes()
+    for change, old, old_end, new, new_end in changes:
+        if change == "equal":
+            continue
+        texts = comments[new:new_end]
+        for i in at[old:old_end]:
+            line = children[i].rstrip()
+            lines[i] = [line[:-len(written[i])] + texts.pop(0)] if texts else []
+        before = at[old_end] if old_end < len(at) else end
+        lines[before][:0] = [f"{margin}- {text}" for text in texts]
+    result = [line for group in lines for line in group]
+    if list(_above_subtasks(result)[1].values()) != comments:
+        # Such as after a code block that nothing closes: all go above it instead.
+        return [f"{margin}- {comment}" for comment in comments] + code + children[end:]
+    return result
 
 
 class Line(str):

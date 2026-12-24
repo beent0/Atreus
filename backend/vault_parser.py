@@ -520,13 +520,13 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
 
     comments = task.get("comments", [])
     if source != project:
-        children = write_comments(note.take(task_id), comments, saved["comments"])
+        children = write_comments(note.take(task_id), comments)
         write_note(source_path, note)
         add_task_to_file(task, children)
         return True
 
     if not stays_in_place(saved["section"], task.get("section")):
-        _put_task(note, task, write_comments(note.take(task_id), comments, saved["comments"]))
+        _put_task(note, task, write_comments(note.take(task_id), comments))
         write_note(filepath, note)
         return True
 
@@ -536,7 +536,7 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     section = None if saved["parent_id"] else task.get("section")
     # The indentation is kept as written, tabs too
     line = prefix + build_markdown_line({**task, "indent_level": 0, "section": section})
-    children = write_comments(children, comments, saved["comments"], prefix)
+    children = write_comments(children, comments, prefix)
     if repeat:
         note.replace(task_id, next_occurrence_lines(block, parsed, repeat) + [line] + drop_rules(children))
     else:

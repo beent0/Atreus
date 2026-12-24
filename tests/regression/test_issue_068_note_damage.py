@@ -92,3 +92,42 @@ def test_lines_under_other_text_are_not_the_tasks(vault, between):
 def test_a_subtask_is_under_the_task_whose_block_holds_it(vault):
     put(vault, "## Tasks\n- [ ] Run ^task01\n  - [ ] Sub ^sub001\n  - plain\n    - [ ] Deep ^deep01\n    note\n")
     assert task("deep01")["parent_id"] == "task01"
+
+
+COMMENTS = "  * star\n    1. nested\n\n  ```sh\n  code\n  ```\n  plain text\n  2. two\n"
+
+
+@pytest.mark.parametrize("change, lines", [
+    (lambda c: c + ["new"], COMMENTS + "  - new\n"),
+    (lambda c: ["edited"] + c[1:], COMMENTS.replace("star", "edited")),
+    (lambda c: c[:1] + ["edited"] + c[2:], COMMENTS.replace("nested", "edited")),
+    (lambda c: c[:2] + c[3:], COMMENTS.replace("  plain text\n", "")),
+    (lambda c: ["edited"] + c[1:3] + ["new"], COMMENTS.replace("star", "edited").replace("2. two", "new")),
+])
+def test_changing_one_comment_leaves_the_others_as_written(vault, change, lines):
+    put(vault, f"## Tasks\n- [ ] Run ^task01\n{COMMENTS}\n  - [ ] Sub ^sub001\n- [ ] Next ^next01\n")
+    run = task("task01")
+    assert run["comments"] == ["star", "nested", "plain text", "2. two"]
+
+    vp.save_task({**run, "comments": change(run["comments"])})
+
+    assert read(vault) == f"## Tasks\n- [ ] Run ^task01\n{lines}\n  - [ ] Sub ^sub001\n- [ ] Next ^next01\n"
+    assert task("task01")["comments"] == change(run["comments"])
+
+
+def test_a_new_comment_is_indented_as_the_others(vault):
+    put(vault, "## Tasks\n- [ ] Run ^task01\n\t- note\n\t\t- nested\n")
+
+    vp.save_task({**task("task01"), "comments": ["note", "nested", "new"]})
+
+    assert read(vault) == "## Tasks\n- [ ] Run ^task01\n\t- note\n\t\t- nested\n\t- new\n"
+
+
+def test_a_new_comment_is_not_put_into_an_unclosed_code_block(vault):
+    block = "  ```\n  pasted log\n"
+    put(vault, f"## Tasks\n- [ ] Run ^task01\n  - note\n{block}")
+
+    vp.save_task({**task("task01"), "comments": ["note", "new"]})
+
+    assert task("task01")["comments"] == ["note", "new"]
+    assert read(vault).endswith(block)
