@@ -24,8 +24,8 @@ def save(task: Dict[str, Any], loaded_from: str = None):
             saved, next_due = vault_parser.set_completed(saved["id"], True, saved["project"])
     if saved and task["completed"]:
         task["completion_date"] = task.get("completion_date") or saved["completion_date"]
-    if next_due:
-        task["recurring"] = None  # the next occurrence took it
+    if saved and saved["completed"] and saved["repeated"]:
+        task["recurring"] = None  # its next occurrence has the rule; the client's copy may be older
     if not vault_parser.save_task(task, old_project=saved["project"] if saved else None):
         return None, None
     _log(action, task)

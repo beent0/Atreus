@@ -80,3 +80,37 @@ def test_completing_and_moving_in_one_save(client, vault, move):
     assert (new["project"], new["section"], new["due_date"], new["recurring"]) == (
         "Inbox", "Tasks", "2026-03-11", "every week")
     assert "[repeated:: yes]" in "".join(p.read_text() for p in vault.glob("*.md"))
+
+
+def test_saving_as_completed_twice_creates_one(client, vault):
+    write(vault, f"## Tasks\n{WATER}")
+    [task] = tasks(client)
+    for _ in range(2):  # the second from the same old copy
+        save(client, task, completed=True)
+    assert [t["due_date"] for t in tasks(client) if t["recurring"]] == ["2026-03-11"]
+
+
+@pytest.mark.parametrize("move", [{}, {"project": "Garden"}, {"section": "Later"}])
+def test_an_old_copy_does_not_start_a_second_series(client, vault, move):
+    write(vault, f"## Tasks\n{WATER}")
+    [old] = tasks(client)
+    client.post("/api/tasks/water1/toggle")  # ticked elsewhere
+    save(client, old, **move)
+    client.post("/api/tasks/water1/toggle")
+    assert [t["due_date"] for t in tasks(client) if t["recurring"]] == ["2026-03-11"]
+    assert len(tasks(client)) == 2
+
+
+def test_a_past_occurrence_reopened_first_can_get_a_new_rule(client, vault):
+    write(vault, "## Tasks\n- [ ] Water [repeated:: yes] ^water1\n")
+    [task] = tasks(client)
+    save(client, task, recurring="every day")
+    assert tasks(client)[0]["recurring"] == "every day"
+
+
+def test_unticking_an_unfinished_series_keeps_its_rule(client, vault):
+    """Its rule is not one Atreus knows, so nothing took it over."""
+    write(vault, "## Tasks\n- [x] Water [repeat:: every other day] [completion:: 2026-03-04] ^water1\n")
+    [task] = tasks(client)
+    save(client, task, completed=False)
+    assert tasks(client)[0]["recurring"] == "every other day"
