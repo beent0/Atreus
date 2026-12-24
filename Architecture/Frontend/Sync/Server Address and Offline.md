@@ -24,7 +24,7 @@ Every read at the start and in a sync has 8 s to answer. The settings and the ta
 ## Service worker (`sw.js`)
 - `/api` and `/ws` are never cached.
 - Requests to other hosts are left alone.
-- Everything else is network-first, falling back to the cache offline.
+- Everything else is network-first, falling back to the cache offline. A navigation carrying a share is answered with the page without it ([[Share to Atreus]]).
 - Changes made offline are not queued. A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
 - When changing assets, bump `CACHE_NAME` and the `?v=` query in both `sw.js` and `index.html`.
 
