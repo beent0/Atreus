@@ -3,6 +3,7 @@
 Times are written without a zone: a task's time is the time on the wall, wherever the phone is.
 """
 import re
+import unicodedata
 from datetime import date, datetime, time, timedelta, timezone
 
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -43,7 +44,8 @@ def _moments(task):
 
 def _text(value):
     value = value.replace("\r\n", "\n").replace("\r", "\n")
-    value = "".join(c for c in value if c in "\n\t" or c.isprintable())
+    # Only controls: joiners, which emoji and Persian need, are not "printable" either
+    value = "".join(c for c in value if c in "\n\t" or unicodedata.category(c) != "Cc")
     return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
 

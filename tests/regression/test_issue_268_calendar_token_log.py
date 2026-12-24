@@ -35,9 +35,19 @@ def test_the_access_log_hides_the_token(tmp_path):
             assert requests.get(f"{url}/calendar/{token}.ics", timeout=5).status_code == 200
             requests.get(f"{url}/calendar/{token}", timeout=5)  # a mistyped address
             requests.get(f"{url}/calendar/{token}.ics/", timeout=5)
+            # Encoded spellings, which the server decodes and answers but logs as sent
+            for path in (f"/calendar%2F{token}.ics", f"/c%61lendar/{token}.ics"):
+                assert requests.get(f"{url}{path}", timeout=5).status_code == 200
+            with socket.create_connection(("127.0.0.1", int(url.rsplit(":", 1)[1])), timeout=5) as upgrade:
+                upgrade.sendall(f"GET /calendar/{token}.ics HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n"
+                                "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n".encode())
+                while upgrade.recv(4096):
+                    pass
         finally:
             process.terminate()
             process.wait(timeout=10)
     written = log.read_text()
     assert "GET /calendar/[hidden]" in written
+    assert '"WebSocket /calendar/[hidden]"' in written
     assert token not in written

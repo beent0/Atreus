@@ -162,3 +162,18 @@ def test_the_address_can_be_closed_while_the_vault_is_read_only(client, note, mo
     turn_on(client)
     monkeypatch.setattr(upgrade.status, "blocked", "older lines are left")
     assert client.delete("/api/calendar-feed").status_code == 200
+
+
+def test_joiners_stay_and_control_characters_go(client, vault):
+    family, persian = "\U0001F468\u200d\U0001F469\u200d\U0001F467", "\u0645\u06cc\u200c\u0631\u0648\u0645"
+    (vault / "Inbox.md").write_text(f"- [ ] {family} {persian}\x00\x07\x1b\x7f\x9f [due:: 2026-03-04] ^t\n")
+    assert events(feed(client, turn_on(client)).text)["t@atreus"]["SUMMARY"] == f"{family} {persian}"
+
+
+def test_head_answers_like_get_without_a_body(client, note):
+    token = turn_on(client)
+    head, get = client.head(f"/calendar/{token}.ics"), feed(client, token)
+    assert head.status_code == 200 and head.content == b""
+    for name in ("content-type", "cache-control", "content-length"):
+        assert head.headers[name] == get.headers[name]
+    assert client.head("/calendar/wrong.ics").status_code == 404
