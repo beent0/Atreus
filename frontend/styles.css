@@ -925,7 +925,7 @@ body {
 }
 
 /* The archive only grows, so rows out of sight are not laid out. Heights are remembered once seen. */
-#archive-tasks-content .task-item { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+#archive-tasks-content .task-item { content-visibility: auto; contain-intrinsic-size: auto 90px; }
 
 .task-item:hover {
     background-color: var(--bg-card);
