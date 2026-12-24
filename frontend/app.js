@@ -11,6 +11,7 @@ const state = {
     },
     stats: null,
     backups: [],
+    settingsRead: false, // until then `settings` holds defaults, not what the server has
     offline: false, // the last fetch of the tasks got no usable answer
     ws: null
 };
@@ -274,6 +275,12 @@ async function syncAllData() {
         state.offline = false;
         newestSync = sync;
         
+        // The app may have started before the server could be reached.
+        if (!state.settingsRead) {
+            await fetchSettings();
+            if (state.settingsRead && state.activeView === 'settings') populateSettingsForm();
+        }
+        
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = hideDeletedProjects(await projRes.json());
         await fetchFilters();
@@ -319,7 +326,9 @@ async function fetchSections(project) {
 async function fetchSettings() {
     try {
         const res = await fetch(`${API_BASE}/settings`);
-        if (res.ok) state.settings = await res.json();
+        if (!res.ok) return;
+        state.settings = await res.json();
+        state.settingsRead = true;
     } catch (err) {
         console.error("Error fetching settings:", err);
     }
@@ -3933,6 +3942,12 @@ function setupEventListeners() {
             localStorage.setItem('atreus_server_url', newServerUrl);
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
+            return;
+        }
+        
+        // The form shows defaults, which would replace the settings on the server.
+        if (!state.settingsRead) {
+            alert("The settings were not saved: the ones on the server have not been read yet. Try again once Atreus is connected.");
             return;
         }
         
