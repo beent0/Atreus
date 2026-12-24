@@ -2,6 +2,7 @@
 level: 4
 tags: [architecture]
 sources:
+  - frontend/js/year-layout.js
   - frontend/year.js
   - frontend/plan-year.js
   - frontend/index.html
@@ -12,7 +13,7 @@ sources:
 
 All twelve months of one year on one screen, for planning life before work. The words are in `GLOSSARY.md`; how it is stored is in [[Year Note]].
 
-`renderYear` draws what is known (`drawYear`) and asks the server again (`refreshYear`), at every sync. `drawYear` does nothing when what it would show has not changed, so a sync keeps the focus. Only the answer to the last question is used (`yearAsked`), and `refreshYear` is done when that one is in.
+`renderYear` draws what is known (`drawYear`) and asks the server again (`refreshYear`), at every sync. `drawYear` does nothing when what it would show has not changed, so a sync keeps the focus. Only the answer to the last question is used (`yearAsked`), and `refreshYear` is done when that one is in. How days fall into rows, weeks and lanes is worked out in `js/year-layout.js`, without the page.
 
 ## On screen
 - **The strip** (`drawYearFeats`): the Great Deed, a Raid for each pair of months and an Oath for each quarter, with an empty place until one is named. A dated Raid counts for the pair its first day is in, and a pair can hold more than one.
