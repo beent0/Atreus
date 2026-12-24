@@ -229,15 +229,33 @@ def write_comments(children: List[str], comments: List[str], written: List[str] 
             + [line for i, line in enumerate(children[:first]) if i in fenced] + children[first:])
 
 
+class Line(str):
+    """A line as it was read, with the ending it had. Changed, or taken to another note, it
+    becomes a plain string and so ends as the lines there do."""
+    def __new__(cls, text: str, end: str):
+        line = super().__new__(cls, text)
+        line.end = end
+        return line
+
+
 class Note:
     """A note's lines. A task's block is its line and every deeper line under it: comments,
     subtasks and code. The other lines are only moved over, never rewritten."""
 
     def __init__(self, text: str):
-        self.lines = text.splitlines()
+        # Only a line ending ends a line; str.splitlines also splits at such as U+2028.
+        self.lines = [Line(line, end) for line, end in re.findall(r"([^\r\n]*)(\r\n|\r|\n|$)", text)
+                      if line or end]
 
     def text(self) -> str:
-        return "\n".join(self.lines) + "\n"
+        """The note as a file holds it. A line that is new ends as the one above it."""
+        ends = [getattr(line, "end", "") for line in self.lines]
+        end = next(filter(None, ends), "\n")
+        written = []
+        for line, own in zip(self.lines, ends):
+            end = own or end
+            written += [line, end]
+        return "".join(written) or end
 
     # ---- Reading
 

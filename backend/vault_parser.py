@@ -195,11 +195,12 @@ def project_file(name: str, base: str = None) -> str:
     return path
 
 def read_note(filepath: str) -> Note:
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(filepath, "r", encoding="utf-8", newline="") as f:
         return Note(f.read())
 
 def write_note(filepath: str, note: Note) -> None:
-    write_atomic(filepath, note.text())
+    # As bytes, so that no line ending is translated
+    write_atomic(filepath, note.text().encode("utf-8"))
 
 @one_writer
 def _note_with_ids(filepath: str) -> Note:

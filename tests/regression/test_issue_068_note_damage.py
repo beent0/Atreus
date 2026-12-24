@@ -1,0 +1,56 @@
+"""Ways an operation damaged lines it was not asked to change (#68)."""
+from datetime import date
+
+import pytest
+
+from backend import vault_parser as vp
+
+
+def put(vault, text, name="Inbox"):
+    path = vault / f"{name}.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(text.encode())
+
+
+def read(vault, name="Inbox"):
+    return (vault / f"{name}.md").read_bytes().decode()
+
+
+def task(task_id):
+    return next(t for t in vp.get_all_tasks() if t["id"] == task_id)
+
+
+@pytest.mark.parametrize("text", [
+    "# Inbox\r\n\r\n## Tasks\r\n- [ ] Run ^task01\r\n  - note\r\nprose\r\n",
+    "# Inbox\n\n## Tasks\r\n- [ ] Run ^task01\r\n  - note\nprose\r\n",
+])
+def test_line_endings_are_kept(vault, text):
+    put(vault, text)
+
+    vp.save_task({**task("task01"), "title": "Swim"})
+    assert read(vault) == text.replace("Run", "Swim")
+
+    vp.delete_task("Inbox", "task01")
+    assert read(vault) == "".join(l for l in text.splitlines(True) if "Run" not in l and "note" not in l)
+
+
+def test_new_lines_end_as_the_note_does(vault):
+    put(vault, "## Tasks\r\n- [ ] Run\r\n  - note\r\n")
+    put(vault, "## Tasks\n", "Work")
+    run = vp.get_all_tasks()[0]
+
+    vp.create_section("Inbox", "Later")
+    assert "\n" not in read(vault).replace("\r\n", "")
+    vp.save_task({**run, "project": "Work"}, old_project="Inbox")
+    assert "\r" not in read(vault, "Work")
+
+
+@pytest.mark.parametrize("mark", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c"])
+def test_only_line_endings_end_a_line(vault, mark):
+    """Text pasted from a web page may hold these; each was written back as a new line."""
+    text = f"One{mark}two\n## Tasks\n- [ ] Run{mark}far ^task01\n- [ ] Swim ^task02\n"
+    put(vault, text)
+
+    vp.delete_task("Inbox", "task02")
+
+    assert read(vault) == text.replace("- [ ] Swim ^task02\n", "")
