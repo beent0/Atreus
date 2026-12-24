@@ -1237,6 +1237,28 @@ function renderProjectTasks(project) {
     renderTasksList(tasks.filter(t => !t.completed), tasks.filter(t => t.completed));
 }
 
+// The sorted tasks with each subtask under its parent, one level deeper. One whose parent is
+// not in the list stands on its own.
+function nestSubtasks(sorted) {
+    const listed = new Set(sorted.map(t => t.id));
+    const under = new Map();
+    for (const task of sorted) {
+        const parent = listed.has(task.parent_id) ? task.parent_id : null;
+        under.set(parent, [...(under.get(parent) || []), task]);
+    }
+    const rows = [];
+    const add = (parent, depth) => {
+        const tasks = under.get(parent) || [];
+        under.delete(parent); // an ID listed twice shows its subtasks once
+        for (const task of tasks) {
+            rows.push({ task, depth });
+            add(task.id, depth + 1);
+        }
+    };
+    add(null, 0);
+    return rows;
+}
+
 // Section names are trimmed, so none can be this one.
 const COMPLETED_GROUP = ' completed';
 
@@ -1426,20 +1448,24 @@ function renderTasksList(taskList, completed = []) {
             sorted = sorted.sort((a, b) => timeOfDay(a).localeCompare(timeOfDay(b)));
         }
         
-        if (sorted.length === 0) {
+        // Today runs by the clock and a query picks tasks out of their notes, so both stay flat.
+        const nests = !isDone && (state.activeProject || state.activeView === 'inbox');
+        const rows = nests ? nestSubtasks(sorted) : sorted.map(task => ({ task, depth: 0 }));
+        
+        if (rows.length === 0) {
             secBlock.classList.add('section-empty');
             const emptySec = document.createElement('div');
             emptySec.className = 'empty-section-tip';
             emptySec.innerHTML = `<span style="color:var(--text-muted); font-size:13px; font-style:italic;">No tasks in this section.</span>`;
             flow.appendChild(emptySec);
         } else {
-            sorted.forEach(task => {
+            rows.forEach(({ task, depth }) => {
                 const item = document.createElement('div');
                 const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
                                  task.priority === 2 ? 'var(--prio-2)' : 
                                  task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                                  
-                item.className = `task-item indent-${isDone ? 0 : task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+                item.className = `task-item indent-${Math.min(depth, 3)} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
                 item.dataset.taskId = task.id;
                 item.style.setProperty('--prio-color', prioColor);
                 
