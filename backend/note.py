@@ -83,9 +83,13 @@ def prefix_of(line: str) -> str:
     """A line's indentation, spaces or tabs, to write it back as it was."""
     return line[:len(line) - len(line.lstrip())]
 
+def one_line(text: str) -> str:
+    """Text with its line breaks as spaces: the rest would be read as other lines of the note."""
+    return re.sub(r"\s*[\r\n]\s*", " ", text)
+
 def section_name(value: str) -> str:
     """The section a value names; a blank one means Default."""
-    return (value or "").strip() or "Default"
+    return one_line((value or "").strip()) or "Default"
 
 # A "]" in the name is written "\]", so it does not end the tag. Older versions wrote it bare,
 # so a bracketed pair such as "[x]" in the name is read whole too.
@@ -146,7 +150,7 @@ def task_line(task: Dict[str, Any]) -> str:
     if section not in ("Default", "Tasks"):
         sec = f" {section_tag(section)}"
         
-    return f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}"
+    return one_line(f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}")
 
 def id_on(line: str) -> Optional[str]:
     """The block ID a line ends with, or None."""
@@ -230,6 +234,7 @@ def _above_subtasks(children: List[str]) -> Tuple[int, Dict[int, str], List[str]
 def write_comments(children: List[str], comments: List[str], prefix: str = "") -> List[str]:
     """The lines under a task, with these comments in place of the ones there. A comment that
     stays keeps its line, and a changed one its indentation and bullet."""
+    comments = [one_line(comment) for comment in comments]
     end, written, code = _above_subtasks(children)
     if comments == list(written.values()):
         return children
@@ -443,6 +448,7 @@ class Note:
 
     def add_section(self, name: str) -> bool:
         """Adds an H2, unless there is a section of that name in any case."""
+        name = one_line(name)
         if any(found.lower() == name.lower() for _, found in self.headings()):
             return False
         self._append(f"## {name}", "")
@@ -452,6 +458,7 @@ class Note:
         index = next((i for i, name in self.headings() if name == old), None)
         if index is None:
             return False
+        new = one_line(new)
         level = "###" if self.lines[index].startswith("### ") else "##"
         self.lines[index] = f"{level} {new}"
         # Task lines repeat their section, which would otherwise keep the old name.

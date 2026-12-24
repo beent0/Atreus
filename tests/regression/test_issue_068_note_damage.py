@@ -150,3 +150,18 @@ def test_renaming_a_section_changes_no_text_that_quotes_its_tag(vault):
     vp.rename_section("Inbox", "Old", "New")
 
     assert read(vault) == "## New\n" + quotes.replace("Run [section:: Old]", "Run [section:: New]")
+
+
+def test_text_with_line_breaks_stays_on_its_line(vault, make_task):
+    """The rest of it was read as another heading, task or note."""
+    text = "one\r\n## two\n- [ ] three"
+    put(vault, "## Tasks\n- [ ] Swim ^task02\n")
+
+    vp.add_task_to_file(make_task(title="one\n- [ ] three", comments=[text]))
+    vp.save_task({**task("task02"), "title": "one\n- [ ] three", "comments": [text]})
+    vp.create_section("Inbox", text)
+    vp.rename_section("Inbox", "Tasks", "Tasks\nto do")
+
+    line = "one ## two - [ ] three"
+    assert vp.get_project_sections("Inbox") == ["Tasks to do", line]
+    assert [(t["title"], t["comments"]) for t in vp.get_all_tasks()] == [("one - [ ] three", [line])] * 2
