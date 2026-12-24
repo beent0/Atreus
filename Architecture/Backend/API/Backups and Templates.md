@@ -3,6 +3,10 @@ level: 4
 tags: [architecture]
 sources:
   - backend/main.py
+  - backend/paths.py
+  - backend/checks.py
+  - backend/routes/backups.py
+  - backend/routes/templates.py
   - backend/vault_parser.py
 ---
 

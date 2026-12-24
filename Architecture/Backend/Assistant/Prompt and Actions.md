@@ -2,7 +2,8 @@
 level: 4
 tags: [architecture]
 sources:
-  - backend/main.py
+  - backend/checks.py
+  - backend/routes/assistant.py
   - backend/vault_parser.py
 ---
 

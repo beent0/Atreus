@@ -3,6 +3,7 @@ level: 3
 tags: [architecture]
 sources:
   - backend/main.py
+  - backend/routes/
   - backend/origins.py
   - backend/auth.py
   - backend/google_auth.py
