@@ -789,6 +789,8 @@ def set_completed(task_id: str, completed: bool = None, project: str = None):
     task = find_saved(get_all_tasks(), task_id, project, project)
     if not task:
         return None, None
+    if task["completed"] == completed:  # sent twice, as after a lost answer
+        return task, None
     completed = not task["completed"] if completed is None else completed
     plan = plan_repeat(task) if completed and not task["completed"] else None
     task["completed"] = completed

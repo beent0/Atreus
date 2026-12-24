@@ -73,9 +73,9 @@ def upsert_task(task: TaskModel):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/api/tasks/{task_id}/toggle")
-def toggle_task(task_id: str, project: Optional[str] = None):
+def toggle_task(task_id: str, project: Optional[str] = None, completed: Optional[bool] = None):
     try:
-        task, next_due = set_completed(task_id, project=project)
+        task, next_due = set_completed(task_id, completed, project)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
         
