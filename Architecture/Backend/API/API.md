@@ -11,7 +11,7 @@ sources:
 
 # API
 
-JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password set there is **no authentication**: anyone who can reach port 8000 has full access ([[API#Sign-in]]). Web pages from other origins are kept out ([[API#Origins]]).
+JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password or Google sign-in there is **no authentication**: anyone who can reach port 8000 has access to everything but the Ollama address ([[Settings and Activity#Settings]], [[API#Sign-in]]). Web pages from other origins are kept out ([[API#Origins]]).
 
 | Group | Detail |
 | --- | --- |
