@@ -20,12 +20,13 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password or 
 | Backups, templates | [[Backups and Templates]] |
 | Settings, stats, activity | [[Settings and Activity]] |
 | The Year | [[Year Note#Routes]] |
+| `/api/calendar-feed`, `/calendar/{token}.ics` | [[Calendar Feed]] |
 | `POST /api/assistant/chat`, `POST /api/assistant/actions` | [[Assistant]] |
 | `/api/older-lines` | [[Task Line Format#When the vault cannot be written]] |
 | `/ws` | [[Sync]] |
 
 ## Sign-in
-`ATREUS_PASSWORD` turns the login on. `backend/auth.py` then answers 401 (the socket: 1008) to `/api/…`, `/ws`, `/docs`, `/redoc` and `/openapi.json` without a session. The app's files and `/api/auth/…` stay open.
+`ATREUS_PASSWORD` turns the login on. `backend/auth.py` then answers 401 (the socket: 1008) to `/api/…`, `/ws`, `/docs`, `/redoc` and `/openapi.json` without a session. The app's files and `/api/auth/…` stay open, and so does the calendar feed, which has its own token ([[Calendar Feed#Access]]).
 
 | Route | Purpose |
 | --- | --- |

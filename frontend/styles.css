@@ -1706,6 +1706,7 @@ body {
 /* ================= SETTINGS ================= */
 
 #calendar-feed-on[hidden] { display: none; }
+#calendar-feed-details { margin-top: 12px; }
 
 .calendar-feed-actions {
     display: flex;

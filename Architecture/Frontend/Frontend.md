@@ -14,6 +14,7 @@ sources:
   - frontend/focus.js
   - frontend/versions.js
   - frontend/older-lines.js
+  - frontend/calendar-feed.js
   - frontend/sw.js
   - frontend/fonts/
   - PRODUCT.md
@@ -34,6 +35,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |
 | `versions.js` | The App Version card in Settings ([[Android#Choosing a version]]) |
 | `older-lines.js` | Says what an upgrade could not do with older task lines, and asks ([[Task Line Format#Older lines]]) |
+| `calendar-feed.js` | The Calendar Feed card in Settings ([[Calendar Feed]]) |
 | `styles.css` | Styles: the one theme, Winter light |
 | `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
