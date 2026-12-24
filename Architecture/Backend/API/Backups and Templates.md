@@ -17,11 +17,11 @@ sources:
 | --- | --- |
 | `GET /api/backups` | List zips |
 | `POST /api/backups` | Back up now; 500 if there is nothing to save |
-| `POST /api/backups/restore` | **Delete the vault's notes**, then extract the chosen zip |
+| `POST /api/backups/restore` | **Replace the vault's notes** with those of the chosen zip; answers with the name of the `snapshot` made first |
 
-Zips go to `backups/`, named `auto_…` (made at startup and then every 24 hours while the server runs, `BACKUP_INTERVAL`), `manual_…`, `pre_restore_…` (made by a restore) or `pre_fields_…` (made before older task lines are converted, [[Task Line Format]]). The newest 10 of each kind are kept, and an existing zip is never overwritten. A failed automatic backup is printed and does not stop the server.
+Zips go to `backups/`, named `auto_…` (made at startup and then every 24 hours while the server runs, `BACKUP_INTERVAL`), `manual_…`, `pre_restore_…` (made by a restore) or `pre_fields_…` (made before older task lines are converted, [[Task Line Format]]). Rotation (`rotate`) keeps, of each kind, the newest 10, the first of each of the last 10 days that have one, and the zip just made or being restored. So a server that keeps restarting does not push out the backups of earlier days. It goes by the date in the name (`made_at`), as copying `backups/` to another machine changes the file dates. `pre_fields_…` zips are never deleted, and an existing zip is never overwritten. A failed automatic backup is printed and does not stop the server. While the stored vault folder is missing, automatic and manual backups are refused (409): they would hold the default vault instead.
 
-A backup holds the vault's files, and fails if there are none. It also holds a consistent copy of the settings and activity database as `.atreus/activity.db` (`DB_ENTRY`, `copy_db`). Restore skips that entry: settings and activity are not rolled back, and it is never written into the vault. To recover them, stop the server and copy the file over `activity.db` ([[Settings and Activity#Where they live]]). A zip holding `couchdb-export.json`, made while CouchDB was supported, is rejected with 400 (see [[Storage]]).
+A backup holds the vault's files, and fails if there are none. Linked folders, a linked `Archive/` included, empty folders and `templates/` are not in it. A folder that cannot be read is left out without a word. It also holds a consistent copy of the settings and activity database as `.atreus/activity.db` (`DB_ENTRY`, `copy_db`). Restore skips that entry: settings and activity are not rolled back, and it is never written into the vault. To recover them, stop the server and copy the file over `activity.db` ([[Settings and Activity#Where they live]]). A zip holding `couchdb-export.json`, made while CouchDB was supported, is rejected with 400 (see [[Storage]]).
 
 ## Restore
 Nothing in the vault changes if a check fails:
@@ -33,11 +33,19 @@ Nothing in the vault changes if a check fails:
 | 409 | The vault path comes from the stored setting, and that folder is missing or is not a safe vault ([[Settings and Activity#Vault path]]) |
 | 500 | The snapshot could not be made |
 
-It then zips the vault as `pre_restore_backup_…` (skipped if the vault holds no files), which can be listed and restored like any backup. Restoring the oldest of them spares it from rotation. Next it deletes the notes (`.md` files that are not hidden or in a hidden folder), removes every empty folder outside hidden folders, including ones that were already empty, and extracts. Attachments, `.obsidian/` and `.trash/` stay unless the zip holds the same file, which overwrites them. A linked file that the zip overwrites is replaced, not written through. Each file is extracted with `write_atomic`, and no other write runs during a backup or restore ([[Markdown Storage#Behaviour]]).
+It then zips the vault as `pre_restore_backup_…` (skipped if the vault holds no files), which can be listed and restored like any backup. `Replacement` then changes the vault one file at a time:
+
+1. A file that already holds what the zip has is left alone, with its date and mode. It may be read-only, as Git's objects are.
+2. Any other file is written with `write_atomic`. A linked file is replaced, not written through. A read-only note is replaced; another read-only file stops the restore.
+3. Notes the zip does not have are deleted (`.md` files that are not hidden or in a hidden folder), then every empty folder outside hidden folders, including ones that were already empty.
+
+So a server killed on the way leaves each note as it was or as restored, and restoring the same zip again finishes it. Attachments, `.obsidian/`, `.git/` and `.trash/` stay unless the zip holds the same file, which overwrites them.
+
+No other write by the app runs during a backup or restore ([[Markdown Storage#Behaviour]]). Obsidian or a sync tool can still write, so a note that is no longer as in the snapshot is not touched, and the restore fails.
 
 A zip without the `.atreus-fields` file holds lines from before bracket fields, so they are converted after extracting.
 
-If deleting or extracting fails, the answer is 500: the notes are put back from the snapshot, which the error names. Other files that were already overwritten are not put back; the snapshot holds them.
+If anything fails, the answer is 500 and `undo` returns the files that were changed, attachments too, to how the snapshot has them. It deletes what the restore added first, so a full disk does not stop it. The error names the snapshot and any file that could not be put back. If the connection is lost instead, the page says that the restore may have stopped halfway.
 
 ## Templates
 | Route | Does |
