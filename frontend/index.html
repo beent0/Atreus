@@ -31,19 +31,19 @@
             </div>
 
             <!-- Quick Add Button -->
-            <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
-                <i class="fa-solid fa-plus"></i> Add Task
-            </button>
+            <div class="sidebar-actions">
+                <button type="button" class="nav-item" data-view="search" id="nav-search" aria-keyshortcuts="s" title="Shortcut: s">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>Search</span>
+                </button>
+                <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
+                    <i class="fa-solid fa-plus"></i> Add Task
+                </button>
+            </div>
 
             <!-- Navigation Links -->
             <nav class="sidebar-nav">
                 <ul class="nav-list">
-                    <li>
-                        <button type="button" class="nav-item" data-view="search" id="nav-search" aria-keyshortcuts="s" title="Shortcut: s">
-                            <i class="fa-solid fa-magnifying-glass"></i>
-                            <span>Search</span>
-                        </button>
-                    </li>
                     <li>
                         <button type="button" class="nav-item active" data-view="inbox" id="nav-inbox" aria-keyshortcuts="g i" title="Shortcut: g i">
                             <i class="fa-solid fa-inbox"></i>

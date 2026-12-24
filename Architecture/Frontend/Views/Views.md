@@ -45,7 +45,7 @@ On a phone the calendar's day cells show a task count. A tap selects the day (to
 A task added from Today starts with today's date (`openAddTaskModal`). After any new task a toast names the project, section and date it went to (`addedMessage`).
 
 ## Search
-The first entry in the sidebar and drawer, or `s`. It looks through the open tasks already loaded (`state.tasks`) as the text is typed, so nothing more is asked of the server. A task matches when the text, in any case, is within its title, a comment, a label or its project's name (`matchesSearch`). The results are the list's rows (`taskRow`), in the order chosen in Settings, subtasks not indented. Completed tasks still in their file are not listed.
+The Search button beside Add Task in the sidebar and drawer, or `s`. It looks through the open tasks already loaded (`state.tasks`) as the text is typed, so nothing more is asked of the server. A task matches when the text, in any case, is within its title, a comment, a label or its project's name (`matchesSearch`). The results are the list's rows (`taskRow`), in the order chosen in Settings, subtasks not indented. Completed tasks still in their file are not listed.
 
 "Include archived" adds the matching archived tasks under their own heading, with the Archive view's rows and Unarchive button (`drawArchiveRows`). The archive is fetched when the box is checked and at each redraw while it is. The archive view's own search box uses the same `matchesSearch`. The text and the box are kept until the page is reloaded.
 

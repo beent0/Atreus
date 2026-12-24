@@ -994,7 +994,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     }
     
     // Toggle active state in sidebar nav
-    document.querySelectorAll('.sidebar-nav .nav-item, .sidebar-footer .nav-item').forEach(item => {
+    document.querySelectorAll('.sidebar .nav-item').forEach(item => {
         if (item.dataset.view === viewName && !project_name) {
             item.classList.add('active');
         } else {

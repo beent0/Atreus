@@ -59,7 +59,7 @@ Changes go through `sendChange`, which answers with the server's reply or with w
 - Dialogs open with `showDialog` and close with `hideDialog`. Opening focuses the close button, which raises no phone keyboard; a form that starts in a field focuses it next. While a dialog or the drawer is open, `coverPage` makes what is under it `inert`. The toast is still announced, but its Undo is covered. Closing gives the focus back to what opened the dialog, found again if its list was rebuilt. The assistant uses the same pair with `modal: false`, which leaves the page open. The sign-in screen covers everything itself, and `coverPage` leaves it alone.
 - A held Enter presses a button once, as the focus may have moved to another one.
 - A button holding only an icon has an `aria-label` or a `title`; the project menu button in the drawer names its project.
-- Every view is listed in the drawer: the planning views on top, Filters, Archive, Backups and Settings at the foot.
+- Every view is listed in the drawer: Search beside Add Task, the planning views under them, Filters, Archive, Backups and Settings at the foot.
 - Shortcuts: [[Keyboard Shortcuts]].
 - Animations stop with the system's reduced-motion setting, unless the user chose Always on: [[Frontend#Motion]].
 
