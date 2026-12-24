@@ -6,8 +6,6 @@ const state = {
     activeProject: null,
     settings: {
         obsidian_vault_path: '',
-        daily_goal: 5,
-        weekly_goal: 30,
         ollama_url: 'http://localhost:11434',
         ollama_model: 'llama3'
     },
@@ -709,7 +707,12 @@ function populateSettingsForm() {
     if (state.settings) {
         document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
         document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
-        document.getElementById('setting-ollama-url').value = state.settings.ollama_url || 'http://localhost:11434';
+        const ollamaUrl = document.getElementById('setting-ollama-url');
+        ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
+        ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
+        document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
+            ? 'Set on the server. To change it here, require signing in and leave OLLAMA_URL unset.'
+            : 'Ensure your local Ollama is active (`ollama serve`).';
         document.getElementById('setting-ollama-model').value = state.settings.ollama_model || 'llama3';
         document.getElementById('setting-week-start').value = state.settings.week_start || 'monday';
         document.getElementById('setting-task-sort').value = state.settings.task_sort_order || 'priority_then_due';
@@ -3623,6 +3626,13 @@ function setupEventListeners() {
     setupYear();
     document.addEventListener('keydown', handleShortcut);
     
+    // Capacitor's App plugin swallows Android's Back where there is no history, unless the app
+    // answers it. Minimizing keeps the page, and so what is still being sent.
+    appPlugin()?.addListener?.('backButton', ({ canGoBack }) => {
+        if (canGoBack) history.back();
+        else appPlugin().minimizeApp();
+    });
+    
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
     window.addEventListener('pagehide', () => commitPending({ keepalive: true }));
@@ -3927,8 +3937,6 @@ function setupEventListeners() {
         }
         
         const obsidian_vault_path = document.getElementById('setting-vault-path').value.trim();
-        const daily_goal = 5;
-        const weekly_goal = 30;
         const ollama_url = document.getElementById('setting-ollama-url').value.trim();
         const ollama_model = document.getElementById('setting-ollama-model').value.trim();
         const week_start = document.getElementById('setting-week-start').value;
@@ -3944,8 +3952,6 @@ function setupEventListeners() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     obsidian_vault_path,
-                    daily_goal,
-                    weekly_goal,
                     ollama_url,
                     ollama_model,
                     week_start,
@@ -3959,9 +3965,8 @@ function setupEventListeners() {
             const result = await res.json();
             if (result.status === 'success') {
                 state.settings = {
+                    ...state.settings,
                     obsidian_vault_path,
-                    daily_goal,
-                    weekly_goal,
                     ollama_url,
                     ollama_model,
                     week_start,
