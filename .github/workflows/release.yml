@@ -64,6 +64,7 @@ jobs:
           npx capacitor-assets generate --android
           npx cap sync android
           python3 scripts/android_deep_link.py
+          python3 scripts/android_no_backup.py
           echo "apply from: '../../scripts/android-release.gradle'" >> android/app/build.gradle
 
       - name: Build and sign the APK
