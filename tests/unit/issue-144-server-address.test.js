@@ -16,3 +16,8 @@ test('spaces, a trailing slash and a trailing /api are dropped', () => {
 test('an empty address stays empty', () => {
     assert.strictEqual(normalizeServerUrl('   '), '');
 });
+
+test('an address copied from the browser leaves its view behind', () => {
+    assert.strictEqual(normalizeServerUrl('http://nas:8010/#/today'), 'http://nas:8010');
+    assert.strictEqual(normalizeServerUrl('nas:8010/?signin=failed#/inbox'), 'http://nas:8010');
+});

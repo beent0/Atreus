@@ -17,7 +17,8 @@ const state = {
 
 // Without a scheme, fetch would read the address as a path inside the app.
 function normalizeServerUrl(value) {
-    const url = value.trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+    // One copied from the browser ends in the view it showed.
+    const url = value.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/api$/i, '');
     return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`;
 }
 
