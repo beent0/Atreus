@@ -180,3 +180,17 @@ def test_a_browser_started_offline_gets_the_button_once_connected(visit):
     page.unroute("**/api/**")
     page.evaluate("void syncAllData(); switchView('settings')")
     expect(page.locator("#btn-sign-out")).to_be_visible()
+
+
+def test_a_sign_in_status_that_never_comes_is_asked_for_again(visit):
+    page = visit()
+    sign_in(page)
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    held = []
+    # The first gets no answer at all; a later one does
+    page.route("**/api/auth/status", lambda route: route.continue_() if held else held.append(route))
+    page.reload()
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    page.wait_for_timeout(8500)  # the time it has to answer
+    page.evaluate("void syncAllData(); switchView('settings')")
+    expect(page.locator("#btn-sign-out")).to_be_visible()
