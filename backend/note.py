@@ -304,7 +304,7 @@ class Note:
         """Where a task's block starts and ends (exclusive), or None."""
         fenced = fenced_lines(self.lines)
         start = next((i for i, line in enumerate(self.lines)
-                      if i not in fenced and id_on(line) == task_id), None)
+                      if i not in fenced and is_checkbox(line) and id_on(line) == task_id), None)
         if start is None:
             return None
         end = i = start + 1

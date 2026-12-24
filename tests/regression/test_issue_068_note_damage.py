@@ -54,3 +54,23 @@ def test_only_line_endings_end_a_line(vault, mark):
     vp.delete_task("Inbox", "task02")
 
     assert read(vault) == text.replace("- [ ] Swim ^task02\n", "")
+
+
+@pytest.mark.parametrize("prose", ["A paragraph Obsidian links to ^task01\n", "- [ ] Other ^other1\n  - as said ^task01\n"])
+def test_text_with_the_same_id_is_not_taken_for_the_task(vault, prose):
+    put(vault, f"{prose}\n## Tasks\n- [ ] Run ^task01\n")
+
+    vp.save_task({**task("task01"), "title": "Swim"})
+    assert read(vault) == f"{prose}\n## Tasks\n- [ ] Swim ^task01\n"
+
+    vp.delete_task("Inbox", "task01")
+    assert read(vault) == f"{prose}\n## Tasks\n"
+
+
+def test_a_task_whose_id_holds_a_caret_is_found(vault):
+    put(vault, "## Tasks\n- [ ] Run ^a^b\n")
+
+    [run] = vp.get_all_tasks()
+    vp.save_task({**run, "title": "Swim"})
+
+    assert read(vault) == "## Tasks\n- [ ] Swim ^a^b\n"
