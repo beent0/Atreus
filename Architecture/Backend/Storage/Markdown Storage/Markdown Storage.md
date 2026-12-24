@@ -19,7 +19,8 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | In the vault | Means |
 | --- | --- |
 | `Work.md`, `Uni/Maths.md` | Project `Work`, `Uni/Maths` |
-| `##` or `###` heading | Section (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
+| `##` or `###` heading (a space, a tab or nothing after the marks) | Section, up to the next `#`, `##` or `###` heading, so a `###` under a `##` is a section of its own (tasks above any heading, or under a blank one, are in `Default`; a blank heading is not listed) |
+| `#` heading | Ends the section above it. Tasks under it are in `Default` |
 | Checkbox line | Task, see [[Task Line Format]] |
 | Indented checkbox (spaces or tabs, a tab reaching the next fourth column) | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
 | Other indented line | Comment on the task above, unless a shallower line stands between them: any such line ends the task, for its comments and its subtasks alike. That includes a bullet that opens with a wiki or Markdown link: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
@@ -51,6 +52,8 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
   - Spaces around a comment are ignored, and a blank one is not written.
 - Archiving a task that is still open dates it today, whatever completion date its line had.
 - Changing a task's section or project moves its whole block, including children. A moved, archived, unarchived or newly added task is written unindented, so a subtask leaves its parent; its subtasks are re-indented under it (`Note.take`, `Note.put`). It goes at the top of its section, after any indented lines and code blocks that start it, so it does not adopt them.
+- Headings of one name are shown as one section. Deleting it (`Note.delete_section`) removes the tasks the app shows in it, wherever they are in the note, and the first heading with the other text under it. A later heading of the name stays while text is left under it, and goes otherwise. A task under the heading whose `[section::]` tag names another section stays, unindented if its heading goes. A `#` heading and the `###` sections below a deleted `##` stay. The app does not offer this for `Default` or `Tasks`; through the API, `Default` needs a `## Default` heading, and tasks under no heading, a blank one or a `#` stay.
+- Renaming a section changes only the first heading of that name, and the tags on task lines.
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 
 ## Project names
