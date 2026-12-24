@@ -38,8 +38,10 @@ test('a very long reason is cut, and still suggests a version mismatch', () => {
     const many = Array.from({ length: 200 }, (_, i) => ({ loc: ['body', `field${i}`], msg: 'Field required' }));
     const said = app.whyRefused({ detail: many });
     assert.ok(said.length < 700);
-    assert.match(said, /…\)\. The app and the server may be different versions$/);
-    assert.ok(app.whyRefused({ detail: 'x'.repeat(5000) }).length <= 501);
+    assert.match(said, /field0: .*….*field199: Field required\)\. The app and the server may be different versions$/);
+    const restore = app.whyRefused({ detail: `Failed to restore: ${'x'.repeat(5000)}. Your notes are saved in a.zip` });
+    assert.ok(restore.length <= 501);
+    assert.match(restore, /^Failed to restore: x+…x+\. Your notes are saved in a\.zip$/);
 });
 
 test('an answer with no reason still reads as a sentence', () => {

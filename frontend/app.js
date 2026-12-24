@@ -232,7 +232,9 @@ const SAVE_TIMEOUT_MS = 20000;
 // Why the server refused, in words. A 422 lists the fields it did not accept, as a server of
 // another version does (#218). It takes an answer of any shape.
 const REASON_LENGTH = 500;
-const shorten = text => text.length > REASON_LENGTH ? `${text.slice(0, REASON_LENGTH)}…` : text;
+// Cut in the middle: a failed restore names the zip that holds the notes at the end.
+const shorten = text => text.length <= REASON_LENGTH ? text
+    : `${text.slice(0, REASON_LENGTH / 2)}…${text.slice(-REASON_LENGTH / 2)}`;
 
 function whyRefused(result) {
     const detail = result?.detail;
