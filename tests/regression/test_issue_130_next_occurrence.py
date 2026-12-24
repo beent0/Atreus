@@ -172,10 +172,14 @@ def test_the_answer_names_the_next_date(client, vault, path):
     assert client.post(f"/api/tasks/{path}").json()["next_due"] == "2026-03-05"
 
 
-def test_the_completion_is_logged_once(client, vault):
-    write(vault, "## Tasks\n- [ ] Water [repeat:: every day] ^water1\n")
-    client.post("/api/tasks/water1/toggle")
-    assert [a["action"] for a in client.get("/api/activity").json()] == ["completed"]
+@pytest.mark.parametrize("how", HOWS)
+def test_the_completion_is_logged_once(client, vault, monkeypatch, how):
+    write(vault, "## Tasks\n- [ ] Water [priority:: 2] [repeat:: every day] ^water1\n")
+    complete(how, client, monkeypatch)
+    [logged] = client.get("/api/activity").json()
+    assert {**logged, "id": None, "timestamp": None} == {
+        "id": None, "timestamp": None, "action": "completed", "task_id": "water1", "task_title": "Water",
+        "project": "Inbox", "details": {"priority": 2}}
 
 
 def open_titles(client):

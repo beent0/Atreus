@@ -229,6 +229,32 @@ function hideSyncBanner() {
 // A form cannot be closed while it saves, so no save may wait for ever.
 const SAVE_TIMEOUT_MS = 20000;
 
+// Why the server refused, in words. A 422 lists the fields it did not accept, as a server of
+// another version does (#218). It takes an answer of any shape.
+const REASON_LENGTH = 500;
+// Cut in the middle: a failed restore names the zip that holds the notes at the end.
+const shorten = text => text.length <= REASON_LENGTH ? text
+    : `${text.slice(0, REASON_LENGTH / 2)}…${text.slice(-REASON_LENGTH / 2)}`;
+
+function whyRefused(result) {
+    const detail = result?.detail;
+    if (Array.isArray(detail)) {
+        const fields = shorten(detail.map(refusedField).filter(Boolean).join('; '));
+        return `the server did not accept what was sent${fields && ` (${fields})`}. The app and the server may be different versions`;
+    }
+    // The server wraps some refusals as "400: …".
+    return (typeof detail === 'string' && shorten(detail.replace(/^\d{3}: /, ''))) || 'the server refused it';
+}
+
+// One entry of a 422, `{loc: ['body', field…], msg}`. With no field it is about the whole body.
+function refusedField(entry) {
+    if (typeof entry === 'string') return entry;
+    const path = Array.isArray(entry?.loc) ? entry.loc.slice(1) : [];
+    const field = path.filter(part => ['string', 'number'].includes(typeof part)).join('.');
+    const said = typeof entry?.msg === 'string' ? entry.msg : field && 'not accepted';
+    return field ? `${field}: ${said}` : said;
+}
+
 // `keepalive` lets the request outlive a page that is closing.
 async function sendChange(path, body, method = 'POST', keepalive = false) {
     try {
@@ -239,9 +265,7 @@ async function sendChange(path, body, method = 'POST', keepalive = false) {
         const res = await fetch(`${API_BASE}${path}`, options);
         const result = await res.json().catch(() => ({}));
         if (res.ok && result.status === 'success') return result;
-        // The server wraps some refusals as "400: …".
-        const detail = typeof result.detail === 'string' ? result.detail.replace(/^\d{3}: /, '') : '';
-        return { error: detail || 'the server refused it' };
+        return { error: whyRefused(result) };
     } catch (err) {
         console.error(`Error sending ${method} ${path}:`, err);
         return { error: 'the server did not answer' };
@@ -1659,7 +1683,7 @@ async function triggerAddSection(projectName) {
         if (result.status === 'success') {
             await syncAllData();
         } else {
-            alert(result.detail || "Could not add section");
+            alert(`Could not add section: ${whyRefused(result)}`);
         }
     } catch (err) {
         console.error(err);
@@ -1684,7 +1708,7 @@ async function triggerRenameSection(projectName, oldName) {
         if (result.status === 'success') {
             await syncAllData();
         } else {
-            alert(result.detail || "Could not rename section");
+            alert(`Could not rename section: ${whyRefused(result)}`);
         }
     } catch (err) {
         console.error(err);
@@ -2934,7 +2958,7 @@ async function triggerUnarchiveTask(project, taskId) {
             await syncAllData();
             await renderAnalytics();
         } else {
-            alert("Failed to unarchive task: " + (result.detail || "Unknown error"));
+            alert("Failed to unarchive task: " + whyRefused(result));
         }
     } catch (err) {
         console.error("Error unarchiving task:", err);
@@ -3562,7 +3586,7 @@ async function triggerRestoreBackup(filename) {
             await syncAllData();
             await loadOlderLines();
         } else {
-            alert("Error: " + result.detail);
+            alert("Error: " + whyRefused(result));
         }
     } catch (err) {
         console.error(err);
@@ -3916,7 +3940,7 @@ function setupEventListeners() {
                     : "Manual ZIP backup compiled in backups/ folder successfully!");
                 await fetchBackups();
             } else {
-                alert("Backup failed: " + (result.detail || "Unknown error"));
+                alert("Backup failed: " + whyRefused(result));
             }
         } catch (err) {
             console.error(err);
@@ -3999,7 +4023,7 @@ function setupEventListeners() {
                 alert("Settings saved.");
                 await syncAllData();
             } else {
-                alert("Error saving settings: " + result.detail);
+                alert("Error saving settings: " + whyRefused(result));
             }
         } catch (err) {
             console.error(err);
@@ -4014,19 +4038,9 @@ function setupEventListeners() {
         if (!state.activeProject) return;
         await finishDeletions();
         
-        try {
-            const res = await fetch(`${API_BASE}/templates/export`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ project_name: state.activeProject })
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                alert(`Exported "${state.activeProject}.md" project template to templates/ folder! (Staged as clean checklist template).`);
-            }
-        } catch (err) {
-            console.error(err);
-        }
+        const result = await sendChange('/templates/export', { project_name: state.activeProject });
+        alert(result.error ? `The template was not saved: ${result.error}`
+            : `Exported "${state.activeProject}.md" project template to templates/ folder! (Staged as clean checklist template).`);
     };
     
     // Setup Eisenhower Matrix drop zones
@@ -4158,6 +4172,7 @@ async function handleSendAIChat() {
             body: JSON.stringify({ messages: aiMessagesHistory })
         });
         const result = await res.json();
+        if (!res.ok) throw new Error(whyRefused(result));
         if (typeof result.response !== 'string') throw new Error('The assistant sent no reply');
         
         // Remove Loader
