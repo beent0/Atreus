@@ -1705,6 +1705,15 @@ body {
 
 /* ================= SETTINGS ================= */
 
+#calendar-feed-on[hidden] { display: none; }
+
+.calendar-feed-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
 .settings-form-layout {
     display: flex;
     flex-direction: column;
