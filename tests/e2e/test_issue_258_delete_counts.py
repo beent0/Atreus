@@ -166,3 +166,108 @@ def test_waiting_for_one_project_keeps_the_undo_of_another(app):
     eventually(page, lambda: page.evaluate("window.asked.length"))
     page.locator("#undo-toast").get_by_role("button", name="Undo").click()
     assert page.evaluate("state.tasks.some(t => t.id === 'plant1' && !t.completed)")
+
+
+def hold_reads(page):
+    """The task list arrives only once `letRead()` is called."""
+    page.evaluate("""() => {
+        const real = window.fetch;
+        const held = new Promise(done => { window.letRead = done; });
+        window.fetch = (url, options) => /\\/api\\/tasks$/.test(url)
+            ? held.then(() => real(url, options)) : real(url, options);
+    }""")
+
+
+def never_completes(page, task_id):
+    page.evaluate("""id => {
+        const real = window.fetch;
+        window.fetch = (url, options) => url.includes(id) ? new Promise(() => {}) : real(url, options);
+    }""", task_id)
+
+
+@pytest.mark.parametrize("archive, text, ticked, asked", [
+    (False, GYM, "warm01", "its 5 tasks (1 completed)"),
+    (True, "## Gym\n- [ ] Stretch [due:: 2026-03-02] [repeat:: every day] ^str001\n", "str001", "its 1 task "),
+], ids=["kept", "next_occurrence"])
+def test_a_list_behind_the_answer_is_not_counted(app, server, archive, text, ticked, asked):
+    page = app(archive, text, refuse=True)
+    hold_reads(page)
+    before = note(server)
+    tick(page, ticked)
+    page.clock.run_for(6000)  # the Undo runs out by itself
+    eventually(page, lambda: note(server) != before)
+    page.wait_for_timeout(200)
+    ask(page, "section")
+    ask(page, "section")
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.asked") == []
+    page.evaluate("letRead()")
+    eventually(page, lambda: page.evaluate("window.asked.length"))
+    assert asked in page.evaluate("window.asked[0]")
+
+
+def test_nothing_is_asked_when_the_list_cannot_be_read(app, server):
+    page = app(False, refuse=True)
+    page.route("**/api/tasks", lambda route: route.fulfill(status=500, body="x"))
+    tick(page, "warm01")
+    ask(page, "section")
+    expect(page.locator("#undo-toast")).to_contain_text("Nothing was deleted")
+    assert page.evaluate("window.asked") == []
+    page.unroute("**/api/tasks")
+    ask(page, "section")
+    eventually(page, lambda: page.evaluate("window.asked.length"))
+    assert "its 5 tasks (1 completed)" in page.evaluate("window.asked[0]")
+
+
+def test_a_task_ticked_during_the_wait_keeps_its_undo(app):
+    page = app(False, refuse=True)
+    hold_completions(page)
+    tick(page, "warm01")
+    ask(page, "section")
+    page.clock.run_for(400)
+    tick(page, "str001")
+    page.evaluate("letGo()")
+    toast = page.locator("#undo-toast")
+    expect(toast).to_contain_text("Nothing was deleted")
+    assert page.evaluate("window.asked") == []
+    toast.get_by_role("button", name="Undo").click()
+    assert page.evaluate("state.tasks.some(t => t.id === 'str001' && !t.completed)")
+
+
+def test_a_hung_completion_elsewhere_does_not_block(app):
+    page = app(False, refuse=True)
+    never_completes(page, "plant1")
+    tick(page, "plant1")
+    page.clock.run_for(400)
+    tick(page, "warm01")
+    ask(page, "section")
+    eventually(page, lambda: page.evaluate("window.asked.length"))
+    assert "its 5 tasks (1 completed)" in page.evaluate("window.asked[0]")
+
+
+@pytest.mark.parametrize("then", ["task", "new", "closed"])
+def test_delete_in_the_form_gives_up_when_the_form_changed(app, then):
+    page = app(False, refuse=True)
+    hold_completions(page)
+    tick(page, "warm01")
+    page.evaluate("openEditTaskModal('str001')")
+    page.click("#btn-task-delete")
+    page.click("#btn-task-modal-close")
+    if then != "closed":
+        page.evaluate("openEditTaskModal('run001')" if then == "task" else "openAddTaskModal()")
+        page.fill("#task-input-title", "typed during the wait")
+    page.evaluate("letGo()")
+    page.wait_for_timeout(500)
+    assert page.evaluate("window.asked") == []
+    if then != "closed":
+        expect(page.locator("#task-input-title")).to_have_value("typed during the wait")
+
+
+def test_delete_in_the_form_still_asks_after_the_wait(app):
+    page = app(False, refuse=True)
+    hold_completions(page)
+    tick(page, "warm01")
+    page.evaluate("openEditTaskModal('str001')")
+    page.click("#btn-task-delete")
+    page.evaluate("letGo()")
+    eventually(page, lambda: page.evaluate("window.asked.length"))
