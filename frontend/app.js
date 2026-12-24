@@ -4252,7 +4252,7 @@ function appendAIActions(actions, answer) {
         await committing;
         await saving;
         const result = await sendChange('/assistant/actions',
-            { actions: actions.map(({ type, params }) => ({ type, params })) });
+            { actions: actions.map(({ type, params, summary }) => ({ type, params, summary })) });
         if (result.error) {
             // Part or all of it may have run: offering Apply again could do it twice.
             buttons.remove();

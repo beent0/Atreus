@@ -324,6 +324,7 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
 class AssistantAction(BaseModel):
     type: str
     params: Dict[str, str]
+    summary: Optional[str] = None  # the line the user approved
 
 class AssistantActions(BaseModel):
     actions: List[AssistantAction]
@@ -333,10 +334,18 @@ class AssistantActions(BaseModel):
 def apply_assistant_actions(request: AssistantActions):
     """Makes the changes the user approved. One that fails does not stop the rest."""
     results = [{"ok": True} for _ in request.actions]
+    # Before the first change, as when they were proposed: one may alter what the next would say
+    tasks = get_all_tasks()
+    summaries = [describe_action(a.type, action_params(a.type, a.params), tasks) for a in request.actions]
     # New projects first, as other actions may put tasks in them
     for i, action in sorted(enumerate(request.actions), key=lambda a: a[1].type != "CREATE_PROJECT"):
         try:
-            run_assistant_action(action.type, action_params(action.type, action.params))
+            params = action_params(action.type, action.params)
+            if action.summary not in (None, summaries[i]):
+                if action.type in ("EDIT_TASK", "COMPLETE_TASK"):
+                    action_task(params)  # one that is gone says so
+                raise ActionFailed("something has changed since this was proposed. Ask again")
+            run_assistant_action(action.type, params)
         except HTTPException as e:
             results[i] = {"ok": False, "error": str(e.detail)}
         except Exception as e:
