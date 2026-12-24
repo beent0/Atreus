@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=56">
+    <link rel="stylesheet" href="styles.css?v=57">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -80,6 +80,12 @@
                         <button type="button" class="nav-item" data-view="workload" id="nav-workload" aria-keyshortcuts="g w" title="Shortcut: g w">
                             <i class="fa-solid fa-calendar-check"></i>
                             <span>Workload</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="review" id="nav-review" aria-keyshortcuts="g r" title="Shortcut: g r">
+                            <i class="fa-solid fa-clipboard-check"></i>
+                            <span>Weekly Review</span>
                         </button>
                     </li>
                 </ul>
@@ -564,6 +570,32 @@
                 </div>
 
                 <!-- 8. WORKLOAD MAP PANEL -->
+                <div class="view-content" id="view-review">
+                    <div class="review-card">
+                        <div aria-live="polite" aria-atomic="true">
+                            <p class="review-where" id="review-where"></p>
+                            <h3 id="review-title"></h3>
+                            <p id="review-summary-text"></p>
+                        </div>
+                        <div id="review-card" hidden>
+                            <div class="review-tags" id="review-tags"></div>
+                            <div class="review-actions">
+                                <button type="button" class="btn btn-primary" data-review="keep">Keep</button>
+                                <button type="button" class="btn btn-secondary" data-review="reschedule">Reschedule</button>
+                                <button type="button" class="btn btn-secondary" data-review="complete">Complete</button>
+                                <button type="button" class="btn btn-secondary review-delete" data-review="delete">Delete</button>
+                            </div>
+                            <form class="review-move" id="review-move">
+                                <select id="review-project" class="form-control" aria-label="Project to move to" required></select>
+                                <button type="submit" class="btn btn-secondary">Move</button>
+                            </form>
+                        </div>
+                        <div id="review-summary" hidden>
+                            <button type="button" class="btn btn-secondary" id="review-again">Review again</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="view-content" id="view-workload">
                     <!-- Populated dynamically via JS -->
                 </div>
@@ -946,11 +978,12 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
     <script src="auth.js?v=12"></script>
-    <script src="app.js?v=73"></script>
+    <script src="app.js?v=74"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=7"></script>
     <script src="plan-year.js?v=5"></script>
+    <script src="review.js?v=1"></script>
     <script src="versions.js?v=1"></script>
     <script src="older-lines.js?v=1"></script>
 </body>

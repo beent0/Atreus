@@ -3583,3 +3583,18 @@ body {
 
 /* content-visibility clips to the row, so long words have to wrap. */
 #archive-tasks-content .task-details { min-width: 0; overflow-wrap: anywhere; }
+
+/* ================= WEEKLY REVIEW ================= */
+.review-card { max-width: 520px; display: flex; flex-direction: column; gap: 16px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); padding: 24px; }
+.review-where { color: var(--text-muted); font-size: 13px; margin-bottom: 8px; }
+#review-title { font: 400 22px var(--font-heading); overflow-wrap: anywhere; }
+#review-title:empty { display: none; }
+#review-card:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+.review-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-tags:empty { display: none; }
+.review-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.review-move { display: flex; gap: 8px; }
+.review-move .form-control { flex: 1; min-width: 0; }
+.review-card .btn, .review-card .form-control { min-height: 44px; }
+.review-delete { color: var(--war-text); }
+#review-again[hidden] { display: none; }

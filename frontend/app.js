@@ -818,7 +818,7 @@ function populateServerSettings() {
 // The view is in the URL hash. Over it there is at most one history entry for whatever is open,
 // so the system Back closes the top layer before it leaves the view.
 const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'year', 'filters', 'analytics', 'matrix',
-    'workload', 'backups', 'settings'];
+    'workload', 'review', 'backups', 'settings'];
 
 function routeHash({ view, project }) {
     return project ? `#/project/${encodeURIComponent(project)}` : `#/${view}`;
@@ -1027,6 +1027,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     else if (viewName === 'upcoming') targetPanelId = 'view-upcoming';
     else if (viewName === 'workload') targetPanelId = 'view-workload';
     else if (viewName === 'year') targetPanelId = 'view-year';
+    else if (viewName === 'review') targetPanelId = 'view-review';
     
     document.getElementById(targetPanelId).classList.add('active');
     
@@ -1095,6 +1096,10 @@ function renderHeader() {
             case 'workload':
                 titleEl.textContent = "Workload";
                 subtitleEl.textContent = "How busy each day is";
+                break;
+            case 'review':
+                titleEl.textContent = "Weekly Review";
+                subtitleEl.textContent = "One task at a time";
                 break;
             case 'matrix':
                 titleEl.textContent = "Priority Matrix";
@@ -1181,6 +1186,9 @@ function drawActiveView() {
             break;
         case 'backups':
             fetchBackups();
+            break;
+        case 'review':
+            renderReview();
             break;
         case 'workload':
             renderWorkloadMap();
@@ -3827,7 +3835,7 @@ async function triggerRestoreBackup(filename) {
 // ================= KEYBOARD SHORTCUTS =================
 // `g` then a letter goes to a view. The navigation buttons name their keys in index.html.
 const GO_KEYS = {
-    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', y: 'year', m: 'matrix', w: 'workload',
+    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', y: 'year', m: 'matrix', w: 'workload', r: 'review',
     f: 'filters', a: 'analytics', b: 'backups', s: 'settings',
 };
 const GO_WAIT_MS = 1500;
@@ -3897,6 +3905,7 @@ function setupEventListeners() {
     setupRescheduleSheet();
     setupMatrixBoxes();
     setupTouchDragCancels();
+    setupReview();
     setupYear();
     document.addEventListener('keydown', handleShortcut);
     
@@ -4601,11 +4610,13 @@ function choiceDate(choice) {
 }
 
 let reschedulingTaskId = null;
+let applyReschedule = null; // what to do with the day that is picked
 
-function openRescheduleSheet(taskId) {
+function openRescheduleSheet(taskId, apply = updates => updateTaskSingleField(taskId, updates)) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     reschedulingTaskId = taskId;
+    applyReschedule = apply;
     document.getElementById('reschedule-task-title').textContent = task.title;
     document.getElementById('reschedule-date').value = getTodayISO();
     document.querySelectorAll('#reschedule-sheet [data-date-choice]').forEach(button => {
@@ -4623,7 +4634,7 @@ function closeRescheduleSheet() {
 
 function reschedule(dueDate) {
     closeRescheduleSheet();
-    updateTaskSingleField(reschedulingTaskId, { due_date: dueDate });
+    applyReschedule({ due_date: dueDate });
 }
 
 function setupRescheduleSheet() {

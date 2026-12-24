@@ -1,0 +1,138 @@
+// ================= WEEKLY REVIEW =================
+// One task at a time: the overdue ones, then those in the Inbox, then those with no due date.
+// Nothing is stored. What was looked at is remembered until the page is closed or the day ends,
+// so leaving the view and coming back goes on where it was.
+const REVIEW_GROUPS = [
+    { name: 'Overdue', holds: (task, today) => Boolean(task.due_date) && task.due_date < today },
+    { name: 'Inbox', holds: task => task.project === 'Inbox' },
+    { name: 'No due date', holds: task => !task.due_date },
+];
+// After these a task stays in its file, and is not asked about again. A completed or deleted one
+// is gone by itself, and comes back to be reviewed if that is undone.
+const REVIEW_STAYS = ['rescheduled', 'moved', 'kept'];
+
+const newReview = () => ({ day: getTodayISO(), done: new Map(), task: null, busy: false });
+let review = null;
+
+// A task as it was looked at: rescheduled again, or recurred, it is another.
+const reviewKey = task => `${task.project}|${plainId(task.id)}|${task.due_date || ''}`;
+
+// The first group with a task still to look at, or null at the end. A task is in one group only.
+function reviewQueue(tasks, today, done) {
+    const open = tasks.filter(t => !t.completed && !REVIEW_STAYS.includes(done.get(reviewKey(t))));
+    for (const [step, group] of REVIEW_GROUPS.entries()) {
+        const left = open.filter(t => group.holds(t, today));
+        if (left.length) return { step, name: group.name, left };
+    }
+    return null;
+}
+
+// What was done, not counting what has since been undone or could not be saved.
+function reviewSummary(tasks, done) {
+    const open = new Set(tasks.filter(t => !t.completed).map(reviewKey));
+    const count = what => [...done].filter(([key, did]) => did === what
+        && (what === 'kept' || open.has(key) === REVIEW_STAYS.includes(what))).length;
+    return ['completed', 'rescheduled', 'moved', 'deleted', 'kept']
+        .map(what => [count(what), what]).filter(([n]) => n)
+        .map(([n, what]) => `${n} ${what}`).join(', ');
+}
+
+function renderReview() {
+    if (!newestSync) return; // nothing has come from the server yet
+    if (review?.day !== getTodayISO()) review = newReview();
+    const view = document.getElementById('view-review');
+    const queue = reviewQueue(state.tasks, review.day, review.done);
+    const task = queue?.left[0] || null;
+    const focused = view.contains(document.activeElement) ? document.activeElement : null;
+    const byKeyboard = focused?.matches(':focus-visible');
+    const changed = review.task && (!task || reviewKey(task) !== reviewKey(review.task));
+    review.task = task;
+    // Written only on change, so that a screen reader is not told again at every sync.
+    const say = (id, text) => {
+        const element = document.getElementById(id);
+        if (element.textContent !== text) element.textContent = text;
+    };
+    say('review-where', queue ? `Step ${queue.step + 1} of ${REVIEW_GROUPS.length}: ${queue.name}, ${queue.left.length} left` : 'Review finished');
+    say('review-title', task?.title || '');
+    const summary = reviewSummary(state.tasks, review.done);
+    say('review-summary-text', queue ? '' : summary || 'Nothing to review');
+    document.getElementById('review-card').hidden = !task;
+    document.getElementById('review-summary').hidden = Boolean(task);
+    document.getElementById('review-again').hidden = !review.done.size;
+    if (task) {
+        document.getElementById('review-tags').innerHTML = projectTag(task) + dateTags(task);
+        fillReviewProjects(task);
+    }
+    if (!changed || !focused) return;
+    // Space would act on a task nobody chose, after a press of the mouse or a finger.
+    if (!byKeyboard) focused.blur();
+    else if (!task) document.getElementById('review-again').focus();
+}
+
+// Refilled only when the choices change, so that a sync keeps what is picked.
+function fillReviewProjects(task) {
+    const select = document.getElementById('review-project');
+    const names = state.projects.map(p => p.name).filter(name => name !== task.project);
+    const filledFor = JSON.stringify([reviewKey(task), names]);
+    if (select.dataset.filledFor === filledFor) return;
+    select.dataset.filledFor = filledFor;
+    select.replaceChildren(new Option('Move to project…', ''), ...names.map(name => new Option(name, name)));
+}
+
+// A reschedule or a move, saved with the Undo of any change of several tasks.
+async function saveReviewed(task, updates, what) {
+    const after = { ...task, ...updates };
+    if (after.project === task.project && (after.due_date || '') === (task.due_date || '')) {
+        review.done.set(reviewKey(task), 'kept');
+        renderActiveView();
+        return;
+    }
+    review.done.set(reviewKey(after), what);
+    review.busy = true;
+    const title = `“${task.title}”`;
+    try {
+        await applyTaskChanges([{ id: task.id, updates }],
+            () => what === 'moved' ? `Moved ${title} to ${after.project}` : `Rescheduled ${title}`);
+    } finally {
+        review.busy = false;
+        renderActiveView();
+    }
+}
+
+const REVIEW_ACTIONS = {
+    keep(task) {
+        review.done.set(reviewKey(task), 'kept');
+        renderActiveView();
+    },
+    complete(task) {
+        review.done.set(reviewKey(task), 'completed');
+        completeTask(task);
+    },
+    reschedule(task) {
+        openRescheduleSheet(task.id, updates => saveReviewed(task, updates, 'rescheduled'));
+    },
+    delete(task) {
+        triggerDeleteTask(task.project, task.id, () => review.done.set(reviewKey(task), 'deleted'));
+    },
+};
+
+function setupReview() {
+    const act = action => {
+        // Not while a save is on its way: the card still shows the task being saved.
+        const task = review?.busy ? null : state.tasks.find(t => t.id === review?.task?.id);
+        if (task) action(task);
+    };
+    document.querySelectorAll('#review-card [data-review]').forEach(button => {
+        button.onclick = () => act(REVIEW_ACTIONS[button.dataset.review]);
+    });
+    document.getElementById('review-move').onsubmit = (e) => {
+        e.preventDefault();
+        const project = document.getElementById('review-project').value;
+        act(task => saveReviewed(task, { project, section: '' }, 'moved'));
+    };
+    document.getElementById('review-again').onclick = () => {
+        review = newReview();
+        renderActiveView();
+        document.querySelector('#review-card [data-review="keep"]')?.focus();
+    };
+}
