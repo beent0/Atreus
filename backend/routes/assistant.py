@@ -26,6 +26,12 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: List[ChatMessage]
 
+class OllamaFailed(RuntimeError):
+    """A failure with its own explanation: `summary` is one line, and `advice` goes under Details."""
+    def __init__(self, summary: str, advice: str, error: str = ""):
+        super().__init__(error)
+        self.summary, self.advice = summary, advice
+
 def call_ollama_sync(url: str, payload: dict) -> dict:
     # 1. Clean the URL (remove trailing slashes, strip whitespace)
     url = url.strip().rstrip('/')
@@ -36,34 +42,34 @@ def call_ollama_sync(url: str, payload: dict) -> dict:
     
     try:
         response = requests.post(chat_url, json=payload, timeout=40)
+    except requests.exceptions.ReadTimeout:
+        raise OllamaFailed("Ollama did not answer within 40 seconds.",
+                           "The model may still be loading: try again in a moment. If it keeps happening, "
+                           "the model is too slow on that machine, and a smaller one can be set in **Settings**.")
     except requests.exceptions.Timeout:
-        raise RuntimeError("Request timed out after 40 seconds. Make sure your Ollama server is responsive and the model is loaded.")
+        raise RuntimeError("The server could not be reached within 40 seconds.")
     except requests.exceptions.ConnectionError as ce:
         raise RuntimeError(f"Connection failed: {ce}. Please check if the Ollama server is running and accessible at this URL.")
     except requests.exceptions.RequestException as re:
         raise RuntimeError(f"Request failed: {re}")
 
-    # Check for HTTP errors
-    if response.status_code != 200:
-        try:
-            err_json = response.json()
-            err_msg = err_json.get("error", f"HTTP {response.status_code}")
-        except Exception:
-            err_msg = f"HTTP {response.status_code}: {response.text}"
-        raise RuntimeError(err_msg)
-
-    # Validate response structure
     try:
         data = response.json()
-    except Exception:
-        raise RuntimeError("Ollama returned an invalid non-JSON response.")
+    except ValueError:
+        data = None
+    data = data if isinstance(data, dict) else {}
 
-    if "error" in data:
-        raise RuntimeError(data["error"])
-        
-    if "message" not in data or "content" not in data["message"]:
-        raise RuntimeError("Ollama response did not contain the expected 'message' and 'content' fields.")
+    if data.get("error"):
+        error = str(data["error"])
+        if "model" in error.lower() and "not found" in error.lower():
+            raise RuntimeError(error)
+        raise OllamaFailed("Ollama could not answer.", "Ollama is running, but reported this error:", error)
 
+    message = data.get("message")
+    if response.status_code != 200 or not isinstance(message, dict) or not isinstance(message.get("content"), str):
+        raise OllamaFailed("The server at the Ollama address did not answer as Ollama does.",
+                           "Check the address and the port: another program may be there.",
+                           f"HTTP {response.status_code}: {response.text[:500]}")
     return data
 
 async def call_ollama_async(url: str, payload: dict) -> dict:
@@ -386,11 +392,17 @@ async def assistant_chat(request: ChatRequest):
         
         # Nothing is changed until the user approves it (/api/assistant/actions)
         clean_reply, actions = parse_assistant_actions(raw_reply)
+        if not clean_reply and not actions:
+            raise OllamaFailed("The model gave an empty answer.",
+                               "Ask again, or in other words. If it keeps happening, try another model in **Settings**.")
         return {"response": clean_reply, "actions": actions}
     except Exception as e:
         err_str = str(e)
         # `response` is one line for the chat bubble; `error` is what the user can unfold.
-        if "not found" in err_str.lower() or "does not exist" in err_str.lower():
+        if isinstance(e, OllamaFailed):
+            summary = e.summary
+            details = f"Server `{ollama_url}`, model `{ollama_model}`.\n\n{e.advice}"
+        elif "not found" in err_str.lower():
             summary = f"Ollama does not have the model `{ollama_model}`."
             details = (
                 f"Connected to the Ollama server at `{ollama_url}`.\n\n"
@@ -407,4 +419,4 @@ async def assistant_chat(request: ChatRequest):
                 f"2. **Docker Network:** If this app is running in Docker, set `OLLAMA_URL=http://host.docker.internal:11434` for it.\n"
                 f"3. **Bind Address:** Make sure Ollama accepts outside requests by setting the environment variable `OLLAMA_HOST=0.0.0.0` before running it on the host."
             )
-        return {"response": summary, "error": f"{details}\n\n{err_str}"}
+        return {"response": summary, "error": f"{details}\n\n{err_str}".strip()}
