@@ -9,8 +9,8 @@ from backend.activity_db import log_action
 from backend.checks import IN_VAULT, require_project_name
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
-    StaleTask, archive_task, block_id, delete_task, duplicate_task, find_task, get_all_tasks,
-    get_archived_tasks, set_completed, unarchive_task, vault_lock
+    StaleTask, block_id, delete_task, duplicate_task, find_task, get_all_tasks, get_archived_tasks,
+    unarchive_task, vault_lock
 )
 
 router = APIRouter()
@@ -58,13 +58,9 @@ def upsert_task(task: TaskModel):
 @router.post("/api/tasks/{task_id}/toggle")
 def toggle_task(task_id: str, project: Optional[str] = None):
     try:
-        task, next_due = set_completed(task_id, project=project)
+        task, next_due = task_service.set_completed(task_id, project=project)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
-        
-        action = "completed" if task["completed"] else "uncompleted"
-        log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
-        
         trigger_broadcast_sync()
         return {"status": "success", "task": task, "next_due": next_due}
     except (HTTPException, StaleTask):
@@ -119,14 +115,9 @@ def list_archive():
 @router.post("/api/tasks/{project:path}/{task_id}/archive", dependencies=IN_VAULT)
 def archive_task_endpoint(project: str, task_id: str):
     try:
-        with vault_lock:
-            task = find_task(get_all_tasks(), task_id, project)
-            archived = archive_task(project, task_id)
+        archived = task_service.archive(project, task_id)
         if not archived:
             raise HTTPException(status_code=404, detail="Task not found or could not be archived")
-        # One ticked before now was logged then.
-        if task and not task["completed"]:
-            log_action("completed", task_id, task["title"], project, {"priority": task["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", **archived}
     except (HTTPException, StaleTask):

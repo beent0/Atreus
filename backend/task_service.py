@@ -11,6 +11,27 @@ def _log(action: str, task: Dict[str, Any]):
 
 
 @one_writer
+def set_completed(task_id: str, completed: bool = None, project: str = None):
+    """Ticks or unticks a task, or flips it.
+    Returns (the task or None, the next occurrence's date or None)."""
+    task, next_due = vault_parser.set_completed(task_id, completed, project)
+    if task:
+        _log("completed" if task["completed"] else "uncompleted", task)
+    return task, next_due
+
+
+@one_writer
+def archive(project: str, task_id: str):
+    """Completes a task if it is open, and archives it.
+    Returns False if there is no such task, else {"next_due": date or None}."""
+    task = vault_parser.find_task(vault_parser.get_all_tasks(), task_id, project)
+    archived = vault_parser.archive_task(project, task_id)
+    if archived and task and not task["completed"]:  # one ticked before now was logged then
+        _log("completed", task)
+    return archived
+
+
+@one_writer
 def save(task: Dict[str, Any], loaded_from: str = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from.
     Returns (the task as saved or None, the next occurrence's date or None)."""
