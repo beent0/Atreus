@@ -44,11 +44,31 @@ A dashboard at another address or port that shows Atreus inside its own page mus
 ```sh
 docker compose pull && docker compose up -d
 ```
-Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_backup_…` in Backups. Update the Android app too.
+Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_backup_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top.
 
 An address set in Settings on an install without sign-in is no longer used: replace your `docker-compose.yml` with the new one and set `OLLAMA_URL` (see [AI assistant](#ai-assistant-optional)).
 
 `latest` is the newest release. To stay on one, replace `latest` in `docker-compose.yml` with its tag, such as `v1.0.0`. The Android APK of each release is on the [releases page](https://github.com/beent0/Atreus/releases).
+
+### Go back to v1.2.0
+v1.2.0 does not read all of the new task lines, so put the old ones back too. Tasks return to how they were at the update: changes made since are only in the backup that step 2 makes.
+
+1. In `docker-compose.yml` replace `latest` with `v1.2.0`, then run `docker compose up -d` and reload the page.
+2. In Backups, restore the newest `pre_fields_backup_…`.
+3. Put the project templates back, in the folder of `docker-compose.yml` (with `sudo` if the files are root's; skip it if there is no such folder):
+   ```sh
+   cp -a data/templates/.atreus-before-fields/. data/templates/
+   ```
+
+If there is no such backup, or restoring it fails, copy the notes instead of step 2. Projects made since the update stay:
+```sh
+docker compose stop
+cp -a data/vault/.atreus-before-fields/. data/vault/
+docker compose start
+```
+Keep the `/.` at the end: it brings a hidden file along that a later update needs. If `data/vault/Archive` is a link, also run `cp -a data/vault/.atreus-before-fields/Archive/. data/vault/Archive/`, as neither way covers it.
+
+The newer Android app works with v1.2.0, but cannot save Settings. To update again, put `latest` back: the old lines are converted again. Where it cannot tell a date from an emoji you typed, the app asks.
 
 ## AI assistant (optional)
 Run Ollama on the host with `OLLAMA_HOST=0.0.0.0`, then put `OLLAMA_URL=http://host.docker.internal:11434` in a `.env` file beside `docker-compose.yml`.
