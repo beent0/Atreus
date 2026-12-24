@@ -9,12 +9,13 @@ import requests
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend import task_service
 from backend.activity_db import get_setting, log_action
 from backend.checks import require_visible_name
 from backend.routes.settings import ollama_address
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
-    create_project, find_task, get_all_tasks, get_projects, one_writer, plan_repeat, save_task, set_completed
+    create_project, find_task, get_all_tasks, get_projects, one_writer, plan_repeat, save_task
 )
 
 router = APIRouter()
@@ -276,8 +277,7 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
         task = action_task(params)
         if task["completed"]:
             raise ActionFailed("it is already completed")
-        set_completed(task["id"], True)
-        log_action("completed", task["id"], task["title"], task["project"], {"priority": task["priority"]})
+        task_service.set_completed(task["id"], True)
 
     elif action_type == "CREATE_PROJECT":
         name = params.get("name")

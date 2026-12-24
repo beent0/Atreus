@@ -1,5 +1,5 @@
 """The Archive view redraws only what changed, and does not lose its place (#241)."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from playwright.sync_api import expect
@@ -169,3 +169,44 @@ def test_find_in_page_and_back(view):
     view.go_back()
     expect(view.locator("#view-analytics")).to_be_visible()
     expect(view.locator(f"{LIST} .task-item")).to_have_count(151)
+
+
+def test_a_long_address_stays_inside_its_row(view, server):
+    url = "https://example.com/" + "a-very-long-path-without-spaces/" * 5
+    add_archived(server, "Work", f"- [x] Read {url.replace('-', '')} [completion:: 2026-05-09] ^url001")
+    refresh(view)
+    row = view.locator(f"{LIST} .task-item", has_text="Read https")
+    expect(row).to_have_count(1)
+    assert row.evaluate("""r => { const title = r.querySelector('.task-title'), range = document.createRange();
+        range.selectNodeContents(title);
+        return range.getBoundingClientRect().right - r.getBoundingClientRect().right }""") <= 1
+
+
+def test_a_new_day_keeps_the_rows_that_read_the_same(view):
+    row = view.locator(f"{LIST} .task-item").nth(100).element_handle()
+    view.clock.set_fixed_time(datetime.now() + timedelta(days=2))
+    refresh(view)
+    view.wait_for_timeout(300)
+    assert row.evaluate("r => r.isConnected")
+
+
+def test_changes_do_not_pile_up_in_memory(view, server):
+    archive(server, "Work", [f"Report {i}" for i in range(800)])
+    refresh(view)
+    expect(view.locator(f"{LIST} .task-item")).to_have_count(801)
+    session = view.context.new_cdp_session(view)
+
+    def heap():
+        session.send("HeapProfiler.collectGarbage")
+        return session.send("Runtime.getHeapUsage")["usedSize"] / 1e6
+
+    def change(i):
+        add_archived(server, "Work", f"- [x] new {i} [completion:: 2026-05-09] ^new{i:03d}")
+        view.evaluate("async () => await renderAnalytics()")
+        expect(view.locator(f"{LIST} .task-item")).to_have_count(802 + i)
+
+    change(0)
+    before = heap()
+    for i in range(1, 16):
+        change(i)
+    assert heap() - before < 1.5

@@ -3374,3 +3374,6 @@ body {
 .sign-in a.btn { display: flex; align-items: center; text-decoration: none; }
 #btn-sign-out { align-self: flex-start; }
 #btn-sign-out[hidden] { display: none; }
+
+/* content-visibility clips to the row, so long words have to wrap. */
+#archive-tasks-content .task-details { min-width: 0; overflow-wrap: anywhere; }

@@ -3,6 +3,7 @@ level: 5
 tags: [architecture]
 sources:
   - backend/vault_parser.py
+  - backend/note.py
   - backend/field_markers.py
 ---
 
@@ -23,7 +24,7 @@ No emoji does functional work; one in a title is text.
 | `[priority:: n]` | priority 1, 2, 3 (none = 4) | |
 | `[repeat:: rule]` | recurrence | |
 | `[completion:: date]` | completion date | |
-| `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if a new rule is added, and removed from exported templates | |
+| `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if an open one is given a new rule, and removed from exported templates | |
 | `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read. A `]` in the name is written `\]`; older versions wrote it bare, and a bracketed pair such as `[x]` is still read whole | |
 | `^id` | task ID, last on the line | |
 
@@ -39,9 +40,9 @@ Atreus once wrote these fields as emoji. `backend/field_markers.py` converts the
 - The hidden `.atreus-fields` file records that a folder is done. An emoji typed later is never rewritten.
 
 ## Code
-- Read: `parse_markdown_file`
-- Write: `build_markdown_line`. It writes fields in a fixed order.
-- Renaming a section also rewrites the `[section:: …]` tags that carry the old name.
+- Read: `read_task_line` (`backend/note.py`)
+- Write: `task_line` (`backend/note.py`), through `build_markdown_line`, which dates a completed task that has no date. It writes fields in a fixed order, and a line break in one as a space.
+- Renaming a section also rewrites the `[section:: …]` tags that carry the old name, on task lines only.
 - It leaves the due time off `due` only when `deadline` already gives that time for that day (a time alone, or the due date and time).
 
 Related: [[Quick Add Syntax]]
