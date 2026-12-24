@@ -76,12 +76,20 @@ def indent_of(line: str) -> int:
 # Any other mark needs a space after it, or a link such as "- [a](url)" would be a task.
 CHECKBOX = re.compile(r"\s*- \[(?:[ xXvV]\]|.\](?=\s|$))")
 
+# Ends the section above it. "#tag" is text.
+H1 = re.compile(r"#(?:\s|$)")
+
 def is_checkbox(line: str) -> bool:
     return CHECKBOX.match(line) is not None
 
 def prefix_of(line: str) -> str:
     """A line's indentation, spaces or tabs, to write it back as it was."""
     return line[:len(line) - len(line.lstrip())]
+
+def outdent(lines: List[str], prefix: str) -> List[str]:
+    """Lines from under a task indented by `prefix`, as they are under a top-level one."""
+    return [line[len(prefix):] if line.startswith(prefix)
+            else " " * max(indent_of(line) - indent_of(prefix), 0) + line.lstrip() for line in lines]
 
 def one_line(text: str) -> str:
     """Text with its line breaks as spaces: the rest would be read as other lines of the note."""
@@ -294,13 +302,17 @@ class Note:
         return [(i, line.lstrip("#").strip()) for i, line in enumerate(self.lines)
                 if line.startswith(("## ", "### ")) and i not in fenced]
 
+    def _h1s(self) -> List[int]:
+        fenced = fenced_lines(self.lines)
+        return [i for i, line in enumerate(self.lines) if H1.match(line) and i not in fenced]
+
     def tasks(self, project: str, keep_subtask_sections: bool = False) -> List[Dict[str, Any]]:
         """Every task, in order. A subtask is in its parent's section; with
         `keep_subtask_sections` (archive files) its own tag wins."""
         found = []
         above = []  # the tasks the next line may be under
         last = None  # the task it would be a comment of
-        headings = dict(self.headings())
+        headings = {**dict.fromkeys(self._h1s(), "Default"), **dict(self.headings())}
         fenced = fenced_lines(self.lines)
         current_section = "Default"
         for i, line in enumerate(self.lines):
@@ -339,8 +351,10 @@ class Note:
         fenced = fenced_lines(self.lines)
         start = next((i for i, line in enumerate(self.lines)
                       if i not in fenced and is_checkbox(line) and id_on(line) == task_id), None)
-        if start is None:
-            return None
+        return None if start is None else (start, self._block_end(start, fenced))
+
+    def _block_end(self, start: int, fenced: Dict[int, int]) -> int:
+        """Where the block of the task on line `start` ends (exclusive)."""
         end = i = start + 1
         while i < len(self.lines):
             # Blank lines belong to the block only if more of it follows.
@@ -351,7 +365,7 @@ class Note:
                 i = fenced.get(i, i)
                 end = i + 1
             i += 1
-        return start, end
+        return end
 
     def block(self, task_id: str) -> Optional[List[str]]:
         """A task's line and the lines under it, or None if there is no such task."""
@@ -387,15 +401,8 @@ class Note:
         """Removes a task's block, or puts `replacement` there. Returns the lines that were
         under the task, indented as under a top-level one."""
         line, *children = self.block(task_id)
-        prefix = prefix_of(line)
-
-        def outdent(child):
-            if child.startswith(prefix):
-                return child[len(prefix):]
-            return " " * max(indent_of(child) - indent_of(prefix), 0) + child.lstrip()
-
         self.replace(task_id, replacement)
-        return [outdent(child) for child in children]
+        return outdent(children, prefix_of(line))
 
     def put(self, block: List[str], section: str = "Default") -> None:
         """Writes a top-level task's block first in a section, which is made if need be."""
@@ -471,11 +478,30 @@ class Note:
         return True
 
     def delete_section(self, name: str) -> bool:
-        """Removes a heading and everything up to the next one."""
+        """Removes a section as `tasks` reads it: each heading of that name with the text up to
+        the next H1, H2 or H3, and the tasks elsewhere whose tag puts them in it. A task under
+        the heading whose tag puts it in another section stays."""
         found = self.headings()
-        start = next((i for i, heading in found if heading == name), None)
-        if start is None:
+        starts = [i for i, heading in found if heading == name]
+        if not starts:
             return False
-        end = next((i for i, _ in found if i > start), len(self.lines))
-        del self.lines[start:end]
+        ends = sorted([i for i, _ in found] + self._h1s() + [len(self.lines)])
+        gone = {i for start in starts for i in range(start, next(end for end in ends if end > start))}
+        fenced = fenced_lines(self.lines)
+        i = 0
+        while i < len(self.lines):
+            if i in fenced or not is_checkbox(self.lines[i]):
+                i += 1
+                continue
+            end = self._block_end(i, fenced)
+            tag = read_task_line(self.lines[i])["section"]
+            if tag == name:
+                gone.update(range(i, end))
+            elif tag and i in gone:
+                gone.difference_update(range(i, end))
+                prefix = prefix_of(self.lines[i])
+                if prefix:  # it could become a subtask of the task now above it
+                    self.lines[i:end] = outdent(self.lines[i:end], prefix)
+            i = end
+        self.lines = [line for i, line in enumerate(self.lines) if i not in gone]
         return True
