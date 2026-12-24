@@ -11,7 +11,7 @@ sources:
 
 ## What counts as a word
 
-- A shortcut is read only when it stands alone: a space or the start of the title before it, and after it a space, the end, or punctuation (`.,;:!?)`) followed by one of those. `Monday.com`, `p1.5`, `today-view` and `Monday's` are left alone.
+- A shortcut is read only when it stands alone: a space or the start of the title before it, and after it a space, the end, or punctuation (`.,;:!?)`) followed by one of those. Punctuation that joined only words that were read goes with them (`Dentist tomorrow, 9am` is "Dentist"; `tidyTitle`). `Monday.com`, `p1.5`, `today-view` and `Monday's` are left alone.
 - Text in quotes (`"…"`, `“…”`, `„…“`, `«…»`) is never read, whatever follows the closing quote, and keeps its quotes. An opening quote follows a space, `(` or the start, so an inch mark does not open one.
 - A backslash before a word (`\today`) keeps it as text. `unescapeQuickAdd` drops the backslash when a new task is saved, only where quick add would have read what follows. Other backslashes (`\int`, `\1`) and any inside quotes stay.
 - Names are not guessed: `USA Today` is read as today and `John 3:16` as 03:16. The preview shows it, and quotes undo it.
@@ -34,10 +34,10 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | --- | --- |
 | `#Project` | project |
 | `/Section` | a section of the project typed or chosen (never Inbox); spaces are written as hyphens |
-| `march 30`, `30 Mar 2027`, `jan 5th` | that date; with no year, the next one, today included |
+| `march 30`, `on march 30`, `30 Mar 2027`, `jan 5th` | that date; with no year, the next one, today included |
 | `@word` at the start or after a space, or a `#word` naming no project | label |
 | `{2026-12-25}`, `{friday}`, `{in 3 days}` (a day only; a typed time is the task's one time) | hard deadline on that date, apart from the due date |
-| `2026-12-20` | due date |
+| `2026-12-20`, `on 2026-12-20` | due date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
 | `p1` to `p4` | priority |
 | `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
@@ -46,7 +46,7 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 
 `#` names a project and `@` a label, as in filter queries. `projectNamed` matches a whole name or a last part only one project has, ignoring case, with hyphens for spaces. Only the first project is read, and none once one is chosen by hand; a second stays in the title, which the file then reads as a label. A `#word` that names no project is a label, because that is how the task line reads it ([[Task Line Format]]).
 
-In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
+In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title if it still joins words there. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
 
 The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
