@@ -11,8 +11,8 @@ from datetime import date
 from typing import Any, Dict, List, Optional
 
 from backend.activity_db import get_setting, set_setting
-from backend.vault_parser import (YEAR_FOLDER, fenced_lines, generate_block_id, get_vault_path,
-                                  one_writer, vault_lock, write_atomic)
+from backend.note import fenced_lines, generate_block_id
+from backend.vault_parser import YEAR_FOLDER, get_vault_path, one_writer, vault_lock, write_atomic
 
 HEADINGS = {"deed": "Great Deed", "raid": "Raids", "oath": "Oaths", "span": "Spans"}
 KINDS = {heading.lower(): kind for kind, heading in HEADINGS.items()}
