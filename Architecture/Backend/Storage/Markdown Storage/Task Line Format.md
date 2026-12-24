@@ -3,6 +3,7 @@ level: 5
 tags: [architecture]
 sources:
   - backend/vault_parser.py
+  - backend/note.py
   - backend/field_markers.py
   - backend/upgrade.py
 ---
@@ -77,9 +78,9 @@ The server starts, but only reads, also when the stored vault folder is missing:
 Files named `.atreus-….tmp`, which a killed server leaves in the vault, `backups/` and `templates/`, are removed at startup once an hour old.
 
 ## Code
-- Read: `parse_markdown_file`
-- Write: `build_markdown_line`. It writes fields in a fixed order.
-- Renaming a section also rewrites the `[section:: …]` tags that carry the old name.
+- Read: `read_task_line` (`backend/note.py`)
+- Write: `task_line` (`backend/note.py`), through `build_markdown_line`, which dates a completed task that has no date. It writes fields in a fixed order, and a line break in one as a space.
+- Renaming a section also rewrites the `[section:: …]` tags that carry the old name, on task lines only.
 - It leaves the due time off `due` only when `deadline` already gives that time for that day (a time alone, or the due date and time).
 
 Related: [[Quick Add Syntax]]

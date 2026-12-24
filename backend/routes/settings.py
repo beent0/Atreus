@@ -33,11 +33,16 @@ def ollama_address():
 def ollama_address_locked():
     return bool(os.environ.get("OLLAMA_URL")) or not auth.required()
 
+def fixed_vault_path():
+    """The vault folder the host set, as Docker does. A stored one is then not used."""
+    return os.environ.get("OBSIDIAN_VAULT_PATH", "")
+
 @router.get("/api/settings")
 def fetch_settings():
     ollama_model = os.environ.get("OLLAMA_MODEL") or get_setting("ollama_model", "llama3")
     return {
-        "obsidian_vault_path": get_setting("obsidian_vault_path"),
+        "obsidian_vault_path": fixed_vault_path() or get_setting("obsidian_vault_path"),
+        "vault_path_locked": bool(fixed_vault_path()),
         "ollama_url": ollama_address(),
         "ollama_url_locked": ollama_address_locked(),
         "ollama_model": ollama_model,
@@ -50,8 +55,13 @@ def fetch_settings():
 
 @router.post("/api/settings")
 def save_settings(settings: SettingsModel):
-    # With OBSIDIAN_VAULT_PATH set the stored path is not used, so it is left alone.
-    path = None if os.environ.get("OBSIDIAN_VAULT_PATH") else settings.obsidian_vault_path.strip()
+    path = settings.obsidian_vault_path.strip()
+    if fixed_vault_path():
+        # A page opened before an update still sends the stored path, or none.
+        if path not in ("", fixed_vault_path().strip(), get_setting("obsidian_vault_path")):
+            raise HTTPException(status_code=400, detail="The vault folder is set on the server by OBSIDIAN_VAULT_PATH, "
+                                                        "so it cannot be changed here. Nothing was saved.")
+        path = None  # the stored path is left alone
     if path and path != get_setting("obsidian_vault_path"):
         require_vault_dir(path, 400)
     try:

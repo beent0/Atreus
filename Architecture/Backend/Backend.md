@@ -12,6 +12,7 @@ sources:
   - backend/requirements.txt
   - backend/task_service.py
   - backend/vault_parser.py
+  - backend/note.py
   - backend/year_plan.py
   - backend/activity_db.py
   - backend/upgrade.py
@@ -32,7 +33,8 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/frontend_files.py` | Serves `frontend/`: caching and script type |
 | `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
 | `backend/task_service.py` | What completing, archiving and saving a task does and logs, between the routes and `vault_parser` ([[Task and Project Routes#Task service]]) |
-| `backend/vault_parser.py` | Task, project and section storage |
+| `backend/vault_parser.py` | Task, project and section storage: the files |
+| `backend/note.py` | One note as a model: its lines, headings and tasks ([[Markdown Storage#One model, one writer]]) |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |
 | `backend/activity_db.py` | Settings and activity log |
 | `backend/upgrade.py`, `backend/field_markers.py` | Convert task lines from an older version, and tell the user what could not be ([[Task Line Format#Older lines]]) |

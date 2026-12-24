@@ -10,8 +10,9 @@ that says they are not converted, so putting them back undoes the record too.
 import os
 import re
 
-from backend.vault_parser import (SECTION_TAG, ChangedMeanwhile, _is_checkbox, _walk_visible,
-                                  build_markdown_line, fenced_lines, is_note, vault_lock, write_atomic)
+from backend.note import SECTION_TAG, fenced_lines, is_checkbox
+from backend.vault_parser import (ChangedMeanwhile, _walk_visible, build_markdown_line, is_note,
+                                  vault_lock, write_atomic)
 
 # Hidden, so neither the app nor Obsidian shows it; backups keep it. Empty once all is
 # converted, or it lists the notes still to do. No file at all is the same as EVERY.
@@ -32,7 +33,7 @@ _TIME = r"\d{2}:\d{2}"
 
 def convert_line(line: str) -> str:
     """A task line with its emoji markers as fields. A line without any is left as it is."""
-    if not _is_checkbox(line):
+    if not is_checkbox(line):
         return line
     head, text, block_id, end = _LINE.fullmatch(line).groups()
     kept = []
@@ -112,7 +113,7 @@ def convert_line(line: str) -> str:
 
 def _task_text(line: str):
     """A task line without its checkbox and ID, which a note may gain or change."""
-    return _LINE.fullmatch(line)[2] if _is_checkbox(line) else None
+    return _LINE.fullmatch(line)[2] if is_checkbox(line) else None
 
 
 def convert_text(content: str, converted=frozenset()) -> str:
