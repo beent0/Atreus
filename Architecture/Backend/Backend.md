@@ -7,6 +7,7 @@ sources:
   - backend/sync.py
   - backend/checks.py
   - backend/paths.py
+  - backend/frontend_files.py
   - backend/origins.py
   - backend/requirements.txt
   - backend/task_service.py
@@ -18,7 +19,7 @@ sources:
 
 # Backend
 
-Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/` as static files at `/`.
+Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/` as static files at `/` ([[Server Address and Offline#Static files]]).
 
 | Module | Role |
 | --- | --- |
@@ -27,6 +28,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/sync.py` | `/ws`, the broadcast that makes apps reload, and the vault watcher ([[Sync]]) |
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
+| `backend/frontend_files.py` | Serves `frontend/`: caching and script type |
 | `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
 | `backend/task_service.py` | What completing, archiving and saving a task does and logs, between the routes and `vault_parser` ([[Task and Project Routes#Task service]]) |
 | `backend/vault_parser.py` | Task, project and section storage |

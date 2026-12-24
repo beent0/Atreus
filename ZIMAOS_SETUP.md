@@ -38,6 +38,8 @@ A reverse proxy must pass the `Host` header through (in nginx, `proxy_set_header
 ```
 Separate several with commas, each with its `http://` or `https://`. Without this, saving can fail with a 403 error and live updates stop. This is not a login.
 
+A dashboard at another address or port that shows Atreus inside its own page must be listed there too, with its port; otherwise the browser leaves that frame empty. Listing it also lets its pages read and change your tasks, so list only one you trust.
+
 ## Update
 ```sh
 docker compose pull && docker compose up -d
