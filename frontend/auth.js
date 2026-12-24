@@ -166,10 +166,14 @@ async function signOut() {
     commitPending();
     await committing;
     try {
-        await fetch(`${API_BASE}/auth/logout`, { method: 'POST' });
+        const response = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error(`logout: HTTP ${response.status}`);
     } catch (err) {
         console.error("Sign-out failed:", err);
-        return alert('Not signed out: the server did not answer.');
+        // A browser's cookie can only be removed by the server; the app can forget its token
+        if (!sessionToken()) return alert('Not signed out: the server did not confirm it. Try again later.');
+        if (!confirm('The server did not confirm the sign-out. Sign out on this device only? '
+            + 'The server will keep the session open for up to 90 days.')) return;
     }
     localStorage.removeItem(TOKEN_KEY);
     location.reload();
@@ -178,6 +182,8 @@ async function signOut() {
 document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('sign-in-form').addEventListener('submit', signIn);
     document.getElementById('btn-sign-out').addEventListener('click', signOut);
+    // Until the server says whether it asks for a sign-in, which it cannot while away
+    document.getElementById('btn-sign-out').hidden = !sessionToken();
     const another = document.getElementById('btn-another-server');
     another.hidden = !SERVER_URL;
     another.addEventListener('click', useAnotherServer);
