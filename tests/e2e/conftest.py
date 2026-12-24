@@ -17,12 +17,6 @@ SEED = {
 }
 
 
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 _measure = Locator.bounding_box
 
 
@@ -48,15 +42,24 @@ def browser():
 
 
 @pytest.fixture
-def server(tmp_path):
+def server_socket():
+    """Bound here and handed to the server, so no test running in parallel can take its port."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        yield s
+
+
+@pytest.fixture
+def server(tmp_path, server_socket):
     vault = tmp_path / "vault"
     for name, text in SEED.items():
         (vault / name).parent.mkdir(parents=True, exist_ok=True)
         (vault / name).write_text(text)
-    port = free_port()
+    port = server_socket.getsockname()[1]
     env = {**os.environ, "OBSIDIAN_VAULT_PATH": str(vault), "PYTHONPATH": str(ROOT)}
     process = subprocess.Popen(
-        [sys.executable, str(ROOT / "tests/e2e/serve.py"), str(tmp_path), str(port)], env=env)
+        [sys.executable, str(ROOT / "tests/e2e/serve.py"), str(tmp_path),
+         str(server_socket.fileno())], env=env, pass_fds=[server_socket.fileno()])
     try:
         deadline = time.monotonic() + 15
         while True:
