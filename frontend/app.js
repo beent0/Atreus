@@ -140,7 +140,7 @@ function isOverdue(dateStr) {
 
 // ================= SHARED FROM ANOTHER APP =================
 const SHARE_KEY = 'atreus_shared';     // the title waiting for the add form, over a reload too
-const SHARE_LINK_KEY = 'atreus_share_link'; // the last one of the Android app taken
+const SHARE_LINKS_KEY = 'atreus_share_links'; // the last of the Android app's taken
 const SHARE_FIELDS = ['title', 'text', 'url'];
 const SHARE_LENGTH = 500;
 let shownShare = null; // the one the add form now holds
@@ -175,8 +175,10 @@ function takeSharedAddress() {
 
 // atreus://shared?…, made by the Android app's MainActivity
 function takeShareLink(url) {
-    if (!url?.startsWith('atreus://shared?') || localStorage.getItem(SHARE_LINK_KEY) === url) return;
-    localStorage.setItem(SHARE_LINK_KEY, url); // Android gives a launch link again after a reload
+    const taken = JSON.parse(localStorage.getItem(SHARE_LINKS_KEY) || '[]');
+    if (!url?.startsWith('atreus://shared?') || taken.includes(url)) return;
+    // Android gives the launch link again after every reload, newer shares or not
+    localStorage.setItem(SHARE_LINKS_KEY, JSON.stringify([...taken, url].slice(-20)));
     takeShare(new URL(url).searchParams);
 }
 
