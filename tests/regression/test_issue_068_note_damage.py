@@ -176,3 +176,52 @@ def test_an_open_tasks_old_completion_date_is_not_archived(vault, mark, archived
 
     [run] = vp.get_archived_tasks()
     assert run["completion_date"] == archived_on
+
+
+@pytest.fixture
+def refuse(monkeypatch):
+    """Makes writing one note fail, as a read-only file or a full disk would."""
+    def start(name):
+        write = vp.write_atomic
+
+        def refusing(path, *args, **kwargs):
+            if path.endswith(name):
+                raise PermissionError(path)
+            return write(path, *args, **kwargs)
+        monkeypatch.setattr(vp, "write_atomic", refusing)
+    return start
+
+
+MOVES = {
+    "move": (lambda: vp.save_task({**task("task01"), "project": "Work"}, "Inbox"), "Inbox", "Work"),
+    "archive": (lambda: vp.archive_task("Inbox", "task01"), "Inbox", "Archive/Inbox"),
+    "unarchive": (lambda: vp.unarchive_task("Inbox", "task01"), "Archive/Inbox", "Inbox"),
+}
+
+
+@pytest.mark.parametrize("target_exists", [True, False])
+@pytest.mark.parametrize("failing", ["source", "target"])
+@pytest.mark.parametrize("name", MOVES)
+def test_a_move_that_fails_neither_loses_nor_copies_the_task(vault, refuse, name, failing, target_exists):
+    move, source, target = MOVES[name]
+    put(vault, "## Tasks\n- [ ] Run ^task01\n  - note\n", source)
+    if target_exists:
+        put(vault, "## Tasks\n- [ ] Swim ^task02\n", target)
+    before = {p: p.read_bytes() for p in vault.rglob("*.md")}
+    # A path that ends in Inbox.md may be the archive's
+    refuse(str(vault / f"{source if failing == 'source' else target}.md"))
+
+    with pytest.raises(PermissionError):
+        move()
+
+    assert {p: p.read_bytes() for p in vault.rglob("*.md")} == before
+
+
+def test_moving_between_two_names_of_one_note_keeps_the_task(vault):
+    put(vault, "## Tasks\n- [ ] Run ^task01\n")
+    (vault / "Link.md").symlink_to(vault / "Inbox.md")
+    run = next(t for t in vp.get_all_tasks() if t["project"] == "Inbox")
+
+    vp.save_task({**run, "project": "Link"}, old_project="Inbox")
+
+    assert read(vault).count("Run ^task01") == 1

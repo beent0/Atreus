@@ -519,15 +519,11 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
         task["repeated"] = saved["repeated"]
 
     comments = task.get("comments", [])
-    if source != project:
+    if source != project or not stays_in_place(saved["section"], task.get("section")):
         children = write_comments(note.take(task_id), comments)
-        write_note(source_path, note)
-        add_task_to_file(task, children)
-        return True
-
-    if not stays_in_place(saved["section"], task.get("section")):
-        _put_task(note, task, write_comments(note.take(task_id), comments))
-        write_note(filepath, note)
+        target = _target_note(filepath, project, source_path, note)
+        _put_task(target, task, children)
+        _write_move(source_path, note, filepath, target)
         return True
 
     old_line, *children = block = note.block(task_id)
@@ -543,6 +539,33 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
         note.replace(task_id, [line] + children)
     write_note(filepath, note)
     return True
+
+def _target_note(filepath: str, title: str, source_path: str, source: Note) -> Note:
+    """The note a task moves to. Two names may be links to one file, which is one note."""
+    if os.path.realpath(filepath) == os.path.realpath(source_path):
+        return source
+    return read_note(filepath) if os.path.exists(filepath) else new_note(title)
+
+def _write_move(source_path: str, source: Note, filepath: str, target: Note) -> None:
+    """Writes both notes of a move, first the one that gains the task: a crash in between
+    leaves it in both, never in none. An error puts the first one back."""
+    if target is source:
+        write_note(filepath, target)
+        return
+    before = None
+    if os.path.exists(filepath):
+        with open(filepath, "rb") as f:
+            before = f.read()
+    os.makedirs(os.path.dirname(filepath), exist_ok=True)
+    write_note(filepath, target)
+    try:
+        write_note(source_path, source)
+    except BaseException:
+        if before is None:
+            os.remove(filepath)
+        else:
+            write_atomic(filepath, before)
+        raise
 
 def _put_task(note: Note, task: Dict[str, Any], children: List[str]) -> None:
     """Writes a top-level task into its section of a note, renewing the IDs the note uses."""
@@ -655,13 +678,11 @@ def archive_task(project: str, task_id: str):
         task["completed"], task["completion_date"] = True, None
     task["completion_date"] = task["completion_date"] or date.today().isoformat()
     task["indent_level"] = 0  # archived on its own line, not under whatever is there
-    write_note(filepath, note)
 
-    os.makedirs(os.path.dirname(archive_filepath), exist_ok=True)
-    archive = read_note(archive_filepath) if os.path.exists(archive_filepath) else new_note(f"Archive - {project}")
+    archive = _target_note(archive_filepath, f"Archive - {project}", filepath, note)
     # Its line says which section it came from; the archive itself has one.
     archive.put([build_markdown_line(task)] + children)
-    write_note(archive_filepath, archive)
+    _write_move(filepath, note, archive_filepath, archive)
     return {"next_due": plan[0].isoformat() if plan else None}
 
 def get_archived_tasks() -> List[Dict[str, Any]]:
@@ -702,6 +723,8 @@ def unarchive_task(project: str, task_id: str) -> bool:
         return False
     task["completed"], task["completion_date"] = False, None
     children = archive.take(task_id)
-    write_note(archive_filepath, archive)
-    add_task_to_file(task, children)
+    filepath = project_file(project)
+    note = _target_note(filepath, project, archive_filepath, archive)
+    _put_task(note, task, children)
+    _write_move(archive_filepath, archive, filepath, note)
     return True
