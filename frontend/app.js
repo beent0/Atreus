@@ -466,7 +466,7 @@ const TAKEN = '\u2028';
 // The title with the gaps closed, and without the punctuation that joined only what was taken out.
 function tidyTitle(title) {
     return title
-        .replace(/^\s*(?:\u2028[.,;:!?)]*\s*)+/, '')
+        .replace(/^(?: *\u2028[.,;:!?)]*)+(?!\S)/, '')
         .replace(/[,;:\s]*(?:\u2028[,;:]*\s*)+$/, '')
         .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
         .replace(/\s+/g, ' ').trim();

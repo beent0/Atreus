@@ -16,7 +16,7 @@ test('# picks a project and @ adds a label', () => {
 
 test('a project is named by its last part, or with hyphens for spaces', () => {
     assert.deepStrictEqual(read('Stretch #health'), ['Stretch', 'Areas/Health', []]);
-    assert.deepStrictEqual(read('Book, #road-trip.'), ['Book, .', 'Road Trip', []]);
+    assert.deepStrictEqual(read('Book, #road-trip.'), ['Book.', 'Road Trip', []]);
 });
 
 test('a # word that names no project stays a label, as the file reads it', () => {
