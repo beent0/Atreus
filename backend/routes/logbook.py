@@ -12,9 +12,11 @@ class EntryModel(BaseModel):
     was: str = ""  # the text as the writer last read it
 
 @router.get("/api/logbook/{day}")
-def fetch_entry(day: str):
+def fetch_entry(day: str, done: bool = True):
+    """`done=false` leaves out the finished tasks, which take reading every note."""
     try:
-        return {"day": day, "text": logbook.read_entry(day), "done": logbook.finished_on(day)}
+        entry = {"day": day, "text": logbook.read_entry(day)}
+        return {**entry, "done": logbook.finished_on(day)} if done else entry
     except logbook.InvalidEntry as e:
         raise HTTPException(status_code=400, detail=str(e))
 

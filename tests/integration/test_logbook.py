@@ -98,6 +98,54 @@ def test_a_day_written_twice_by_hand_reads_as_one(client, note, write):
     assert note.read_text() == "## 2025-12-22\nBoth\n\n## 2025-12-23\nNext\n"
 
 
+@pytest.mark.parametrize("between", ["", "## Ideas\nmine\n\n"])
+def test_a_day_written_twice_in_a_row_can_be_saved(client, note, write, between):
+    note.write_text(f"# 2025\n\n## 2025-12-22\nMorning\n\n## 2025-12-22\nNoon\n\n{between}## 2025-12-22\nEvening\n")
+    write("All day", was="Morning\n\nNoon\n\nEvening")
+    assert note.read_text() == ("# 2025\n\n## 2025-12-22\nAll day\n\n" + between).rstrip() + "\n"
+    write("", was="All day")
+    assert note.read_text() == ("# 2025\n\n" + between).rstrip() + "\n"
+
+
+def test_a_byte_order_mark_hides_no_day(client, note, write):
+    note.write_bytes(b"\xef\xbb\xbf## 2025-12-22\nMine\n")
+    assert read(client)["text"] == "Mine"
+    write("Mine still", was="Mine")
+    write("Before", "2025-12-21")
+    assert note.read_text() == "\ufeff# 2025\n\n## 2025-12-21\nBefore\n\n## 2025-12-22\nMine still\n"
+
+
+def test_a_note_that_is_not_utf8_is_left_alone(client, note, write):
+    note.write_bytes(b"## 2025-12-22\n\xff\n")
+    response = client.get(f"/api/logbook/{DAY}")
+    assert (response.status_code, response.json()["detail"]) == (
+        400, "Logbook/2025.md is not UTF-8 text, so it is left alone")
+    write("Mine", expect=400)
+    assert note.read_bytes() == b"## 2025-12-22\n\xff\n"
+
+
+def test_an_unclosed_block_elsewhere_is_what_gets_the_blame(note, write):
+    note.write_text("## 2025-12-20\n```\nopen\n")
+    refused = write("```\ncode\n```", expect=400)["detail"]
+    assert refused == "Logbook/2025.md has a ``` block that is never closed. Close it there first"
+    assert "Leave out" in write("```\ncode", expect=400)["detail"]
+    write("Plain words")
+
+
+def test_text_that_is_no_text_is_refused(client, note):
+    response = client.put(f"/api/logbook/{DAY}", content='{"text": "\\ud800"}',
+                          headers={"content-type": "application/json"})
+    assert response.status_code == 400
+    assert not note.exists()
+
+
+def test_the_entry_alone_reads_no_tasks(client, monkeypatch, write):
+    from backend import logbook
+    write("Snow")
+    monkeypatch.setattr(logbook, "get_all_tasks", lambda: pytest.fail("read the vault"))
+    assert client.get(f"/api/logbook/{DAY}", params={"done": False}).json() == {"day": DAY, "text": "Snow"}
+
+
 def test_an_entry_changed_elsewhere_is_not_overwritten(client, note, write):
     note.write_text("## 2025-12-22\nWritten in Obsidian\n")
     write("Mine", was="", expect=409)

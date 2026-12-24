@@ -18,10 +18,11 @@ from backend.vault_parser import (FENCE, LOGBOOK_FOLDER, fenced_lines, get_all_t
 DAY = re.compile(r"[1-9]\d{3}-\d{2}-\d{2}")
 DAY_HEADING = re.compile(rf"##[ \t]+({DAY.pattern})\s*")
 HEADING = re.compile(r"##?(?:\s|$)")
+BOM = "\ufeff"  # some editors put one before the first line
 
 
 class InvalidEntry(ValueError):
-    """A day that cannot have an entry, or text that would not read back as it is."""
+    """Why an entry cannot be read or written, for the user to read."""
 
 
 class EntryChanged(Exception):
@@ -44,8 +45,11 @@ def note_file(day: str) -> str:
 def _read(path: str) -> str:
     if not os.path.exists(path):
         return ""
-    with open(path, encoding="utf-8", newline="") as f:  # keeps its line ends
-        return f.read()
+    try:
+        with open(path, encoding="utf-8", newline="") as f:  # keeps its line ends
+            return f.read()
+    except UnicodeDecodeError:
+        raise InvalidEntry(f"{LOGBOOK_FOLDER}/{os.path.basename(path)} is not UTF-8 text, so it is left alone")
 
 
 def _tidy(text: str) -> str:
@@ -55,6 +59,7 @@ def _tidy(text: str) -> str:
 
 def _spans(lines: List[str]) -> List[Tuple[str, int, int]]:
     """(day, heading, end) of each entry, in the order of the note."""
+    lines = [line.removeprefix(BOM) if i == 0 else line for i, line in enumerate(lines)]
     fenced = fenced_lines([line.rstrip("\r\n") for line in lines])
     marks = [i for i, line in enumerate(lines) if i not in fenced and HEADING.match(line)]
     found = []
@@ -86,19 +91,20 @@ def _replaced(content: str, day: str, text: str) -> str:
     body = text.replace("\n", newline) + newline
     spans = _spans(lines)
     here = [(start, end) for found, start, end in spans if found == day]
-    for start, end in reversed(here):  # from the end, so that the indexes before it stay right
-        if text and start == here[0][0]:
-            while end > start + 1 and not lines[end - 1].strip():
-                end -= 1  # the blank lines after it stay
-            if not lines[start].endswith("\n"):
-                lines[start] += newline
-            lines[start + 1:end] = [body]
-            continue
-        was_last = end == len(lines)
+    for start, end in reversed(here[1:] if text else here):  # from the end, so the indexes before it stay right
+        was_last = end >= len(lines)
         del lines[start:end]
         while was_last and lines and not lines[-1].strip():
             lines.pop()
-    if text and not here:
+    if text and here:
+        start, end = here[0]
+        end = min(end, len(lines))
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1  # the blank lines after it stay
+        if not lines[start].endswith("\n"):
+            lines[start] += newline
+        lines[start + 1:end] = [body]
+    elif text:
         earlier = [end for found, _, end in spans if found < day]
         later = [start for found, start, _ in spans if found > day]
         place = earlier[-1] if earlier else later[0] if later else len(lines)
@@ -124,7 +130,12 @@ def write_entry(day: str, text: str, was: str) -> str:
     if day > (date.today() + timedelta(days=1)).isoformat():
         raise InvalidEntry("That day has not come yet")
     text = _tidy(text.replace("\r\n", "\n").replace("\r", "\n"))
-    content = _read(path)
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise InvalidEntry("It holds half of a character: type that one again")
+    whole = _read(path)
+    content = whole.removeprefix(BOM)
     entries = _entries(content)
     if entries.get(day, "") != _tidy(was):
         raise EntryChanged("This entry was changed somewhere else")
@@ -134,10 +145,12 @@ def write_entry(day: str, text: str, was: str) -> str:
     expected = {**entries, day: text}
     if not text:
         del expected[day]
-    if _has_open_fence(text) or _entries(new) != expected:
-        raise InvalidEntry("Leave out lines that start with # or ##, and close every ``` block")
+    if _entries(new) != expected or _has_open_fence(text):
+        if text and (_has_open_fence(text) or _entries(f"## {day}\n{text}\n") != {day: text}):
+            raise InvalidEntry("Leave out lines that start with # or ##, and close every ``` block")
+        raise InvalidEntry(f"{LOGBOOK_FOLDER}/{day[:4]}.md has a ``` block that is never closed. Close it there first")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    write_atomic(path, new)
+    write_atomic(path, BOM + new if whole.startswith(BOM) else new)
     return text
 
 
