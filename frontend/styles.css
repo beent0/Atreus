@@ -3396,7 +3396,9 @@ body {
 .logbook-days .btn-icon:disabled { opacity: 0.35; cursor: default; }
 #logbook-modal .modal-header { padding: 12px 12px 12px 24px; gap: 8px; }
 #logbook-modal .modal-header h3 { font-size: 20px; }
+@media (max-width: 576px) { #logbook-modal .modal-header h3 { font-size: 18px; } }
 #logbook-input-text { field-sizing: content; min-height: 84px; max-height: 40vh; resize: vertical; line-height: 1.5; }
+#logbook-form .form-control::placeholder { color: var(--text-muted); opacity: 1; }
 .logbook-done { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .logbook-done h4 { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
 .logbook-done ul { padding-left: 18px; overflow-wrap: anywhere; }

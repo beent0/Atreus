@@ -21,12 +21,12 @@ test('until 04:00 it asks about the day before', () => {
 
 test('the lesson is the last line of an entry', () => {
     const entry = 'Built the Year.\n\nLesson:: Name the big thing first.';
-    assert.deepEqual(plain(app.splitEntry(entry)), { text: 'Built the Year.', lesson: 'Name the big thing first.' });
+    assert.deepEqual(plain(app.splitEntry(entry)), { text: 'Built the Year.', lesson: 'Name the big thing first.', gap: '\n\n' });
     assert.equal(app.joinEntry('Built the Year.\n', ' Name the big thing first. '), entry);
-    assert.deepEqual(plain(app.splitEntry('Lesson:: Rest')), { text: '', lesson: 'Rest' });
+    assert.deepEqual(plain(app.splitEntry('Lesson:: Rest')), { text: '', lesson: 'Rest', gap: '\n\n' });
     assert.equal(app.joinEntry('', 'Rest'), 'Lesson:: Rest');
     const inside = 'Lesson:: first\nand more';
-    assert.deepEqual(plain(app.splitEntry(inside)), { text: inside, lesson: '' });
+    assert.deepEqual(plain(app.splitEntry(inside)), { text: inside, lesson: '', gap: '\n\n' });
     assert.equal(app.joinEntry(' \n', ' '), '');
 });
 
@@ -34,4 +34,14 @@ test('the line shows the start of the entry', () => {
     assert.equal(app.firstLine('\nSnow all day.\nMore'), 'Snow all day.');
     assert.equal(app.firstLine('Lesson:: Rest'), 'Rest');
     assert.equal(app.firstLine(''), '');
+});
+
+test('a lesson keeps the space above it', () => {
+    const { text, lesson, gap } = app.splitEntry('Snow\nLesson:: Rest');
+    assert.equal(app.joinEntry(`${text}!`, lesson, gap), 'Snow!\nLesson:: Rest');
+});
+
+test('a day is named short, and its year only if it is another', () => {
+    assert.equal(app.logbookDate('2026-12-22', '2026-12-24'), 'Tue 22 Dec');
+    assert.equal(app.logbookDate('2025-09-03', '2026-12-24'), 'Wed 3 Sep 2025');
 });

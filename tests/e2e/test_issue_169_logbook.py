@@ -50,7 +50,7 @@ def test_it_asks_in_the_evening_and_shows_the_first_line(today, server):
     expect(page.get_by_text("All Clear!")).to_be_visible()
     expect(line(page)).to_have_text("What happened?")
     sheet(page)
-    expect(page.locator("#logbook-date")).to_have_text("Tuesday 22 December 2026")
+    expect(page.locator("#logbook-date")).to_have_text("Tue 22 Dec")
     text(page).fill("Built the Year.\nIt snowed.")
     page.get_by_label("Lesson, if there was one").fill("Name the big thing first.")
     page.click("#logbook-form [type=submit]")
@@ -81,9 +81,9 @@ def test_after_midnight_it_is_about_the_day_before(today):
     page = today(NIGHT)
     expect(line(page)).to_have_text("What happened?")
     sheet(page)
-    expect(page.locator("#logbook-date")).to_have_text("Tuesday 22 December 2026")
+    expect(page.locator("#logbook-date")).to_have_text("Tue 22 Dec")
     page.click("#logbook-next")
-    expect(page.locator("#logbook-date")).to_have_text("Wednesday 23 December 2026")
+    expect(page.locator("#logbook-date")).to_have_text("Wed 23 Dec")
     expect(page.locator("#logbook-next")).to_be_disabled()
 
 
@@ -114,10 +114,10 @@ def test_a_draft_outlives_a_reload_and_turning_the_page(today, server):
     page.click("#logbook-prev")
     expect(text(page)).to_have_value("")
     page.keyboard.press("Escape")
-    expect(line(page)).to_have_text("Not saved yet: Half a thought")
+    expect(line(page)).to_have_text("Not saved yet (Tue 22 Dec): Half a thought")
     page.wait_for_function("!history.state?.overlay && !steppingBack")
     page.reload()
-    expect(line(page)).to_have_text("Not saved yet: Half a thought")
+    expect(line(page)).to_have_text("Not saved yet (Tue 22 Dec): Half a thought")
     sheet(page)
     expect(text(page)).to_have_value("Half a thought")
     page.click("text=Discard changes")
@@ -189,3 +189,152 @@ def test_on_a_phone(today):
         size = page.locator(control).bounding_box()
         assert size["height"] >= 44 and size["width"] >= 44, control
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def asks(page, answer):
+    """Records the questions asked, and answers them all the same."""
+    page.evaluate("answer => { window.asked = []; window.confirm = m => { asked.push(m); return answer; }; }", answer)
+
+
+def another_tab(page, server):
+    tab = page.context.new_page()
+    tab.clock.set_fixed_time(EVENING)
+    tab.goto(server.url)
+    tab.evaluate("switchView('today')")
+    expect(tab.locator("#logbook-line")).to_be_visible()
+    return tab
+
+
+def test_a_second_tab_does_not_replace_the_draft_of_the_first(today, server):
+    first = today()
+    second = another_tab(first, server)
+    sheet(first)
+    sheet(second)
+    text(first).fill("From the first tab")
+    text(second).fill("From the second tab")
+    asks(second, False)
+    second.keyboard.press("Escape")
+    assert second.evaluate("asked") == ["Discard your unsaved changes?"]
+    expect(text(second)).to_have_value("From the second tab")
+    second.click("#logbook-prev")
+    assert second.evaluate("asked.length") == 2
+    expect(text(second)).to_have_value("From the second tab")
+    first.keyboard.press("Escape")
+    expect(line(first)).to_have_text("Not saved yet (Tue 22 Dec): From the first tab")
+    # Saving removes only the draft of what was saved
+    second.click("#logbook-form [type=submit]")
+    expect(second.locator("#logbook-modal")).to_be_hidden()
+    assert "From the second tab" in note(server)
+    expect(line(second)).to_have_text("Not saved yet (Tue 22 Dec): From the first tab")
+
+
+def test_a_refused_save_keeps_the_text_as_a_draft(today, server):
+    page = today()
+    sheet(page)
+    text(page).fill("# Big")
+    page.evaluate("localStorage.clear()")
+    page.click("#logbook-form [type=submit]")
+    expect(page.locator("#logbook-form-error")).to_contain_text("Could not save")
+    page.keyboard.press("Escape")
+    expect(line(page)).to_have_text("Not saved yet (Tue 22 Dec): # Big")
+
+
+def test_text_that_cannot_be_kept_is_asked_about(today):
+    page = today()
+    sheet(page)
+    page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('q', 'QuotaExceededError'); }; }")
+    text(page).fill("Precious")
+    asks(page, False)
+    page.keyboard.press("Escape")
+    page.click("#logbook-prev")
+    page.go_back()
+    page.wait_for_function("asked.length === 3")
+    expect(text(page)).to_have_value("Precious")
+
+
+def test_a_running_save_cannot_be_discarded(today, server):
+    page = today()
+    sheet(page)
+    text(page).fill("Precious")
+    held = []
+    page.route("**/api/logbook/*", lambda route: held.append(route) if route.request.method == "PUT" else route.continue_())
+    page.click("#logbook-form [type=submit]")
+    expect(page.locator("#logbook-discard")).to_be_disabled()
+    asks(page, True)
+    page.evaluate("discardLogbookDraft()")
+    assert page.evaluate("asked") == []
+    eventually(page, lambda: held)
+    held[0].abort()
+    expect(page.locator("#logbook-form-error")).to_contain_text("Could not save")
+    expect(text(page)).to_have_value("Precious")
+    expect(page.locator("#logbook-discard")).to_be_enabled()
+
+
+@pytest.mark.parametrize("hour", [9, 19])
+def test_a_draft_of_an_earlier_day_stays_in_sight(today, server, hour):
+    page = today()
+    sheet(page)
+    text(page).fill("Half a thought")
+    page.keyboard.press("Escape")
+    page.clock.set_fixed_time(datetime(2026, 12, 23, hour, tzinfo=timezone.utc))
+    page.evaluate("syncAllData()")
+    expect(line(page)).to_have_text("Not saved yet (Tue 22 Dec): Half a thought")
+    sheet(page)
+    expect(page.locator("#logbook-date")).to_have_text("Tue 22 Dec")
+    page.click("#logbook-form [type=submit]")
+    expect(line(page)).to_have_text("Logbook" if hour == 9 else "What happened?")
+
+
+def test_the_focus_returns_to_the_line(today):
+    page = today()
+    for leave in ("Escape", "Control+Enter"):
+        page.locator("#logbook-line").press("Enter")
+        expect(text(page)).to_be_focused()
+        text(page).fill("Snow")
+        page.keyboard.press(leave)
+        expect(page.locator("#logbook-line")).to_be_focused()
+
+
+def test_the_focus_stays_in_the_sheet_when_an_arrow_ends(today):
+    page = today()
+    sheet(page)
+    page.click("#logbook-prev")
+    page.locator("#logbook-next").press("Enter")
+    expect(page.locator("#logbook-next")).to_be_disabled()
+    expect(page.locator("#logbook-prev")).to_be_focused()
+
+
+def test_another_year_is_named(today):
+    page = today(datetime(2026, 1, 1, 19, tzinfo=timezone.utc))
+    sheet(page)
+    page.click("#logbook-prev")
+    expect(page.locator("#logbook-date")).to_have_text("Wed 31 Dec 2025")
+
+
+def test_a_note_that_cannot_be_read_is_named(today, server):
+    (server.vault / "Logbook").mkdir()
+    page = today()
+    (server.vault / "Logbook/2026.md").write_bytes(b"## 2026-12-22\n\xff\n")
+    page.click("#logbook-line")
+    expect(page.locator("#logbook-form-error")).to_have_text("Logbook/2026.md is not UTF-8 text, so it is left alone")
+
+
+def test_a_tight_lesson_stays_tight(today, server):
+    write_note(server, "## 2026-12-22\nSnow\nLesson:: Rest\n")
+    page = today()
+    sheet(page)
+    text(page).fill("More snow")
+    page.click("#logbook-form [type=submit]")
+    expect(page.locator("#logbook-modal")).to_be_hidden()
+    assert note(server) == "## 2026-12-22\nMore snow\nLesson:: Rest\n"
+
+
+def test_on_a_phone_the_day_is_one_line(today):
+    page = today(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True,
+                 now=datetime(2026, 1, 1, 19, tzinfo=timezone.utc))
+    page.tap("#logbook-line")
+    page.tap("#logbook-prev")
+    expect(page.locator("#logbook-date")).to_have_text("Wed 31 Dec 2025")
+    assert page.locator("#logbook-date").bounding_box()["height"] < 36
+    colour = "getComputedStyle(document.querySelector('#logbook-input-text'), '::placeholder').color"
+    assert page.evaluate(colour) == "rgb(147, 169, 182)"
