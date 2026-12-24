@@ -19,6 +19,29 @@ test('a refusal in words is kept, without its wrapped status', () => {
     assert.equal(app.whyRefused({ detail: '400: disk full' }), 'disk full');
 });
 
+test('a 422 about the whole body names no field', () => {
+    const said = app.whyRefused({ detail: [{ type: 'missing', loc: ['body'], msg: 'Field required', input: null }] });
+    assert.match(said, /\(Field required\)/);
+});
+
+test('a list of an unexpected shape never throws', () => {
+    const odd = [null, 'too old', 7, {}, { loc: 'body', msg: 'Bad' }, { loc: null, msg: 'Worse' },
+        { loc: ['body', 'name'], msg: { a: 1 } }, { loc: ['body', null, {}, 'x'], msg: 'Odd' }];
+    assert.match(app.whyRefused({ detail: odd }), /\(too old; Bad; Worse; name: not accepted; x: Odd\)/);
+    for (const detail of [[], [null], [{}]]) {
+        const said = app.whyRefused({ detail });
+        assert.match(said, /did not accept what was sent\. The app/);
+    }
+});
+
+test('a very long reason is cut, and still suggests a version mismatch', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ loc: ['body', `field${i}`], msg: 'Field required' }));
+    const said = app.whyRefused({ detail: many });
+    assert.ok(said.length < 700);
+    assert.match(said, /…\)\. The app and the server may be different versions$/);
+    assert.ok(app.whyRefused({ detail: 'x'.repeat(5000) }).length <= 501);
+});
+
 test('an answer with no reason still reads as a sentence', () => {
     for (const result of [{}, { detail: '' }, { detail: { a: 1 } }, null]) {
         assert.equal(app.whyRefused(result), 'the server refused it');

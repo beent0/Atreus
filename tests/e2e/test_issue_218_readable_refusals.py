@@ -64,3 +64,16 @@ def test_the_assistant_and_the_sign_in_say_it_too(phone):
     refuse(phone, "**/api/auth/login")
     phone.evaluate("showSignIn(); signIn(new Event('submit'))")
     expect(phone.locator("#sign-in-error")).to_contain_text("daily_goal: Field required")
+
+
+@pytest.mark.parametrize("answer", [
+    lambda route: route.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>"),
+    lambda route: route.fulfill(status=500, body=""),
+    lambda route: route.abort(),
+], ids=["html", "empty", "no connection"])
+def test_a_template_not_saved_is_never_silent(page, answer):
+    page.route("**/api/templates/export", answer)
+    page.evaluate("switchView('project', 'Inbox'); state.activeProject = 'Inbox'")
+    with page.expect_event("dialog") as said:
+        page.evaluate("() => { document.getElementById('btn-export-template').click() }")
+    assert said.value.message.startswith("The template was not saved: the server")

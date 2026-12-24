@@ -230,15 +230,27 @@ function hideSyncBanner() {
 const SAVE_TIMEOUT_MS = 20000;
 
 // Why the server refused, in words. A 422 lists the fields it did not accept, as a server of
-// another version does (#218).
+// another version does (#218). It takes an answer of any shape.
+const REASON_LENGTH = 500;
+const shorten = text => text.length > REASON_LENGTH ? `${text.slice(0, REASON_LENGTH)}…` : text;
+
 function whyRefused(result) {
     const detail = result?.detail;
     if (Array.isArray(detail)) {
-        const fields = detail.map(({ loc = [], msg }) => `${loc.slice(1).join('.')}: ${msg}`).join('; ');
-        return `the server did not accept what was sent (${fields}). The app and the server may be different versions`;
+        const fields = shorten(detail.map(refusedField).filter(Boolean).join('; '));
+        return `the server did not accept what was sent${fields && ` (${fields})`}. The app and the server may be different versions`;
     }
     // The server wraps some refusals as "400: …".
-    return (typeof detail === 'string' && detail.replace(/^\d{3}: /, '')) || 'the server refused it';
+    return (typeof detail === 'string' && shorten(detail.replace(/^\d{3}: /, ''))) || 'the server refused it';
+}
+
+// One entry of a 422, `{loc: ['body', field…], msg}`. With no field it is about the whole body.
+function refusedField(entry) {
+    if (typeof entry === 'string') return entry;
+    const path = Array.isArray(entry?.loc) ? entry.loc.slice(1) : [];
+    const field = path.filter(part => ['string', 'number'].includes(typeof part)).join('.');
+    const said = typeof entry?.msg === 'string' ? entry.msg : field && 'not accepted';
+    return field ? `${field}: ${said}` : said;
 }
 
 // `keepalive` lets the request outlive a page that is closing.
@@ -4020,21 +4032,9 @@ function setupEventListeners() {
         if (!state.activeProject) return;
         await finishDeletions();
         
-        try {
-            const res = await fetch(`${API_BASE}/templates/export`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ project_name: state.activeProject })
-            });
-            const result = await res.json();
-            if (result.status === 'success') {
-                alert(`Exported "${state.activeProject}.md" project template to templates/ folder! (Staged as clean checklist template).`);
-            } else {
-                alert("The template was not saved: " + whyRefused(result));
-            }
-        } catch (err) {
-            console.error(err);
-        }
+        const result = await sendChange('/templates/export', { project_name: state.activeProject });
+        alert(result.error ? `The template was not saved: ${result.error}`
+            : `Exported "${state.activeProject}.md" project template to templates/ folder! (Staged as clean checklist template).`);
     };
     
     // Setup Eisenhower Matrix drop zones
