@@ -76,12 +76,21 @@ def indent_of(line: str) -> int:
 # Any other mark needs a space after it, or a link such as "- [a](url)" would be a task.
 CHECKBOX = re.compile(r"\s*- \[(?:[ xXvV]\]|.\](?=\s|$))")
 
+# An H2 or H3 is a section, and an H1 only ends the one above it. "#tag" is text.
+H1 = re.compile(r"#(?:[ \t]|$)")
+SECTION_HEADING = re.compile(r"##(#?)(?:[ \t]|$)")
+
 def is_checkbox(line: str) -> bool:
     return CHECKBOX.match(line) is not None
 
 def prefix_of(line: str) -> str:
     """A line's indentation, spaces or tabs, to write it back as it was."""
     return line[:len(line) - len(line.lstrip())]
+
+def outdent(lines: List[str], prefix: str) -> List[str]:
+    """Lines from under a task indented by `prefix`, as they are under a top-level one."""
+    return [line[len(prefix):] if line.startswith(prefix)
+            else " " * max(indent_of(line) - indent_of(prefix), 0) + line.lstrip() for line in lines]
 
 def one_line(text: str) -> str:
     """Text with its line breaks as spaces: the rest would be read as other lines of the note."""
@@ -306,7 +315,11 @@ class Note:
         """(index, name) of each H2 and H3."""
         fenced = fenced_lines(self.lines)
         return [(i, line.lstrip("#").strip()) for i, line in enumerate(self.lines)
-                if line.startswith(("## ", "### ")) and i not in fenced]
+                if SECTION_HEADING.match(line) and i not in fenced]
+
+    def _h1s(self) -> List[int]:
+        fenced = fenced_lines(self.lines)
+        return [i for i, line in enumerate(self.lines) if H1.match(line) and i not in fenced]
 
     def tasks(self, project: str, keep_subtask_sections: bool = False) -> List[Dict[str, Any]]:
         """Every task, in order. A subtask is in its parent's section; with
@@ -314,7 +327,7 @@ class Note:
         found = []
         above = []  # the tasks the next line may be under
         last = None  # the task it would be a comment of
-        headings = dict(self.headings())
+        headings = {**dict.fromkeys(self._h1s(), "Default"), **dict(self.headings())}
         fenced = fenced_lines(self.lines)
         current_section = "Default"
         for i, line in enumerate(self.lines):
@@ -353,8 +366,10 @@ class Note:
         fenced = fenced_lines(self.lines)
         start = next((i for i, line in enumerate(self.lines)
                       if i not in fenced and is_checkbox(line) and id_on(line) == task_id), None)
-        if start is None:
-            return None
+        return None if start is None else (start, self._block_end(start, fenced))
+
+    def _block_end(self, start: int, fenced: Dict[int, int]) -> int:
+        """Where the block of the task on line `start` ends (exclusive)."""
         end = i = start + 1
         while i < len(self.lines):
             # Blank lines belong to the block only if more of it follows.
@@ -365,7 +380,7 @@ class Note:
                 i = fenced.get(i, i)
                 end = i + 1
             i += 1
-        return start, end
+        return end
 
     def block(self, task_id: str) -> Optional[List[str]]:
         """A task's line and the lines under it, or None if there is no such task."""
@@ -422,15 +437,8 @@ class Note:
         """Removes a task's block, or puts `replacement` there. Returns the lines that were
         under the task, indented as under a top-level one."""
         line, *children = self.block(task_id)
-        prefix = prefix_of(line)
-
-        def outdent(child):
-            if child.startswith(prefix):
-                return child[len(prefix):]
-            return " " * max(indent_of(child) - indent_of(prefix), 0) + child.lstrip()
-
         self.replace(task_id, replacement)
-        return [outdent(child) for child in children]
+        return outdent(children, prefix_of(line))
 
     def put(self, block: List[str], section: str = "Default") -> None:
         """Writes a top-level task's block first in a section, which is made if need be."""
@@ -494,8 +502,7 @@ class Note:
         if index is None:
             return False
         new = one_line(new)
-        level = "###" if self.lines[index].startswith("### ") else "##"
-        self.lines[index] = f"{level} {new}"
+        self.lines[index] = f"##{SECTION_HEADING.match(self.lines[index])[1]} {new}"
         # Task lines repeat their section, which would otherwise keep the old name.
         # Also the unescaped form, as written before "]" was escaped.
         fenced = fenced_lines(self.lines)
@@ -506,11 +513,42 @@ class Note:
         return True
 
     def delete_section(self, name: str) -> bool:
-        """Removes a heading and everything up to the next one."""
+        """Removes the first heading of that name with the text up to the next H1, H2 or H3, and
+        the tasks that `tasks` reads in the section, wherever they are. A later heading of the
+        name goes only if no text is left under it. A task under the heading whose tag puts it
+        in another section stays."""
         found = self.headings()
-        start = next((i for i, heading in found if heading == name), None)
-        if start is None:
+        starts = [i for i, heading in found if heading == name]
+        if not starts:
             return False
-        end = next((i for i, _ in found if i > start), len(self.lines))
-        del self.lines[start:end]
+        ends = sorted([i for i, _ in found] + self._h1s() + [len(self.lines)])
+        spans = [range(start, next(end for end in ends if end > start)) for start in starts]
+        under = {i for span in spans for i in span}
+        gone, kept = set(spans[0]), []
+        fenced = fenced_lines(self.lines)
+        i = 0
+        while i < len(self.lines):
+            if i in fenced or not is_checkbox(self.lines[i]):
+                i += 1
+                continue
+            block = range(i, self._block_end(i, fenced))
+            tag = read_task_line(self.lines[i])["section"]
+            if tag == name or (not tag and i in under):
+                gone.update(block)
+            elif i in under:
+                gone.difference_update(block)
+                kept.append(block)
+            i = block.stop
+        staying = {i for block in kept for i in block}
+        for span in spans[1:]:
+            if not any(self.lines[i].strip() for i in span[1:] if i not in gone and i not in staying):
+                gone.update(i for i in span if i not in staying)
+        for block in kept:
+            prefix = prefix_of(self.lines[block.start])
+            heading = max(start for start in starts if start < block.start)
+            if prefix and heading in gone:  # it could become a subtask of the task now above it
+                lines = self.lines[block.start:block.stop]
+                self.lines[block.start:block.stop] = [
+                    Line(new, getattr(old, "end", "")) for new, old in zip(outdent(lines, prefix), lines)]
+        self.lines = [line for i, line in enumerate(self.lines) if i not in gone]
         return True

@@ -25,8 +25,8 @@ sources:
 | `GET, POST /api/projects` | List, create |
 | `DELETE /api/projects?name=` | Delete the project and its tasks |
 | `DELETE /api/projects/{name}` | The same, for names without `/` |
-| `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename |
-| `DELETE /api/projects/{name}/sections/{section}` | Delete, along with its tasks |
+| `GET, POST, PUT /api/projects/{name}/sections` | List, create, rename (400 if either name is blank) |
+| `DELETE /api/projects/{name}/sections/{section}` | Delete, along with its tasks and the other text under its heading ([[Markdown Storage#Behaviour]]); 400 for a blank name |
 
 Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. A project name from a path, query or request body is rejected with 400 if it could leave the vault ([[Markdown Storage#Project names]]). Creating a project, also from a template, is refused with 400 if a part of its name starts with a dot, as it would not be listed.
 
