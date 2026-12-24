@@ -23,7 +23,7 @@ from backend.origins import SAFE_METHODS
 from backend.vault_parser import get_vault_path, is_note, vault_lock
 
 router = APIRouter()
-status = SimpleNamespace(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None)
+status = SimpleNamespace(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None)
 
 DB_ENTRY = ".atreus/activity.db"  # settings and activity inside a backup, never restored into the vault
 LEFTOVER = re.compile(r"\.atreus-[0-9a-f]{16}\.tmp")  # as write_atomic names them
@@ -126,7 +126,13 @@ def _same(file: str, zipf: zipfile.ZipFile, name: str) -> bool:
 
 def convert(path: str, back_up, wrote: str = None):
     """Converts what is known to be older. Raises if the vault cannot be written."""
-    notices = convert_vault(path, back_up, force=wrote == "all")
+    made = []
+    try:
+        notices = convert_vault(path, back_up and (lambda **kind: made.append(back_up(**kind))), force=wrote == "all")
+    except Exception:
+        if made and status.backups and EVERY in read_list(path):  # no note was changed yet, and the next try makes its own
+            os.remove(os.path.join(status.backups, made[0]))
+        raise
     lines = ask_about_older_lines(path, True if wrote == "some" else None)
     for notice in notices:
         print(notice)
@@ -157,7 +163,7 @@ def at_start(templates: str, backups: str, back_up):
             print(f"Task lines from an older version are not converted: {e!r}")
             status.blocked = reason(e)
 
-    status.unfinished, status.retry, status.back_up = [], vault, back_up
+    status.unfinished, status.retry, status.back_up, status.backups = [], vault, back_up, backups
     vault()
     try:
         remove_leftovers(backups)

@@ -22,7 +22,7 @@ not_as_root = pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywh
 @pytest.fixture(autouse=True)
 def fresh_status():
     yield
-    upgrade.status.__dict__.update(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None)
+    upgrade.status.__dict__.update(path=None, unfinished=[], blocked=None, notices=[], lines=[], retry=None, back_up=None, backups=None)
 
 
 @pytest.fixture
@@ -393,3 +393,30 @@ def test_a_kill_before_restored_notes_are_converted(app_dirs, start, client, mon
     assert note(app_dirs) == NEW
     assert note(app_dirs, name="Z.md") == (NEW if at == "conversion" else TYPED)
     assert start()["notices"] == []
+
+
+@pytest.mark.parametrize("failing", ["the list", "the folder"])
+def test_starts_that_fail_right_after_the_zip_leave_none_behind(app_dirs, start, monkeypatch, failing):
+    note(app_dirs, OLD)
+    write, makedirs = field_markers.write_atomic, os.makedirs
+
+    def no_list(path, content, *args, **kwargs):
+        if failing == "the list" and pre_fields(app_dirs):
+            raise OSError(28, "No space left on device")
+        write(path, content, *args, **kwargs)
+
+    def no_folder(path, *args, **kwargs):
+        if failing == "the folder" and str(path).endswith(field_markers.ORIGINALS):
+            raise OSError(28, "No space left on device")
+        makedirs(path, *args, **kwargs)
+    monkeypatch.setattr(field_markers, "write_atomic", no_list)
+    monkeypatch.setattr(field_markers.os, "makedirs", no_folder)
+    for _ in range(4):
+        assert start()["blocked"]
+        assert note(app_dirs) == OLD
+    assert len(pre_fields(app_dirs)) <= 1
+    monkeypatch.setattr(field_markers, "write_atomic", write)
+    monkeypatch.setattr(field_markers.os, "makedirs", makedirs)
+    start()
+    assert note(app_dirs) == NEW
+    assert len(pre_fields(app_dirs)) == 1
