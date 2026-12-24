@@ -182,6 +182,6 @@ def test_converting_older_task_lines_leaves_the_logbook_alone(vault):
 
 
 def test_the_assistant_does_not_read_it(write):
-    from backend import main
+    from backend.routes import assistant
     write("Something private", date.today().isoformat())
-    assert "Something private" not in main.build_assistant_system_prompt()
+    assert "Something private" not in assistant.build_assistant_system_prompt()

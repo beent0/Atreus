@@ -4,6 +4,7 @@ tags: [architecture]
 sources:
   - backend/year_plan.py
   - backend/main.py
+  - backend/routes/year.py
 ---
 
 # Year note

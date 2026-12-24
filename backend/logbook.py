@@ -10,10 +10,7 @@ Everything else in the note is left as it is written.
 import os
 import re
 from datetime import date, timedelta
-from typing import Any, Callable, Dict, List, Tuple
-
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from typing import Any, Dict, List, Tuple
 
 from backend.vault_parser import (FENCE, LOGBOOK_FOLDER, fenced_lines, get_all_tasks, get_archived_tasks,
                                   get_vault_path, one_writer, write_atomic)
@@ -148,33 +145,3 @@ def finished_on(day: str) -> List[Dict[str, Any]]:
     """The tasks finished on a day, archived or still in their note."""
     return [{"id": task["id"], "title": task["title"]} for task in get_archived_tasks() + get_all_tasks()
             if task["completed"] and task.get("completion_date") == day]
-
-
-class EntryModel(BaseModel):
-    text: str
-    was: str = ""  # the text as the writer last read it
-
-
-def routes(changed: Callable[[], None]) -> APIRouter:
-    """`changed` is called after every write."""
-    router = APIRouter()
-
-    @router.get("/api/logbook/{day}")
-    def fetch_entry(day: str):
-        try:
-            return {"day": day, "text": read_entry(day), "done": finished_on(day)}
-        except InvalidEntry as e:
-            raise HTTPException(status_code=400, detail=str(e))
-
-    @router.put("/api/logbook/{day}")
-    def save_entry(day: str, entry: EntryModel):
-        try:
-            text = write_entry(day, entry.text, entry.was)
-        except InvalidEntry as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        except EntryChanged as e:
-            raise HTTPException(status_code=409, detail=str(e))
-        changed()
-        return {"status": "success", "day": day, "text": text}
-
-    return router

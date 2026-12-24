@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from backend import activity_db, main, vault_parser
+from backend import activity_db, paths, vault_parser
 
 
 @pytest.fixture
@@ -12,7 +12,7 @@ def app(app_dirs, monkeypatch):
     """The Atreus folder, beside the test vaults rather than around them."""
     path = app_dirs.root / "app"
     path.mkdir()
-    monkeypatch.setattr(main, "__file__", str(path / "backend" / "main.py"))
+    monkeypatch.setattr(paths, "APP_DIR", str(path))
     # The default vault is found from here; never let it be the real one.
     monkeypatch.setattr(vault_parser, "__file__", str(path / "backend" / "vault_parser.py"))
     return path
@@ -70,7 +70,7 @@ def test_the_home_folder_is_refused(client, stored_vault, home):
 def test_the_app_folder_and_its_ancestors_are_refused(client, stored_vault, app_dirs, monkeypatch):
     app = app_dirs.root / "outer" / "app"
     app.mkdir(parents=True)
-    monkeypatch.setattr(main, "__file__", str(app / "backend" / "main.py"))
+    monkeypatch.setattr(paths, "APP_DIR", str(app))
     assert_refused(client, app, stored_vault)
     assert_refused(client, app.parent, stored_vault)
 

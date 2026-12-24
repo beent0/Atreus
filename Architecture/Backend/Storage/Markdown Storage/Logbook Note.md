@@ -3,6 +3,7 @@ level: 5
 tags: [architecture]
 sources:
   - backend/logbook.py
+  - backend/routes/logbook.py
   - backend/vault_parser.py
   - backend/field_markers.py
 ---
@@ -35,7 +36,7 @@ Lesson:: Name the big thing first.
 | `GET /api/logbook/{day}` | `text`, empty if there is no entry, and `done`, the tasks finished that day |
 | `PUT /api/logbook/{day}` | Saves `text` over `was` |
 
-`main.py` includes them with `logbook.routes`. Entries are not in the activity log, and the assistant does not see them.
+Entries are not in the activity log, and the assistant does not see them.
 
 Related: [[Logbook]], [[Year Note]]
 
