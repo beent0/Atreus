@@ -44,7 +44,17 @@ A dashboard at another address or port that shows Atreus inside its own page mus
 ```sh
 docker compose pull && docker compose up -d
 ```
-Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top.
+Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top. While it says it is read-only, do not edit notes in Obsidian.
+
+Keep the same `TZ` ([Timezone](#timezone)) across the update, and one `data` folder per vault: it remembers what was done to the vault it was used with.
+
+If dates still show as emoji in titles, stop Atreus, delete `data/vault/.atreus-fields` and start it:
+```sh
+docker compose stop
+rm data/vault/.atreus-fields   # with sudo if the files are root's
+docker compose start
+```
+All remaining date and priority emoji become fields, including ones you typed as text.
 
 An address set in Settings on an install without sign-in is no longer used: replace your `docker-compose.yml` with the new one and set `OLLAMA_URL` (see [AI assistant](#ai-assistant-optional)).
 

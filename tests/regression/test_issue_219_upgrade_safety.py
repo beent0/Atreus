@@ -162,7 +162,7 @@ def test_lines_1_2_added_to_converted_notes_are_asked_about(app_dirs, start):
 
     start(lambda client: reply(client, True).raise_for_status())
     assert "- [ ] Added in 1.2 [due:: 2026-05-05] ^n" in note(app_dirs)
-    assert len(pre_fields(app_dirs)) == 2
+    assert len(pre_fields(app_dirs)) == 1 and len(list(app_dirs.backups.glob("pre_answer_*.zip"))) == 1
     assert start()["count"] == 0
 
 
@@ -726,7 +726,8 @@ def test_the_zip_made_before_an_answer_brings_the_question_back(app_dirs, start,
 
     def answering(client):
         reply(client, convert).raise_for_status()
-        [made] = set(pre_fields(app_dirs)) - set(had)
+        [made] = app_dirs.backups.glob("pre_answer_*.zip")
+        assert pre_fields(app_dirs) == had  # the way back to the older version stays the newest
         client.post("/api/backups/restore", json={"filename": made.name}).raise_for_status()
         assert client.get("/api/older-lines").json()["lines"] == [ADDED]
     start(answering)

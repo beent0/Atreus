@@ -229,7 +229,7 @@ def _answer(convert_them: bool):
     """Only what was asked about is converted: elsewhere an emoji is text."""
     if status.lines:
         path = get_vault_path()
-        status.back_up(prefix="pre_fields_")  # the record in it says "asked", so restoring it asks again
+        status.back_up(prefix="pre_answer_")  # the record in it says "asked", so restoring it asks again
         if convert_them:
             convert(path, None, "all")
         else:

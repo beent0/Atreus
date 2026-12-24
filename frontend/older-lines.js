@@ -27,7 +27,7 @@ function renderOlderLines({ blocked, notices, lines, count, retry }) {
         html = `<strong>An older version of Atreus may have changed this vault.</strong> It read emoji such as 📅 and ⭐
             as dates and priorities; this version reads them as text. Which are these ${count} task
             ${count === 1 ? 'line' : 'lines'}? Your answer applies to every line listed. A backup of the vault is made
-            first: to undo, restore the newest pre_fields_ backup, and you are asked again. Templates are not in
+            first: to undo, restore the newest pre_answer_ backup, and you are asked again. Templates are not in
             backups; a converted one is copied to templates/.atreus-before-fields. ${list(lines)}
             ${button('older-lines-convert', 'Dates and priorities', 'btn-primary')}
             ${button('older-lines-keep', 'Text in the title', 'btn-secondary')}`;
