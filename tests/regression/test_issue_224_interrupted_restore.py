@@ -263,7 +263,8 @@ def test_undo_makes_links_again(client, app_dirs, monkeypatch):
 def test_a_failed_conversion_is_undone(client, app_dirs, monkeypatch):
     before = {"Same.md": "- [ ] a 📅 2026-01-01 ^aaa\n", "Other.md": "- [ ] b ^bbb\n"}
     fill(app_dirs.vault, before)
-    (app_dirs.vault / ".atreus-fields").write_text("")  # so the emoji is text
+    mark = app_dirs.vault / ".atreus-fields"
+    mark.write_text("Waiting.md\n")  # so the emoji is text
     app_dirs.backups.mkdir()
     with zipfile.ZipFile(app_dirs.backups / "b.zip", "w") as zipf:  # from before the fields
         zipf.writestr("Same.md", before["Same.md"])
@@ -280,7 +281,7 @@ def test_a_failed_conversion_is_undone(client, app_dirs, monkeypatch):
     assert "put back as it was" in response.json()["detail"]
     visible = {n: t for n, t in contents(app_dirs.vault).items() if not n.startswith(".")}
     assert visible == before
-    assert (app_dirs.vault / ".atreus-fields").read_text() == ""
+    assert mark.read_text() == "Waiting.md\n"
 
 
 def test_a_vault_with_only_the_apps_own_mark_needs_no_snapshot(client, app_dirs):
@@ -303,3 +304,37 @@ def test_the_snapshot_is_on_the_disk_before_anything_changes(client, app_dirs, m
     name = restore(client).json()["snapshot"]
     assert (str(app_dirs.backups / name), "a") in synced
     assert (str(app_dirs.backups), "a") in synced
+
+
+def test_undo_does_not_take_a_new_file_for_one_that_is_gone(client, app_dirs, monkeypatch):
+    fill(app_dirs.vault, {"A.md": "a", "Gone.md": "g"})
+    make_zip(app_dirs.backups / "b.zip", {"A.md": "old a", "New.md": "n", "Z.md": "z"})
+    create = backups.create_zip_backup
+
+    def then_deleted(*args, **kwargs):
+        name = create(*args, **kwargs)
+        (app_dirs.vault / "Gone.md").unlink()
+        return name
+    monkeypatch.setattr(backups, "create_zip_backup", then_deleted)
+    fail_at(monkeypatch, "Z.md", OSError("no"))
+    assert restore(client).status_code == 500
+    assert contents(app_dirs.vault) == {"A.md": "a"}
+
+
+def test_a_file_number_that_is_used_again_is_another_file(app_dirs):
+    fill(app_dirs.vault, {"A.md": "a"})
+    make_zip(app_dirs.backups / "b.zip", {"A.md": "a"})
+    with zipfile.ZipFile(app_dirs.backups / "b.zip") as zipf:
+        replacement = backups.Replacement(str(app_dirs.vault), zipf, zipf)
+        replacement.about_to_change("A.md")
+        os.link(app_dirs.vault / "A.md", app_dirs.vault / "New.md")  # has the same number
+        assert replacement.name_before("New.md") == "New.md"
+
+
+def test_hard_linked_notes_are_two_notes(client, app_dirs):
+    fill(app_dirs.vault, {"A.md": "one"})
+    os.link(app_dirs.vault / "A.md", app_dirs.vault / "B.md")
+    make_zip(app_dirs.backups / "b.zip", {"A.md": "one", "B.md": "two"})
+    response = restore(client)
+    assert response.json()["left_out"] == []
+    assert contents(app_dirs.vault) == {"A.md": "one", "B.md": "two"}

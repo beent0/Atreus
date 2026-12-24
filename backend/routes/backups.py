@@ -305,8 +305,6 @@ class Replacement:
                 self.remove(parent)
         target = self.path(name)
         if not name.endswith("/") and os.path.isdir(target):
-            if os.path.islink(target):  # its notes are not the vault's
-                raise RuntimeError(f"{name} has become a linked folder")
             for note in notes_in(target):
                 self.remove(os.path.normpath(os.path.join(name, note)))
             delete_empty_folders(target)
@@ -389,7 +387,7 @@ class Replacement:
         path = self.path(name)
         if name not in self.before:
             return not os.path.lexists(path)
-        return holds(path, self.before[name]) and os.path.islink(path) == (name in self.links)
+        return holds(path, self.before[name])
 
     def put_back(self, name: str):
         if name not in self.links:
