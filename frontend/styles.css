@@ -3244,7 +3244,9 @@ body {
 .ai-actions p:empty { display: none; }
 .ai-actions-buttons { display: flex; gap: 8px; }
 @media (max-width: 992px) {
-    .ai-actions-buttons .btn { min-height: 44px; }
+    .ai-actions-buttons .btn, .ai-suggest-chip, #ai-chat-send { min-height: 44px; }
+    #ai-chat-send { min-width: 44px; justify-content: center; }
+    #ai-chat-close { width: 44px; height: 44px; }
 }
 
 /* A backup is a card on a phone, where the table's last column would be cut off */
