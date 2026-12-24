@@ -118,6 +118,26 @@ def test_the_android_app_takes_a_share_at_launch_and_while_open(browser, server)
         context.close()
 
 
+def test_a_share_leaves_an_open_task_alone(browser, server):
+    context = browser.new_context(service_workers="block")
+    try:
+        page = context.new_page()
+        page.add_init_script(f"({PHONE})()")
+        page.goto(server.url)
+        page.get_by_text("Water the plants").first.click()
+        expect(title(page)).to_have_value("Water the plants")
+        open_link(page, "atreus://shared?text=Later&at=1")
+        page.wait_for_timeout(300)
+        expect(title(page)).to_have_value("Water the plants")
+        page.click("#btn-task-modal-cancel")
+        expect(title(page)).to_have_value("Later")
+        save(page)
+        note = (server.vault / "Inbox.md").read_text()
+        assert "Water the plants" in note and "Later" in note
+    finally:
+        context.close()
+
+
 def test_a_share_waits_for_the_sign_in(browser, monkeypatch, request):
     monkeypatch.setenv("ATREUS_PASSWORD", "correct horse")
     server = request.getfixturevalue("server")

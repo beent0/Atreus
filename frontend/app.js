@@ -189,7 +189,7 @@ async function openShare() {
     if (!title || title === shownShare) return;
     const open = overlays.some(o => o.name === 'task');
     const untouched = () => [taskFormAsOpened, sharedForm].includes(taskFormValues());
-    if (open && (isSaving('task') || !untouched())) return;
+    if (open && (activeEditingTask || isSaving('task') || !untouched())) return;
     shownShare = title;
     await openAddTaskModal(null, 'Inbox');
     document.getElementById('task-input-due').value = '';
