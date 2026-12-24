@@ -80,7 +80,7 @@ def import_template(data: Dict[str, str]):
     if not project_name or not template_name:
         raise HTTPException(status_code=400, detail="Project and Template names required")
     require_visible_name(project_name)
-    require_visible_name(template_name)
+    require_visible_name(template_name, "template")
         
     templates_dir = templates_folder()
     tmpl_file = project_file(f"{template_name}_template", templates_dir)
