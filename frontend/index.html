@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=56">
+    <link rel="stylesheet" href="styles.css?v=57">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -178,6 +178,20 @@
 
             <!-- What an upgrade could not do with task lines from an older version (older-lines.js) -->
             <div class="older-lines" id="older-lines" role="status" hidden></div>
+
+            <!-- The focus timer, in the layout so that it covers nothing (focus-timer.js) -->
+            <div class="focus-timer" id="focus-timer" hidden>
+                <span class="focus-title" id="focus-title"></span>
+                <span class="focus-clock" id="focus-clock" role="timer"></span>
+                <span class="focus-status" id="focus-status" role="status"></span>
+                <div class="focus-buttons">
+                    <button type="button" class="btn-icon" id="focus-less" title="5 minutes less" aria-label="5 minutes less">&minus;5</button>
+                    <button type="button" class="btn-icon" id="focus-more" title="5 minutes more" aria-label="5 minutes more">+5</button>
+                    <button type="button" class="btn-icon" id="focus-pause" title="Pause" aria-label="Pause"><i class="fa-solid fa-pause"></i></button>
+                    <button type="button" class="btn-icon" id="focus-complete" title="Complete task" aria-label="Complete task"><i class="fa-solid fa-check"></i></button>
+                    <button type="button" class="btn-icon" id="focus-stop" title="Stop timer" aria-label="Stop timer"><i class="fa-solid fa-stop"></i></button>
+                </div>
+            </div>
 
             <!-- Scrollable View Port -->
             <div class="viewport" id="view-viewport">
@@ -946,7 +960,8 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
     <script src="auth.js?v=12"></script>
-    <script src="app.js?v=73"></script>
+    <script src="app.js?v=74"></script>
+    <script src="focus-timer.js?v=1"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=7"></script>

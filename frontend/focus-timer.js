@@ -33,3 +33,77 @@ function focusClock(ms) {
     const seconds = Math.ceil(ms / 1000);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
+
+function readFocusTimer() {
+    try {
+        return JSON.parse(localStorage.getItem(FOCUS_KEY));
+    } catch {
+        return null;
+    }
+}
+
+function writeFocusTimer(timer) {
+    if (timer) localStorage.setItem(FOCUS_KEY, JSON.stringify(timer));
+    else localStorage.removeItem(FOCUS_KEY);
+    drawFocusTimer();
+}
+
+// Replaces any other: there is one at a time.
+function startFocusTimer(task) {
+    writeFocusTimer(newFocusTimer(task, Date.now()));
+}
+
+function changeFocusTimer(change) {
+    const timer = readFocusTimer();
+    if (timer) writeFocusTimer(change(timer, Date.now()));
+}
+
+// The task, unless it has since been completed, archived or deleted.
+function focusTask(timer) {
+    return state.tasks.find(t => t.id === timer.taskId && !t.completed);
+}
+
+function completeFocusTask() {
+    const timer = readFocusTimer();
+    const task = timer && focusTask(timer);
+    if (!task) return;
+    completeTask(task);
+    // completeTask ignores a second tick that comes too fast.
+    if (!focusTask(timer)) writeFocusTimer(null);
+}
+
+// Writes only what changed, so a screen reader is not told the same thing twice a second.
+function setText(id, text) {
+    const element = document.getElementById(id);
+    if (element.textContent !== text) element.textContent = text;
+}
+
+function drawFocusTimer() {
+    const timer = readFocusTimer();
+    document.getElementById('focus-timer').hidden = !timer;
+    if (!timer) return;
+    const task = focusTask(timer);
+    const left = focusLeft(timer, Date.now());
+    const paused = timer.left != null;
+    setText('focus-title', task?.title ?? timer.title);
+    setText('focus-clock', focusClock(left));
+    setText('focus-status', left ? '' : 'Time is up');
+    const pause = document.getElementById('focus-pause');
+    pause.disabled = !left;
+    pause.title = paused ? 'Resume' : 'Pause';
+    pause.setAttribute('aria-label', pause.title);
+    pause.firstElementChild.className = `fa-solid fa-${paused ? 'play' : 'pause'}`;
+    document.getElementById('focus-complete').hidden = !task;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('focus-less').onclick = () => changeFocusTimer((t, now) => addFocusMinutes(t, -5, now));
+    document.getElementById('focus-more').onclick = () => changeFocusTimer((t, now) => addFocusMinutes(t, 5, now));
+    document.getElementById('focus-pause').onclick = () => changeFocusTimer(toggleFocusPause);
+    document.getElementById('focus-complete').onclick = completeFocusTask;
+    document.getElementById('focus-stop').onclick = () => writeFocusTimer(null);
+    drawFocusTimer();
+    // A redraw is all a tick does, so one that comes late, or not at all while asleep, costs nothing.
+    setInterval(drawFocusTimer, 500);
+    document.addEventListener('visibilitychange', drawFocusTimer);
+});
