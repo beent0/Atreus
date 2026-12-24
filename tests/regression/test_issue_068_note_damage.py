@@ -133,6 +133,16 @@ def test_a_new_comment_is_not_put_into_an_unclosed_code_block(vault):
     assert read(vault).endswith(block)
 
 
+def test_an_edit_does_not_copy_a_code_mark_read_as_a_comment(vault):
+    """Too little indented to be in the task's list item, and never closed: it is ordinary text."""
+    text = "## Tasks\n - [ ] Run ^task01\n  ```\n"
+    put(vault, text)
+
+    vp.save_task({**task("task01"), "title": "Swim"})
+
+    assert read(vault) == text.replace("Run", "Swim")
+
+
 def test_a_task_is_not_put_inside_a_code_block(vault, make_task):
     block = "  ```\n  indented\nnot indented\n  ```\n"
     put(vault, f"## Tasks\n{block}- [ ] Swim ^task02\n")

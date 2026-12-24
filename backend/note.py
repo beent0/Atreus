@@ -220,41 +220,41 @@ def comment_text(line: str) -> str:
         return text[2:]
     return text[3:] if text.startswith("1. ") else text
 
-def _above_subtasks(children: List[str]) -> Tuple[int, Dict[int, str], List[str]]:
-    """What the lines under a task hold before its first subtask: where that part ends, the
+def _above_subtasks(block: List[str]) -> Tuple[int, Dict[int, str], List[str]]:
+    """What a task's block holds before its first subtask: where that part ends, the
     comments in it by index, and its lines of code."""
-    fenced = fenced_children(children)
-    end = next((i for i, line in enumerate(children)
-                if i not in fenced and is_checkbox(line)), len(children))
-    while end and not children[end - 1].strip():
+    fenced = fenced_lines(block)
+    end = next((i for i, line in enumerate(block)
+                if i and i not in fenced and is_checkbox(line)), len(block))
+    while not block[end - 1].strip():
         end -= 1
-    comments = {i: comment_text(children[i]) for i in range(end) if i not in fenced and children[i].strip()}
-    return end, comments, [children[i] for i in range(end) if i in fenced]
+    comments = {i: comment_text(block[i]) for i in range(1, end) if i not in fenced and block[i].strip()}
+    return end, comments, [block[i] for i in range(end) if i in fenced]
 
-def write_comments(children: List[str], comments: List[str], prefix: str = "") -> List[str]:
-    """The lines under a task, with these comments in place of the ones there. A comment that
-    stays keeps its line, and a changed one its indentation and bullet."""
+def write_comments(block: List[str], comments: List[str]) -> List[str]:
+    """A task's block with these comments in place of the ones there. A comment that stays
+    keeps its line, and a changed one its indentation and bullet."""
     comments = [one_line(comment) for comment in comments]
-    end, written, code = _above_subtasks(children)
+    end, written, code = _above_subtasks(block)
     if comments == list(written.values()):
-        return children
+        return block
     at = list(written)
-    margin = prefix_of(children[at[0]]) if at else f"{prefix}  "
-    lines = [[line] for line in children] + [[]]  # what to write for each line, and at the end
+    margin = prefix_of(block[at[0]]) if at else f"{prefix_of(block[0])}  "
+    lines = [[line] for line in block] + [[]]  # what to write for each line, and at the end
     changes = SequenceMatcher(None, list(written.values()), comments, autojunk=False).get_opcodes()
     for change, old, old_end, new, new_end in changes:
         if change == "equal":
             continue
         texts = comments[new:new_end]
         for i in at[old:old_end]:
-            line = children[i].rstrip()
+            line = block[i].rstrip()
             lines[i] = [line[:-len(written[i])] + texts.pop(0)] if texts else []
         before = at[old_end] if old_end < len(at) else end
         lines[before][:0] = [f"{margin}- {text}" for text in texts]
     result = [line for group in lines for line in group]
     if list(_above_subtasks(result)[1].values()) != comments:
         # Such as after a code block that nothing closes: all go above it instead.
-        return [f"{margin}- {comment}" for comment in comments] + code + children[end:]
+        return block[:1] + [f"{margin}- {comment}" for comment in comments] + code + block[end:]
     return result
 
 

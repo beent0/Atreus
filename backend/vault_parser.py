@@ -518,25 +518,23 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
         # The file knows a past occurrence; a client's copy of the task does not.
         task["repeated"] = saved["repeated"]
 
-    comments = task.get("comments", [])
+    old = note.block(task_id)
+    block = write_comments(old, task.get("comments", []))
     if source != project or not stays_in_place(saved["section"], task.get("section")):
-        children = write_comments(note.take(task_id), comments)
+        note.replace(task_id, block)
+        children = note.take(task_id)
         target = _target_note(filepath, project, source_path, note)
         _put_task(target, task, children)
         _write_move(source_path, note, filepath, target)
         return True
 
-    old_line, *children = block = note.block(task_id)
-    prefix = prefix_of(old_line)
     # A subtask takes its parent's section, so its line carries no tag
     section = None if saved["parent_id"] else task.get("section")
     # The indentation is kept as written, tabs too
-    line = prefix + build_markdown_line({**task, "indent_level": 0, "section": section})
-    children = write_comments(children, comments, prefix)
+    block = [prefix_of(old[0]) + build_markdown_line({**task, "indent_level": 0, "section": section})] + block[1:]
     if repeat:
-        note.replace(task_id, next_occurrence_lines(block, parsed, repeat) + [line] + drop_rules(children))
-    else:
-        note.replace(task_id, [line] + children)
+        block = next_occurrence_lines(old, parsed, repeat) + block[:1] + drop_rules(block[1:])
+    note.replace(task_id, block)
     write_note(filepath, note)
     return True
 
@@ -579,7 +577,7 @@ def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
     `children` are the lines that go under it, by default its comments."""
     task = {**task, "id": block_id(task["id"])}
     if children is None:
-        children = write_comments([], task.get("comments", []))
+        children = write_comments(["- [ ]"], task.get("comments", []))[1:]
     filepath = project_file(task["project"])
     if not os.path.exists(filepath):
         create_project(task["project"])
