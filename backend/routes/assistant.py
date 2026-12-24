@@ -258,6 +258,14 @@ def action_task(params: Dict[str, str]):
         raise ActionFailed("there is no such task")
     return task
 
+def move_due_date(task, due_date: Optional[str]):
+    """A new due date for a task whose deadline, if any, stays where it is (`dueDateChange` in app.js)."""
+    deadline = task["deadline"]
+    # A time alone takes the due date's day, so the old one is pinned. A repeating task's goes along.
+    if deadline and task["due_date"] and not task["recurring"] and "-" not in deadline:
+        task["deadline"] = f"{task['due_date']} {deadline}"
+    task["due_date"] = due_date
+
 def run_assistant_action(action_type: str, params: Dict[str, str]):
     """Makes one change. Raises with the reason if it cannot."""
     if action_type not in ACTION_KEYS:
@@ -298,7 +306,7 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
             raise ActionFailed("it changes nothing")
         old_project = task["project"]
         if "title" in params: task["title"] = params["title"]
-        if "due_date" in params: task["due_date"] = action_date(params["due_date"])
+        if "due_date" in params: move_due_date(task, action_date(params["due_date"]))
         if "priority" in params: task["priority"] = action_priority(params["priority"])
         if "project" in params: task["project"] = params["project"]
         if not save_task(task, old_project=old_project):
