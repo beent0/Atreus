@@ -21,6 +21,7 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password or 
 | Settings, stats, activity | [[Settings and Activity]] |
 | The Year | [[Year Note#Routes]] |
 | `POST /api/assistant/chat`, `POST /api/assistant/actions` | [[Assistant]] |
+| `/api/older-lines` | [[Task Line Format#When the vault cannot be written]] |
 | `/ws` | [[Sync]] |
 
 ## Sign-in

@@ -15,6 +15,7 @@ sources:
   - backend/note.py
   - backend/year_plan.py
   - backend/activity_db.py
+  - backend/upgrade.py
   - Dockerfile
 ---
 
@@ -36,11 +37,13 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/note.py` | One note as a model: its lines, headings and tasks ([[Markdown Storage#One model, one writer]]) |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |
 | `backend/activity_db.py` | Settings and activity log |
+| `backend/upgrade.py`, `backend/field_markers.py` | Convert task lines from an older version, and tell the user what could not be ([[Task Line Format#Older lines]]) |
 
 ## Startup
 1. `activity_db` initialises its schema on import.
 2. The vault watcher starts.
-3. An automatic backup is zipped, and another every 24 hours (see [[Backups and Templates]]).
+3. Older task lines are converted. Whatever fails there, the server starts.
+4. An automatic backup is zipped, and another every 24 hours (see [[Backups and Templates]]).
 
 ## Inside
 - [[API]]

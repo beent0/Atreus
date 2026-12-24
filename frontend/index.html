@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=48">
+    <link rel="stylesheet" href="styles.css?v=54">
     <script src="motion.js?v=1"></script>
 </head>
 <body>
@@ -175,6 +175,9 @@
             <div class="sync-banner" id="sync-banner" style="display: none;">
                 <i class="fa-solid fa-rotate-right fa-spin"></i> Updating changes from Obsidian...
             </div>
+
+            <!-- What an upgrade could not do with task lines from an older version (older-lines.js) -->
+            <div class="older-lines" id="older-lines" role="status" hidden></div>
 
             <!-- Scrollable View Port -->
             <div class="viewport" id="view-viewport">
@@ -934,12 +937,13 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="auth.js?v=9"></script>
-    <script src="app.js?v=66"></script>
+    <script src="auth.js?v=10"></script>
+    <script src="app.js?v=70"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=4"></script>
     <script src="plan-year.js?v=2"></script>
     <script src="versions.js?v=1"></script>
+    <script src="older-lines.js?v=1"></script>
 </body>
 </html>
