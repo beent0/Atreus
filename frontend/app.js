@@ -2516,6 +2516,15 @@ function dueDateChange(task, due_date) {
     return change;
 }
 
+const MATRIX_BOXES = { q1: 'Do', q2: 'Plan', q3: 'Delegate', q4: 'Drop' };
+
+// The box a task is listed in: important means priority 1 or 2.
+function quadrantOf(task, today) {
+    const important = task.priority === 1 || task.priority === 2;
+    if (isUrgent(task, today)) return important ? 'q1' : 'q3';
+    return important ? 'q2' : 'q4';
+}
+
 // What a drop on a quadrant changes: only what its meaning asks for, never a lower priority.
 function matrixMove(task, quadrant) {
     const important = quadrant === 'q1' || quadrant === 'q2';
@@ -2601,21 +2610,8 @@ function renderPriorityMatrix() {
     // Filter active (uncompleted) tasks
     const activeTasks = state.tasks.filter(t => !t.completed);
     
-    // Group into 4 quadrants
-    const q1 = []; // Urgent & Important (Priority 1 or 2 AND due today or overdue)
-    const q2 = []; // Important & Not Urgent (Priority 1 or 2 AND not due today)
-    const q3 = []; // Urgent & Not Important (Priority 3 or 4 AND due today or overdue)
-    const q4 = []; // Not Important & Not Urgent (Priority 3 or 4 AND not due today)
-    
-    activeTasks.forEach(task => {
-        const isImp = (task.priority === 1 || task.priority === 2);
-        const isUrg = isUrgent(task, todayStr);
-        
-        if (isImp && isUrg) q1.push(task);
-        else if (isImp && !isUrg) q2.push(task);
-        else if (!isImp && isUrg) q3.push(task);
-        else q4.push(task);
-    });
+    const boxes = { q1: [], q2: [], q3: [], q4: [] };
+    activeTasks.forEach(task => boxes[quadrantOf(task, todayStr)].push(task));
     
     // Sort each quadrant by due date, then by deadline
     const sortMatrixTasks = (arr) => {
@@ -2631,10 +2627,10 @@ function renderPriorityMatrix() {
     };
     
     const quadrants = {
-        'quadrant-q1-tasks': sortMatrixTasks(q1),
-        'quadrant-q2-tasks': sortMatrixTasks(q2),
-        'quadrant-q3-tasks': sortMatrixTasks(q3),
-        'quadrant-q4-tasks': sortMatrixTasks(q4)
+        'quadrant-q1-tasks': sortMatrixTasks(boxes.q1),
+        'quadrant-q2-tasks': sortMatrixTasks(boxes.q2),
+        'quadrant-q3-tasks': sortMatrixTasks(boxes.q3),
+        'quadrant-q4-tasks': sortMatrixTasks(boxes.q4)
     };
     
     // Render each flow
@@ -4634,6 +4630,18 @@ function showTaskContextMenu(e, taskId) {
     
     const menuEl = getContextMenuElement();
     
+    // In the Priority Matrix, what a drop on another box does, for those who cannot drag.
+    const inMatrix = state.activeView === 'matrix' && !state.activeProject && !task.completed;
+    const otherBoxes = inMatrix
+        ? Object.keys(MATRIX_BOXES).filter(q => q !== quadrantOf(task, getTodayISO())) : [];
+    const boxEntriesHtml = otherBoxes.map(q => `
+        <li class="context-menu-item" data-action="box-${q}">
+            <span class="menu-label">
+                <i class="fa-solid fa-table-cells-large"></i> Move to ${MATRIX_BOXES[q]}
+            </span>
+        </li>
+    `).join('');
+    
     const projectsSubmenuHtml = state.projects.map((p, i) => `
         <li class="context-menu-item" data-action="move-${i}">
             <span class="menu-label">
@@ -4704,6 +4712,8 @@ function showTaskContextMenu(e, taskId) {
             </ul>
         </li>
         
+        ${boxEntriesHtml}
+        
         <li class="context-menu-item">
             <span class="menu-label">
                 <i class="fa-solid fa-arrows-spin"></i> Move to Project
@@ -4745,6 +4755,12 @@ function showTaskContextMenu(e, taskId) {
     });
     Object.entries(DATE_CHOICES).forEach(([choice, date]) => {
         actions[choice] = () => update({ due_date: date() });
+    });
+    otherBoxes.forEach(q => {
+        actions[`box-${q}`] = () => {
+            const now = state.tasks.find(t => t.id === taskId);
+            if (now) moveToQuadrant(now, q);
+        };
     });
     bindMenuActions(menuEl, actions);
     menuEl.querySelectorAll('.context-menu-submenu').forEach(submenu => {

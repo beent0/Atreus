@@ -180,3 +180,45 @@ def test_widening_the_window_closes_the_box(matrix):
     expect_all_four(page)
     expect(page.locator(".quadrant-open").first).to_be_hidden()
     expect(page.locator(".quadrant-close").first).to_be_hidden()
+
+
+def task_menu(page, quadrant, title):
+    row = box(page, quadrant).locator(".task-item", has_text=title)
+    row.get_by_role("button", name="More actions").click()
+    return page.locator("#custom-context-menu")
+
+
+BEFORE = "- [ ] Water the plants [due:: 2026-03-20] ^plant1"
+
+
+def test_move_to_in_the_task_menu_follows_the_drop_rules(matrix, server):
+    page = matrix()
+    open_box(page, "q4")
+    menu = task_menu(page, "q4", "Water the plants")
+    expect(menu.locator("[data-action^='box-']")).to_have_text(
+        ["Move to Do", "Move to Plan", "Move to Delegate"])
+    menu.get_by_role("button", name="Move to Do").tap()
+    toast = page.locator("#undo-toast")
+    expect(toast).to_contain_text("Changed “Water the plants”: priority 2, due Today")
+    eventually(page, lambda: "[due:: 2026-03-04] [priority:: 2] ^plant1" in inbox(server))
+    toast.get_by_role("button", name="Undo").tap()
+    eventually(page, lambda: BEFORE in inbox(server))
+
+
+def test_move_to_is_refused_like_a_drop_and_works_from_the_keyboard(matrix, server):
+    page = matrix(1280, 800, touch=False)
+    before = inbox(server)
+    box(page, "q1").locator(".task-item", has_text="File taxes") \
+        .get_by_role("button", name="More actions").press("Enter")
+    page.locator("#custom-context-menu").get_by_role("button", name="Move to Drop").press("Enter")
+    expect(page.locator("#undo-toast-text")).to_contain_text("stays priority 1")
+    assert inbox(server) == before
+
+
+def test_other_views_have_no_move_to_a_box(matrix):
+    page = matrix(1280, 800, touch=False)
+    page.evaluate("switchView('inbox')")
+    page.locator("#view-tasks .task-item", has_text="File taxes") \
+        .get_by_role("button", name="More actions").click()
+    expect(page.locator("#custom-context-menu [data-action='edit']")).to_be_visible()
+    expect(page.locator("#custom-context-menu [data-action^='box-']")).to_have_count(0)
