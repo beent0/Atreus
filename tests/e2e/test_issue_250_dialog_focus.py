@@ -96,7 +96,7 @@ def test_back_closes_a_dialog_and_returns_the_focus(page):
 
 def test_a_template_form_returns_to_add_project(page, server):
     (server.data / "templates").mkdir(exist_ok=True)
-    (server.data / "templates" / "Trip.md").write_text("# Trip\n\n## Tasks\n- [ ] Pack\n")
+    (server.data / "templates" / "Trip_template.md").write_text("# Trip\n\n## Tasks\n- [ ] Pack\n")
     press_on(page, page.locator("#add-project-btn"))
     expect(page.locator("#btn-from-template")).to_be_visible()
     page.locator("#btn-from-template").press("Enter")
@@ -154,8 +154,12 @@ def test_the_toast_speaks_over_a_dialog(page):
 def test_signing_in_leaves_the_page_under_a_dialog_covered(page):
     page.click("#sidebar-quick-add-btn")
     expect(page.locator("#task-input-title")).to_be_focused()
-    # As showSignIn does it; this server asks for no password, so its own call would hide the field.
-    page.evaluate("signInStatus = async () => null; showSignIn()")
+    # This server asks for no password, so the page has hidden the field.
+    page.evaluate("""() => {
+        document.getElementById('sign-in-with-password').hidden = false;
+        signInStatus = async () => null;
+        showSignIn();
+    }""")
     expect(page.locator("#sign-in-password")).to_be_focused()
     page.evaluate("openRescheduleSheet(state.tasks[0].id)")
     expect(page.locator("#sign-in-password")).to_be_focused()
