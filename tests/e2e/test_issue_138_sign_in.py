@@ -152,3 +152,31 @@ def test_a_browser_is_not_told_it_signed_out_when_it_did_not(visit):
     page.route("**/api/auth/logout", REFUSALS[0])
     [message] = try_to_sign_out(page, agree=True)  # its cookie is out of the page's reach
     assert message.startswith("Not signed out")
+
+
+def test_signing_out_shows_it_is_busy_and_asks_in_time(signed_in_app):
+    page = signed_in_app
+    asked = []
+    page.on("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    page.route("**/archive", lambda route: None)
+    page.route("**/api/auth/logout", lambda route: None)
+    page.evaluate("completeTask(state.tasks[0]); switchView('settings')")
+    button = page.locator("#btn-sign-out")
+    button.click()
+    expect(button).to_be_disabled()
+    expect(button).to_have_text("Signing out…")
+    expect(button).to_be_enabled(timeout=16000)
+    expect(button).to_have_text("Sign out")
+    assert len(asked) == 1
+
+
+def test_a_browser_started_offline_gets_the_button_once_connected(visit):
+    page = visit()
+    sign_in(page)
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    page.route("**/api/**", lambda route: route.abort())
+    page.reload()
+    expect(page.locator("#tasks-list-content")).to_contain_text("Not connected")
+    page.unroute("**/api/**")
+    page.evaluate("void syncAllData(); switchView('settings')")
+    expect(page.locator("#btn-sign-out")).to_be_visible()

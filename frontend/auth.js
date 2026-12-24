@@ -38,10 +38,11 @@ function showSignIn() {
 
 async function signInStatus() {
     try {
-        const response = await fetch(`${API_BASE}/auth/status`);
+        const response = await fetch(`${API_BASE}/auth/status`, { signal: AbortSignal.timeout(8000) });
+        signInKnown ||= response.status === 404; // an older server without one: no use asking again
         return response.ok ? await response.json() : null;
     } catch (err) {
-        console.error("Sign-in status unknown:", err); // offline, or an older server without one
+        console.error("Sign-in status unknown:", err); // offline, or not Atreus
         return null;
     }
 }
@@ -161,10 +162,24 @@ async function signIn(event) {
     }
 }
 
+const FINISH_MS = 5000;
+
 async function signOut() {
-    // What still waits for Undo is sent while there is a session to send it with
-    commitPending();
-    await committing;
+    const button = document.getElementById('btn-sign-out');
+    button.disabled = true;
+    button.textContent = 'Signing out…';
+    try {
+        // What still waits for Undo is sent while there is a session to send it with
+        commitPending();
+        await Promise.race([committing, new Promise(done => setTimeout(done, FINISH_MS))]);
+        await endSession();
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Sign out';
+    }
+}
+
+async function endSession() {
     try {
         const response = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(8000) });
         if (!response.ok) throw new Error(`logout: HTTP ${response.status}`);
@@ -179,7 +194,22 @@ async function signOut() {
     location.reload();
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
+let signInKnown = false; // whether this server asks for a sign-in
+let learning = null;
+
+// Asked at the start, and again with each sync until the server says
+function learnSignIn() {
+    if (signInKnown) return;
+    learning ||= signInStatus().then(status => {
+        if (!status) return;
+        signInKnown = true;
+        document.getElementById('btn-sign-out').hidden = !status.required;
+        offerSignIn(status);
+        if (status.required && !status.signed_in) showSignIn();
+    }).finally(() => { learning = null; });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('sign-in-form').addEventListener('submit', signIn);
     document.getElementById('btn-sign-out').addEventListener('click', signOut);
     // Until the server says whether it asks for a sign-in, which it cannot while away
@@ -190,9 +220,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     appPlugin()?.addListener?.('appUrlOpen', ({ url }) => returnFromGoogle(url));
     // The link may be what started the app
     appPlugin()?.getLaunchUrl?.().then(launch => returnFromGoogle(launch?.url));
-    const status = await signInStatus();
-    if (!status) return;
-    document.getElementById('btn-sign-out').hidden = !status.required;
-    offerSignIn(status);
-    if (status.required && !status.signed_in) showSignIn();
+    learnSignIn();
 });

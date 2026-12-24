@@ -421,6 +421,8 @@
                                 <span class="input-tip">Required only for Mobile APK, local WebView builds, or remote access. Leave blank to default to current page host.</span>
                             </div>
 
+                            <p class="input-tip" id="settings-not-read" role="status" hidden>The settings below are only defaults: yours have not been read from the server yet. They can be changed once it is connected.</p>
+
                             <div class="form-group-col">
                                 <label for="setting-vault-path">Obsidian Vault Absolute Directory</label>
                                     <input type="text" id="setting-vault-path" class="form-control" placeholder="/home/user/vaults/Atreus">
@@ -932,8 +934,8 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="auth.js?v=7"></script>
-    <script src="app.js?v=55"></script>
+    <script src="auth.js?v=8"></script>
+    <script src="app.js?v=57"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=4"></script>
