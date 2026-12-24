@@ -5,8 +5,6 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import expect
 
-import conftest
-
 # The part of Capacitor's App plugin that the sign-in uses
 CAPACITOR = """
 window.Capacitor = { Plugins: { App: {
@@ -18,9 +16,8 @@ window.Capacitor = { Plugins: { App: {
 
 
 @pytest.fixture
-def app_page(browser, monkeypatch, request):
-    port = conftest.free_port()
-    monkeypatch.setattr(conftest, "free_port", lambda: port)
+def app_page(browser, monkeypatch, request, server_socket):
+    port = server_socket.getsockname()[1]
     for name, value in {"ATREUS_GOOGLE_CLIENT_ID": "id", "ATREUS_GOOGLE_CLIENT_SECRET": "s",
                         "ATREUS_ALLOWED_EMAILS": "me@example.com", "ATREUS_PASSWORD": "",
                         "ATREUS_PUBLIC_URL": "https://atreus.example.ts.net",
@@ -82,3 +79,13 @@ def test_a_link_is_answered_once_even_after_a_restart(app_page):
     app_page.evaluate(open_link)
     app_page.wait_for_timeout(300)
     assert sent == [1]
+
+
+def test_a_code_the_server_does_not_accept_is_said_in_words(app_page):
+    """#218: a 422 was shown as [object Object]."""
+    expect(link(app_page)).to_have_attribute("target", "_blank")
+    app_page.route("**/api/auth/google/app-token", lambda route: route.fulfill(
+        status=422, headers={"Access-Control-Allow-Origin": "*"},
+        json={"detail": [{"type": "missing", "loc": ["body", "device"], "msg": "Field required"}]}))
+    app_page.evaluate("window.openByLink('atreus://signed-in?code=app.abc')")
+    expect(app_page.locator("#sign-in-error")).to_contain_text("device: Field required")
