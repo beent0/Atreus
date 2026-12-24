@@ -458,8 +458,9 @@ class Note:
         # Also the unescaped form, as written before "]" was escaped.
         fenced = fenced_lines(self.lines)
         for tag in (section_tag(old), f"[section:: {old}]"):
-            self.lines = [line if i in fenced else line.replace(tag, section_tag(new))
-                          for i, line in enumerate(self.lines)]
+            for i, line in enumerate(self.lines):
+                if tag in line and i not in fenced and is_checkbox(line):
+                    self.lines[i] = line.replace(tag, section_tag(new))
         return True
 
     def delete_section(self, name: str) -> bool:

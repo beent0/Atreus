@@ -141,3 +141,12 @@ def test_a_task_is_not_put_inside_a_code_block(vault, make_task):
 
     assert {t["id"] for t in vp.get_all_tasks()} == {"task01", "task02"}
     assert block in read(vault)
+
+
+def test_renaming_a_section_changes_no_text_that_quotes_its_tag(vault):
+    quotes = "Write `[section:: Old]` on a line.\n- [ ] Run [section:: Old] ^task01\n  - was [section:: Old]\n"
+    put(vault, f"## Old\n{quotes}")
+
+    vp.rename_section("Inbox", "Old", "New")
+
+    assert read(vault) == "## New\n" + quotes.replace("Run [section:: Old]", "Run [section:: New]")
