@@ -5,6 +5,7 @@ import zipfile
 import pytest
 
 from backend import main, vault_parser as vp
+from backend.routes import backups
 from backend.field_markers import convert_line, convert_vault
 
 
@@ -51,7 +52,7 @@ def test_a_vault_is_backed_up_then_converted_once(app_dirs):
     (vault / "Archive").mkdir()
     (vault / "Archive/Inbox.md").write_text("## Tasks\n- [x] Old ✅ 2026-03-01 ^b\n")
 
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
 
     assert read(vault) == "## Tasks\n- [ ] Run [due:: 2026-03-04] [priority:: 1] ^a\n\n```\n- [ ] 📅 2026-03-04\n```\n"
     assert "[completion:: 2026-03-01]" in read(vault, "Archive/Inbox.md")
@@ -60,13 +61,13 @@ def test_a_vault_is_backed_up_then_converted_once(app_dirs):
         assert "📅 2026-03-04 🔺" in zipf.read("Inbox.md").decode()
 
     (vault / "Inbox.md").write_text("## Tasks\n- [ ] Typed later 📅 2026-03-04 ^c\n")
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     assert "📅 2026-03-04" in read(vault)
 
 
 def test_a_vault_with_nothing_to_convert_needs_no_backup(app_dirs):
     (app_dirs.vault / "Inbox.md").write_text("## Tasks\n")
-    convert_vault(str(app_dirs.vault), main.create_zip_backup)
+    convert_vault(str(app_dirs.vault), backups.create_zip_backup)
     assert not list(app_dirs.backups.glob("*.zip"))
 
 
@@ -86,7 +87,7 @@ def test_restoring_an_older_backup_converts_it(client, app_dirs):
     with zipfile.ZipFile(app_dirs.backups / "manual_old.zip", "w") as zipf:
         zipf.writestr("Inbox.md", "## Tasks\n- [ ] Run 📅 2026-03-04 ^a\n")
     (app_dirs.vault / "Inbox.md").write_text("## Tasks\n")
-    convert_vault(str(app_dirs.vault), main.create_zip_backup)
+    convert_vault(str(app_dirs.vault), backups.create_zip_backup)
 
     assert client.post("/api/backups/restore", json={"filename": "manual_old.zip"}).status_code == 200
     assert "[due:: 2026-03-04]" in read(app_dirs.vault)
@@ -112,12 +113,12 @@ def test_a_note_that_cannot_be_read_waits_and_the_rest_is_converted(app_dirs):
     vault = app_dirs.vault
     inbox(vault)
     (vault / "Latin.md").write_bytes(b"- [ ] Caf\xe9 \xf0\n")
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     assert "[due::" in read(vault)
 
     inbox(vault, "## Tasks\n- [ ] Typed later ⭐ ^c\n")
     (vault / "Latin.md").write_text("- [ ] Café 🔺 ^d\n")
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     assert "[priority:: 1]" in read(vault, "Latin.md")
     assert "⭐" in read(vault)
 
@@ -127,13 +128,13 @@ def test_a_read_only_note_waits_and_is_not_an_error(app_dirs):
     inbox(vault)
     (vault / "Locked.md").write_text("- [ ] A ⭐ ^z\n")
     (vault / "Locked.md").chmod(0o444)
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     assert "[due::" in read(vault) and "⭐" in read(vault, "Locked.md")
 
 
 def test_the_backup_of_the_old_lines_is_never_rotated(app_dirs):
     inbox(app_dirs.vault)
-    made = [main.create_zip_backup(prefix="pre_fields_") for _ in range(12)]
+    made = [backups.create_zip_backup(prefix="pre_fields_") for _ in range(12)]
     assert {p.name for p in app_dirs.backups.glob("pre_fields_*")} == set(made)
 
 
@@ -142,24 +143,24 @@ def test_a_linked_archive_is_converted(app_dirs):
     elsewhere.mkdir()
     (elsewhere / "Inbox.md").write_text("- [x] Old ✅ 2026-03-01 ^b\n")
     (app_dirs.vault / "Archive").symlink_to(elsewhere)
-    convert_vault(str(app_dirs.vault), main.create_zip_backup)
+    convert_vault(str(app_dirs.vault), backups.create_zip_backup)
     assert "[completion::" in (elsewhere / "Inbox.md").read_text()
     assert "✅" in (app_dirs.vault / ".atreus-before-fields/Archive/Inbox.md").read_text()
 
 
 def test_an_empty_vault_is_done_too_and_still_has_nothing_to_back_up(app_dirs):
     vault = app_dirs.vault
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     with pytest.raises(RuntimeError):
-        main.create_zip_backup()
+        backups.create_zip_backup()
     inbox(vault, "- [ ] Buy ⭐ stickers ^a\n")
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     assert "⭐" in read(vault)
 
 
 def test_line_endings_are_kept(app_dirs):
     (app_dirs.vault / "Inbox.md").write_bytes("## Tasks\r\n- [ ] A ⭐ ^a\r\n".encode())
-    convert_vault(str(app_dirs.vault), main.create_zip_backup)
+    convert_vault(str(app_dirs.vault), backups.create_zip_backup)
     assert (app_dirs.vault / "Inbox.md").read_bytes() == b"## Tasks\r\n- [ ] A [priority:: 2] ^a\r\n"
 
 
@@ -193,9 +194,9 @@ def test_a_conversion_cut_short_does_not_redo_what_it_wrote(app_dirs, monkeypatc
     monkeypatch.setattr(field_markers, "write_atomic", full_disk)
     monkeypatch.setattr(field_markers, "_notes", lambda path: ["A.md", "B.md"])
     with pytest.raises(OSError):
-        convert_vault(str(vault), main.create_zip_backup)
+        convert_vault(str(vault), backups.create_zip_backup)
     first = read(vault, "A.md")
     monkeypatch.setattr(field_markers, "write_atomic", write)
-    convert_vault(str(vault), main.create_zip_backup)
+    convert_vault(str(vault), backups.create_zip_backup)
     assert read(vault, "A.md") == first
     assert "[priority:: 1]" in read(vault, "B.md")

@@ -55,7 +55,7 @@ def test_the_environment_wins_over_a_signed_in_change(client, monkeypatch):
 
 
 def test_the_assistant_uses_the_same_address(client, monkeypatch):
-    from backend import main
+    from backend.routes import assistant
     monkeypatch.delenv("ATREUS_PASSWORD", raising=False)
     activity_db.set_setting("ollama_url", ELSEWHERE)
     asked = []
@@ -64,6 +64,6 @@ def test_the_assistant_uses_the_same_address(client, monkeypatch):
         asked.append(url)
         return {"message": {"content": "Hello"}}
 
-    monkeypatch.setattr(main, "call_ollama_async", fake)
+    monkeypatch.setattr(assistant, "call_ollama_async", fake)
     client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "hi"}]})
     assert asked == [LOCAL]

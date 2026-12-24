@@ -1,11 +1,11 @@
 """The assistant's actions wait to be approved, and a failed one is reported (#88)."""
 import pytest
 
-from backend import main
+from backend.routes import assistant
 
 
 def chat(client, monkeypatch, reply):
-    monkeypatch.setattr(main, "call_ollama_sync", lambda url, payload: {"message": {"content": reply}})
+    monkeypatch.setattr(assistant, "call_ollama_sync", lambda url, payload: {"message": {"content": reply}})
     return client.post("/api/assistant/chat", json={"messages": []}).json()
 
 

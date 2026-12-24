@@ -3,7 +3,8 @@ from datetime import date
 
 import pytest
 
-from backend import main
+from backend import activity_db
+from backend.routes import assistant
 
 
 def ok(response):
@@ -72,7 +73,7 @@ def test_settings_are_saved(client, vault):
 
 
 def test_a_theme_stored_by_an_older_version_is_ignored(client, vault):
-    main.set_setting("theme", "dark-velvet")
+    activity_db.set_setting("theme", "dark-velvet")
     settings = ok(client.get("/api/settings"))
     assert "theme" not in settings
     # A cached older page still sends one.
@@ -118,7 +119,7 @@ def test_assistant_runs_the_approved_actions(client, make_task, monkeypatch):
         sent.update(payload)
         return {"message": {"content": reply}}
 
-    monkeypatch.setattr(main, "call_ollama_sync", ollama)
+    monkeypatch.setattr(assistant, "call_ollama_sync", ollama)
     body = {"messages": [{"role": "user", "content": "help"}]}
     proposed = ok(client.post("/api/assistant/chat", json=body))
     assert proposed["response"] == "Done."
@@ -133,7 +134,7 @@ def test_assistant_explains_an_unreachable_ollama(client, monkeypatch):
     def ollama(url, payload):
         raise RuntimeError("Connection failed")
 
-    monkeypatch.setattr(main, "call_ollama_sync", ollama)
+    monkeypatch.setattr(assistant, "call_ollama_sync", ollama)
     body = {"messages": [{"role": "user", "content": "help"}]}
     reply = ok(client.post("/api/assistant/chat", json=body))
     assert "Could not communicate" in reply["response"] and "\n" not in reply["response"]
