@@ -52,7 +52,7 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 - Fully local and private: no cloud services and no accounts. This is a firm requirement.
 - The frontend is plain HTML, CSS and JavaScript with no build step.
 
-**Storage:** tasks are Markdown checklists in an Obsidian vault; settings and activity are in SQLite (see `docs/adr/0001-markdown-only-storage.md`).
+**Storage:** tasks are Markdown checklists in an Obsidian vault, which also holds a note per year for the Year and for the logbook; settings and activity are in SQLite (see `docs/adr/0001-markdown-only-storage.md`).
 
 **Undecided:**
 - The long-term role of the AI assistant. It exists, but it is not one of the top three jobs.

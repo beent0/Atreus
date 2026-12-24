@@ -9,6 +9,7 @@ sources:
   - frontend/app.js
   - frontend/year.js
   - frontend/plan-year.js
+  - frontend/logbook.js
   - frontend/motion.js
   - frontend/versions.js
   - frontend/sw.js
@@ -26,6 +27,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `app.js` | All behaviour but the Year's |
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `plan-year.js` | "Plan 2027", the steps that fill the Great Deed, Raids and Oaths ([[Year#Planning a year]]) |
+| `logbook.js` | The line under Today and the sheet of a day ([[Logbook]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |
 | `versions.js` | The App Version card in Settings ([[Android#Choosing a version]]) |
 | `styles.css` | Styles: the one theme, Winter light |

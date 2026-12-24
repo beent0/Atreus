@@ -21,6 +21,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | Indented checkbox (spaces or tabs, a tab reaching the next fourth column) | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
 | Other indented line | Comment on the task above. That includes a bullet that opens with a wiki or Markdown link: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
 | `Year/2027.md` | The plan of a year, not a project ([[Year Note]]). Other notes in `Year/` are projects |
+| `Logbook/2026.md` | The logbook of a year, not a project ([[Logbook Note]]). Other notes in `Logbook/` are projects |
 | `Archive/{project}.md` | Archived tasks |
 | Hidden file or folder (`.trash/`) | Not read; a new project cannot have a name starting with a dot |
 | Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence inside a list item ends where the item does; any other fence never closed counts as ordinary text |
@@ -38,6 +39,6 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 - A project in a subfolder (`Uni/Maths`) has a `/` in its name. Its archive file is in the same subfolder under `Archive/`.
 
 ## Project names
-`check_project_name` raises `InvalidProjectName` for a name that is not a string, is blank or absolute, holds a NUL, or has an empty, `.` or `..` part between slashes, or is the note of a year (`Year/2027`). `project_file` runs it and is how the app turns a project name into a path (the CouchDB migration has its own check). The check is lexical and does not resolve symlinks, so a symlinked vault subfolder can be written to, though its projects are not listed.
+`check_project_name` raises `InvalidProjectName` for a name that is not a string, is blank or absolute, holds a NUL, or has an empty, `.` or `..` part between slashes, or is the plan or the logbook of a year (`Year/2027`, `Logbook/2027`). `project_file` runs it and is how the app turns a project name into a path (the CouchDB migration has its own check). The check is lexical and does not resolve symlinks, so a symlinked vault subfolder can be written to, though its projects are not listed.
 
 Up: [[Storage]]

@@ -44,7 +44,7 @@ A task added from Today starts with today's date (`openAddTaskModal`). After any
 ## Routes and Back
 The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`. A reload opens it again (`parseRoute`; anything unknown is the Inbox), and Back returns to the view before. If the first load fails there is no project list to check against, and a project address is kept. A view still loading when another is opened is not drawn.
 
-Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the template form, the Reschedule sheet, the task menu, the assistant, the drawer, or in the Year an open month, form or sheet. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
+Over the view there is at most one history entry, for whatever is open: the task form, the new project form, the template form, the Reschedule sheet, the task menu, the assistant, the drawer, a day of the logbook, or in the Year an open month, form or sheet. `openOverlay(name, hide)` and `closeOverlay(name)` keep them as a stack, and every way of closing one goes through the latter. Back closes the top one (`onPopState`), and only then leaves the view. Closing the last one by hand steps back off the entry a tick later, unless a new view or overlay takes the entry over first.
 
 In the Android app `app.js` answers Back itself: it goes back while there is history, and on the first screen sends the app to the background (`minimizeApp`), as the `@capacitor/app` plugin would otherwise ignore the press.
 
@@ -59,7 +59,7 @@ The edit form lists a task's comments, each with Edit (a prompt) and Delete. It 
 Saving an edit fetches the task again and compares it with how it was when the form opened (`mayOverwrite`). If Obsidian or another device changed it, completed it or deleted it, the app asks before writing over that; a refusal keeps the form open. Nothing is merged, and a change landing between the check and the write is not seen. Other changes (drag and drop, Reschedule, the task menu) do not check.
 
 ## Closing forms
-The task, project and template forms, and the Year's span, categories and plan forms, close with Cancel, the close button, `Escape`, a press on the backdrop, or Back. If closing would drop something typed or changed, it asks first ("Discard your unsaved changes?", `dismiss`). For the task form that is any field, project, section or a comment not yet added, compared with how the form opened. The Reschedule sheet closes without asking.
+The task, project and template forms, and the Year's span, categories and plan forms, close with Cancel, the close button, `Escape`, a press on the backdrop, or Back. If closing would drop something typed or changed, it asks first ("Discard your unsaved changes?", `dismiss`). For the task form that is any field, project, section or a comment not yet added, compared with how the form opened. The Reschedule sheet closes without asking, and so does the logbook, which keeps a draft ([[Logbook]]).
 
 ## Today header
 On Today the main header takes the `signature` class (`renderDayStatus`): aurora, gold ridge, the date with "N of M done", and a band that spells the status in Elder Futhark (`toRunes`, hidden from screen readers) over the same words in English (`statusPhrase`): "six tasks left", "one task left", "the day is won" or "the day is clear". Other views keep the compact header, with the same aurora and a thin gold ridge along its bottom edge. `th` and `ng` are one rune each.
@@ -69,6 +69,7 @@ On Today the main header takes the `signature` class (`renderDayStatus`): aurora
 
 Selection and ordering rules: [[View Rules]]
 Planning a year: [[Year]]
+The line under Today: [[Logbook]]
 
 Related: [[Task and Project Routes]], [[Settings and Activity]]
 
