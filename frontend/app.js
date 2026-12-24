@@ -425,6 +425,7 @@ const QUOTED_TEXT = /(?<![^\s(])(?:"[^"]*"|“[^“”]*”|„[^„“”]*[“
 // backslashes stay: only one before something quick add would read is an escape.
 function unescapeQuickAdd(title, project = null) {
     const quoted = [];
+    const bare = word => word.replace(/[,;:]+$/, ''); // a comma goes with what follows it
     return title
         .replace(QUOTED_TEXT, (match) => `\u0000${quoted.push(match) - 1}\u0000`)
         .replace(/(?<!\S)\\(?=(.*))/gsu, (backslash, rest) => {
@@ -432,7 +433,7 @@ function unescapeQuickAdd(title, project = null) {
             // A shortcut spans at most three words ("in 3 days").
             const read = [1, 2, 3].some((count) => {
                 const parsed = parseNaturalLanguageTask(words.slice(0, count).join(' '), new Set(), project);
-                return parsed.title.split(' ')[0] !== words[0];
+                return bare(parsed.title.split(' ')[0]) !== bare(words[0]);
             });
             return read ? '' : backslash;
         })
@@ -458,6 +459,18 @@ function sectionNamed(project, word) {
     return sections.find(name => name.toLowerCase().replace(/\s+/g, '-') === word.toLowerCase()) || null;
 }
 
+// Marks where quick add took words out. It counts as a space, and tidyTitle removes it.
+const TAKEN = '\u2028';
+
+// The title with the gaps closed, and without the punctuation that joined only what was taken out.
+function tidyTitle(title) {
+    return title
+        .replace(/^\s*(?:\u2028[.,;:!?)]*\s*)+/, '')
+        .replace(/[,;:\s]*(?:\u2028[,;:]*\s*)+$/, '')
+        .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
+        .replace(/\s+/g, ' ').trim();
+}
+
 // The first /word of `title` that names a section of `project`, and the title without it.
 function takeSection(title, project) {
     let section = null;
@@ -466,7 +479,7 @@ function takeSection(title, project) {
         const named = !section && sectionNamed(project, name);
         if (!named) return match;
         section = named;
-        return before + word.slice(name.length);
+        return before + TAKEN + word.slice(name.length);
     });
     return { title, section };
 }
@@ -496,9 +509,9 @@ function monthDate(month, day, year) {
 
 // The ways a day can be typed, each with the date it means; the first that matches wins.
 const DATE_WORDS = [
-    ['\\d{4}-\\d{2}-\\d{2}', ([iso]) => toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null],
-    [`(${MONTH})\\s+${DAY}(?:,?\\s+(\\d{4}))?`, ([, month, day, year]) => monthDate(month, day, year)],
-    [`${DAY}\\s+(?!may\\s+[a-z])(${MONTH})(?:,?\\s+(\\d{4}))?`, ([, day, month, year]) => monthDate(month, day, year)],
+    ['(?:on\\s+)?(\\d{4}-\\d{2}-\\d{2})', ([, iso]) => toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null],
+    [`(?:on\\s+)?(${MONTH})\\s+${DAY}(?:,?\\s+(\\d{4}))?`, ([, month, day, year]) => monthDate(month, day, year)],
+    [`(?:on\\s+)?${DAY}\\s+(?!may\\s+[a-z])(${MONTH})(?:,?\\s+(\\d{4}))?`, ([, day, month, year]) => monthDate(month, day, year)],
     ['today', () => getTodayISO()],
     ['tomorrow', () => getTomorrowISO()],
     ['in\\s+(\\d+)\\s+(day|week)s?', ([, n, unit]) => addDaysISO(n * (unit.toLowerCase() === 'week' ? 7 : 1))],
@@ -533,10 +546,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     title = title.replace(QUOTED_TEXT, hide);
 
     const cut = (match) => {
-        let head = title.slice(0, match.index);
-        const tail = title.slice(match.index + match[0].length);
-        if (/^[.,;:!?)]/.test(tail)) head = head.trimEnd();
-        title = head + tail;
+        title = title.slice(0, match.index) + TAKEN + title.slice(match.index + match[0].length);
     };
     const take = (pattern) => {
         const match = title.match(quickAddWord(pattern));
@@ -549,7 +559,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     let project = null;
     title = title.replace(/(^|\s)([#@])(\S+)/gu, (match, before, mark, word) => {
         const tag = word.replace(/[.,;:!?)]+$/, '');
-        const rest = before + word.slice(tag.length);
+        const rest = before + TAKEN + word.slice(tag.length);
         const named = mark === '#' && !/^\p{N}+$/u.test(tag) && projectNamed(tag);
         if (named) {
             if (project || keep.has('project')) return match;
@@ -573,7 +583,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
             if (!date) return match;
             deadline_date = date;
             is_deadline = true;
-            return '';
+            return TAKEN;
         });
     }
 
@@ -611,7 +621,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     }
 
     return {
-        title: title.replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]).replace(/\s+/g, ' ').trim(),
+        title: tidyTitle(title).replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]).replace(/\s+/g, ' '),
         priority,
         due_date,
         due_time,
@@ -3711,8 +3721,7 @@ function setupEventListeners() {
                     selectedProject);
                 if (read.section) {
                     section = read.section;
-                    title.value = read.title.replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i])
-                        .replace(/\s+/g, ' ').trim();
+                    title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
                     quickAddTitle = title.value;
                 }
             }
