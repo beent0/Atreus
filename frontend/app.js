@@ -295,11 +295,11 @@ async function syncAllData() {
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
         if (sync <= newestSync) return true;
+        appliedSync = sync;
         // A save says which note its task was read from, as two notes may share an ID.
         state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
         state.offline = false;
         newestSync = sync;
-        appliedSync = sync;
         
         const projRes = await fetch(`${API_BASE}/projects`);
         state.projects = hideDeletedProjects(await projRes.json());
