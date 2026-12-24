@@ -1172,7 +1172,7 @@ function renderSidebar() {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            if (!task) return;
+            if (!task || task.project === p.name) return;
             
             task.project = p.name;
             task.section = ''; // Reset section to top-level of the new project
@@ -1333,8 +1333,11 @@ function renderTasksList(taskList, completed = []) {
         
         const onToday = !state.activeProject && state.activeView === 'today';
 
-        // Register drop zone for section block
+        // Register drop zone for section block. Only a project shows its sections: a flat list and
+        // Today's groups have none to file a task in, and Completed is a state.
+        const takesDrops = state.activeProject && !isDone;
         secBlock.addEventListener('dragover', (e) => {
+            if (!takesDrops) return;
             e.preventDefault();
             secBlock.classList.add('drag-over');
         });
@@ -1349,8 +1352,8 @@ function renderTasksList(taskList, completed = []) {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            // Today's groups are dates, and Completed is a state, not sections to file a task in.
-            if (!task || onToday || isDone) return;
+            if (!task || !takesDrops) return;
+            if (task.project === state.activeProject && (task.section || 'Default') === secName) return;
             
             // Set the target section
             task.section = secName === 'Default' ? '' : secName;
@@ -4069,7 +4072,7 @@ function setupEventListeners() {
             
             const taskId = e.dataTransfer.getData('text/plain');
             const task = state.tasks.find(t => t.id === taskId);
-            if (!task) return;
+            if (!task || task.project === 'Inbox') return;
             
             task.project = 'Inbox';
             task.section = ''; // Reset section to top-level of Inbox
@@ -4595,7 +4598,8 @@ function showTaskContextMenu(e, taskId) {
         actions[`priority-${priority}`] = () => update({ priority });
     });
     state.projects.forEach((p, i) => {
-        actions[`move-${i}`] = () => update({ project: p.name, section: '' });
+        // Its own project would only take it out of its section
+        actions[`move-${i}`] = () => p.name !== task.project && update({ project: p.name, section: '' });
     });
     Object.entries(DATE_CHOICES).forEach(([choice, date]) => {
         actions[choice] = () => update({ due_date: date() });
