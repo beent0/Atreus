@@ -569,9 +569,15 @@ def get_projects() -> List[Dict[str, Any]]:
                 except:
                     active_count = 0
                     
+                try:
+                    sections = get_project_sections(project_name)
+                except Exception:
+                    sections = []
+                    
                 projects.append({
                     "name": project_name,
-                    "active_count": active_count
+                    "active_count": active_count,
+                    "sections": sections  # for `/Section` in quick add
                 })
                 
     # Sort projects, keep Inbox at top
