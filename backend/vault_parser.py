@@ -210,14 +210,9 @@ def _holds_only_notes(path: str) -> bool:
                for name in names)
 
 @one_writer
-def delete_notes(vault_path: str):
-    """Deletes the notes, then every empty folder outside hidden folders."""
-    folders = []
-    for root, _, names in _walk_visible(vault_path):
-        folders.append(root)
-        for name in names:
-            if is_note(name):
-                os.remove(os.path.join(root, name))
+def delete_empty_folders(vault_path: str):
+    """Deletes every empty folder outside hidden folders."""
+    folders = [root for root, _, _ in _walk_visible(vault_path)]
     for folder in reversed(folders[1:]):  # deepest first, never the vault itself
         if not os.path.islink(folder) and not os.listdir(folder):
             os.rmdir(folder)

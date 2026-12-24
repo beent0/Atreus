@@ -4,6 +4,8 @@ import os
 import re
 import tempfile
 import zipfile
+import zlib
+from contextlib import nullcontext
 from datetime import datetime
 from typing import Dict
 
@@ -15,7 +17,7 @@ from backend.checks import require_vault_dir
 from backend.field_markers import DONE, convert_vault
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
-    StaleTask, delete_notes, get_vault_path, is_note, one_writer, outlasts_the_notes, write_atomic
+    StaleTask, delete_empty_folders, get_vault_path, is_note, one_writer, outlasts_the_notes, write_atomic
 )
 
 router = APIRouter()
@@ -176,13 +178,120 @@ def extract_atomic(zipf: zipfile.ZipFile, name: str, vault_path: str):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     write_atomic(target, zipf.read(name), follow_link=os.path.isdir(target))
 
-def put_notes_back(vault_path: str, snapshot_path: str):
-    """Returns the notes to how the snapshot has them, dropping any extracted since."""
-    delete_notes(vault_path)
-    with zipfile.ZipFile(snapshot_path) as zipf:
-        for name in zipf.namelist():
-            if is_note(name):
-                extract_atomic(zipf, name, vault_path)
+def holds(path: str, entry: zipfile.ZipInfo) -> bool:
+    """Whether the file at `path` is as the zip has it."""
+    try:
+        if os.path.getsize(path) != entry.file_size:
+            return False
+        checksum = 0
+        with open(path, "rb") as f:
+            while chunk := f.read(1024 * 1024):
+                checksum = zlib.crc32(chunk, checksum)
+        return checksum == entry.CRC
+    except OSError:
+        return False
+
+def entries_of(zipf: zipfile.ZipFile) -> dict:
+    return {os.path.normpath(e.filename): e for e in zipf.infolist() if e.filename != DB_ENTRY}
+
+def notes_in(folder: str) -> list:
+    """The notes, as paths relative to the vault or the folder in it that is given."""
+    found = [os.path.relpath(os.path.join(root, name), folder) for root, _, names in os.walk(folder) for name in names]
+    return [name for name in found if is_note(name)]
+
+class Replacement:
+    """Makes the vault as a backup has it, one file at a time, so that a server killed on the
+    way leaves each note as it was or as restored. `undo` returns what was changed to how
+    `snapshot`, a zip of the vault, has it."""
+
+    def __init__(self, vault_path: str, snapshot: zipfile.ZipFile = None):
+        self.vault_path = vault_path
+        self.snapshot = snapshot
+        self.before = entries_of(snapshot) if snapshot else {}
+        self.changed = set()
+
+    def about_to_change(self, name: str):
+        """Raises if a note is not as in the snapshot: Obsidian or a sync tool wrote it since."""
+        path = os.path.join(self.vault_path, name)
+        if name not in self.changed and is_note(name) and os.path.isfile(path) \
+                and not (name in self.before and holds(path, self.before[name])):
+            raise RuntimeError(f"{name} was changed by another app meanwhile")
+        self.changed.add(name)
+
+    def remove(self, name: str):
+        self.about_to_change(name)
+        os.remove(os.path.join(self.vault_path, name))
+
+    def make_way(self, name: str):
+        """Removes the notes that are where a folder has to be, or in a folder where a file has to be."""
+        parts = os.path.normpath(name).split("/")
+        for i in range(1, len(parts) + name.endswith("/")):
+            parent = "/".join(parts[:i])
+            if is_note(parent) and os.path.isfile(os.path.join(self.vault_path, parent)):
+                self.remove(parent)
+        target = os.path.join(self.vault_path, name)
+        if not name.endswith("/") and os.path.isdir(target) and not os.path.islink(target):
+            for note in notes_in(target):
+                self.remove(os.path.normpath(os.path.join(name, note)))
+            delete_empty_folders(target)
+            os.rmdir(target)
+
+    def extract(self, zipf: zipfile.ZipFile):
+        entries = entries_of(zipf)
+        extra = [name for name in notes_in(self.vault_path) if name not in entries]
+        for name, entry in entries.items():
+            path = os.path.join(self.vault_path, name)
+            if not entry.is_dir() and holds(path, entry):
+                continue  # keeps its date, and may be read-only, as in .git/
+            self.make_way(entry.filename)
+            if entry.is_dir():
+                os.makedirs(path, exist_ok=True)
+                continue
+            self.about_to_change(name)
+            if is_note(name) and os.path.isfile(path) and not os.access(path, os.W_OK):
+                os.remove(path)
+            extract_atomic(zipf, entry.filename, self.vault_path)
+
+        # Where names differ only in case, a note may have been written under its other name.
+        written = {self.file_id(name) for name in entries}
+        for name in extra:
+            if name not in self.changed and self.file_id(name) not in written:
+                self.remove(name)
+        delete_empty_folders(self.vault_path)
+
+    def file_id(self, name: str):
+        try:
+            status = os.lstat(os.path.join(self.vault_path, name))
+            return status.st_dev, status.st_ino
+        except OSError:
+            return None
+
+    def undo(self):
+        """Tries every file, then raises if some could not be put back."""
+        problems = []
+
+        def attempt(action, name):
+            try:
+                action(name)
+            except Exception as e:
+                problems.append(f"{name} ({e})")
+
+        def remove_added(name):
+            if os.path.lexists(os.path.join(self.vault_path, name)):
+                os.remove(os.path.join(self.vault_path, name))
+
+        def put_back(name):
+            if not holds(os.path.join(self.vault_path, name), self.before[name]):
+                extract_atomic(self.snapshot, self.before[name].filename, self.vault_path)
+
+        # What was added goes first, as it may have filled the disk.
+        for name in self.changed - self.before.keys():
+            attempt(remove_added, name)
+        delete_empty_folders(self.vault_path)
+        for name in self.changed & self.before.keys():
+            attempt(put_back, name)
+        if problems:
+            raise RuntimeError(", ".join(sorted(problems)))
 
 @router.post("/api/backups/restore")
 @one_writer
@@ -213,30 +322,27 @@ def restore_backup(data: Dict[str, str]):
             raise HTTPException(status_code=500,
                                 detail=f"Failed to back up the vault first, so nothing was changed: {e}")
 
-    try:
-        # 1. Remove the notes, so ones deleted since the backup do not linger
-        delete_notes(vault_path)
+    kept = zipfile.ZipFile(os.path.join(BACKUP_DIR, snapshot)) if snapshot else nullcontext()
+    with kept as before, zipfile.ZipFile(zip_path) as zipf:
+        replacement = Replacement(vault_path, before)
+        try:
+            replacement.extract(zipf)
 
-        # 2. Extract ZIP, replacing linked files rather than writing through them
-        with zipfile.ZipFile(zip_path, 'r') as zipf:
-            for name in zipf.namelist():
-                if name != DB_ENTRY:
-                    extract_atomic(zipf, name, vault_path)
-            older = DONE not in zipf.namelist()
+            if DONE not in zipf.namelist():  # its lines are from before the fields; the snapshot is the way back
+                replacement.changed.update([DONE], entries_of(zipf))
+                convert_vault(vault_path, None, force=True)
 
-        if older:  # its lines are from before the fields; the snapshot above is the way back
-            convert_vault(vault_path, None, force=True)
-
-        log_action("backup_restored", "", filename, "Backups")
-        trigger_broadcast_sync()
-        return {"status": "success"}
-    except Exception as e:
-        detail = f"Failed to restore: {e}"
-        if snapshot:
-            try:
-                put_notes_back(vault_path, os.path.join(BACKUP_DIR, snapshot))
-                detail += f". Your notes were put back from {snapshot}"
-            except Exception as rollback_error:
-                detail += f". Your notes are saved in {snapshot}; putting them back failed: {rollback_error}"
+            log_action("backup_restored", "", filename, "Backups")
             trigger_broadcast_sync()
-        raise HTTPException(status_code=500, detail=detail)
+            return {"status": "success", "snapshot": snapshot}
+        except Exception as e:
+            detail = f"Failed to restore: {e}"
+            try:
+                replacement.undo()
+                detail += ". Your vault was put back as it was"
+            except Exception as undo_error:
+                detail += f". Putting your vault back failed for {undo_error}"
+            if snapshot:
+                detail += f". It is also saved in {snapshot}"
+            trigger_broadcast_sync()
+            raise HTTPException(status_code=500, detail=detail)
