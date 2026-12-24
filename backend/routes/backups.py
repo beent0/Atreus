@@ -287,7 +287,7 @@ class Replacement:
         # What was added goes first, as it may have filled the disk.
         for name in self.changed - self.before.keys():
             attempt(remove_added, name)
-        delete_empty_folders(self.vault_path)
+        attempt(delete_empty_folders, self.vault_path)
         for name in self.changed & self.before.keys():
             attempt(put_back, name)
         if problems:
