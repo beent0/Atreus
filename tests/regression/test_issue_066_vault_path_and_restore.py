@@ -135,7 +135,7 @@ def test_restore_replaces_notes_and_keeps_everything_else(client, app_dirs):
                    "photo.png", ".obsidian/app.json", ".trash/Deleted.md")
     make_zip(app_dirs.backups / "b.zip", {"Inbox.md": "from backup"})
     assert restore(client, "b.zip").status_code == 200
-    assert sorted(p.relative_to(vault).as_posix() for p in vault.rglob("*")) == [
+    assert sorted(p.relative_to(vault).as_posix() for p in vault.rglob("*") if p.name != ".atreus-fields") == [
         ".obsidian", ".obsidian/app.json", ".trash", ".trash/Deleted.md",
         "Inbox.md", "Uni", "Uni/plan.pdf", "photo.png"]
     assert (vault / "Inbox.md").read_text() == "from backup"

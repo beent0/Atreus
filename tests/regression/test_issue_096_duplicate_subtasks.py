@@ -1,11 +1,11 @@
 """Duplicating a task copies its subtasks and comments under new IDs (#96)."""
 
 NOTE = ("# Inbox\n\n## Tasks\n"
-        "- [ ] Trip #travel 📅 2026-03-04 ^trip01\n"
+        "- [ ] Trip #travel [due:: 2026-03-04] ^trip01\n"
         "  - book early\n"
         "  - [ ] Tickets ^sub001\n"
         "    - two seats\n"
-        "    - [x] Compare ✅ 2026-03-01 ^sub002\n"
+        "    - [x] Compare [completion:: 2026-03-01] ^sub002\n"
         "- [ ] Other ^other1\n")
 
 

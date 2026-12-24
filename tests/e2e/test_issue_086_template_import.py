@@ -8,7 +8,7 @@ TEMPLATE = "## Tasks\n- [ ] Pack the tent\n"
 @pytest.fixture
 def app(open_page, server):
     templates = server.data / "templates"
-    templates.mkdir()
+    templates.mkdir(exist_ok=True)
     (templates / "Camp_template.md").write_text(TEMPLATE)
     return open_page()
 

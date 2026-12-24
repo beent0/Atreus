@@ -23,12 +23,12 @@ def test_editing_a_task(page, server):
     page.select_option("#task-input-priority", "2")
     page.click("#task-form button[type=submit]")
     expect(row(page, "Water the garden")).to_be_visible()
-    assert "Water the garden ⭐ ^plant1" in inbox(server)
+    assert "Water the garden [priority:: 2] ^plant1" in inbox(server)
 
 
 def test_menu_sets_priority(page, server):
     menu(page, "Water the plants", "Priority", "Priority 1")
-    eventually(page, lambda: "🔺 ^plant1" in inbox(server))
+    eventually(page, lambda: "[priority:: 1] ^plant1" in inbox(server))
 
 
 def test_menu_duplicates_a_task(page, server):

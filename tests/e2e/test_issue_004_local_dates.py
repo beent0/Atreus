@@ -11,4 +11,4 @@ def test_today_is_the_local_date(open_page, server):
     add_task(page, "Pay rent today")
     eventually(page, lambda: "Pay rent" in inbox.read_text())
     line = next(line for line in inbox.read_text().splitlines() if "Pay rent" in line)
-    assert "📅 2026-03-05" in line
+    assert "[due:: 2026-03-05]" in line

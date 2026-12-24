@@ -12,8 +12,8 @@ VIEWS = ["inbox", "today", "upcoming", "calendar", "matrix", "workload",
 def fill_vault(page, server):
     today = page.evaluate("getTodayISO()")
     lines = "".join(
-        f"- [ ] Task p{p} {mark} #home 📅 {today} ^prio{p}\n"
-        for p, mark in [(1, "🔺"), (2, "⭐"), (3, "🔵"), (4, "")])
+        f"- [ ] Task p{p} {mark} #home [due:: {today}] ^prio{p}\n"
+        for p, mark in [(1, "[priority:: 1]"), (2, "[priority:: 2]"), (3, "[priority:: 3]"), (4, "")])
     (server.vault / "Inbox.md").write_text(f"## Tasks\n{lines}")
     page.reload()
     # The row is drawn once the app has opened its first view, so a later switchView holds.

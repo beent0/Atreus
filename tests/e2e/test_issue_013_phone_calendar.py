@@ -10,9 +10,9 @@ NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
 def open_calendar(page, server):
     (server.vault / "Inbox.md").write_text(
         "## Tasks\n"
-        "- [ ] Water the plants 📅 2026-03-04 ^plant1\n"
-        "- [ ] Feed the cat 📅 2026-03-04 ^cat001\n"
-        "- [ ] Ship it 📅 2026-03-10 ^ship01\n")
+        "- [ ] Water the plants [due:: 2026-03-04] ^plant1\n"
+        "- [ ] Feed the cat [due:: 2026-03-04] ^cat001\n"
+        "- [ ] Ship it [due:: 2026-03-10] ^ship01\n")
     page.clock.set_fixed_time(NOW)
     page.reload()
     expect(page.locator("#badge-inbox-count")).to_have_text("3")

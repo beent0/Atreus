@@ -8,7 +8,7 @@ RUNES = "ᛏᚹᛟ ᛫ ᛏᚨᛊᚲᛊ ᛫ ᛚᛖᚠᛏ"
 
 def open_today(page, server, *titles):
     today = page.evaluate("getTodayISO()")
-    lines = "".join(f"- [ ] {title} 📅 {today} ^today{i}\n" for i, title in enumerate(titles))
+    lines = "".join(f"- [ ] {title} [due:: {today}] ^today{i}\n" for i, title in enumerate(titles))
     (server.vault / "Inbox.md").write_text(f"## Tasks\n{lines}")
     page.reload()
     page.wait_for_function("state.stats !== null")

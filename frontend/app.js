@@ -437,6 +437,29 @@ function projectNamed(word) {
     return ending.length === 1 ? ending[0] : null;
 }
 
+const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+// The ways a day can be typed, each with the date it means; the first that matches wins.
+const DATE_WORDS = [
+    ['\\d{4}-\\d{2}-\\d{2}', ([iso]) => toLocalISO(new Date(`${iso}T00:00`)) === iso ? iso : null],
+    ['today', () => getTodayISO()],
+    ['tomorrow', () => getTomorrowISO()],
+    ['in\\s+(\\d+)\\s+(day|week)s?', ([, n, unit]) => addDaysISO(n * (unit.toLowerCase() === 'week' ? 7 : 1))],
+    ['next\\s+week', () => getNextWeekISO()],
+    // The next occurrence, never today; Sunday is looked for last
+    ...[1, 2, 3, 4, 5, 6, 0].map(day => [`(?:(?:next|on)\\s+)?${WEEKDAY_NAMES[day]}`,
+        () => addDaysISO((day - new Date().getDay() + 7) % 7 || 7)]),
+];
+
+// The date `text` names as a whole, or null.
+function dateNamed(text) {
+    for (const [pattern, dateOf] of DATE_WORDS) {
+        const match = text.match(new RegExp(`^(?:${pattern})$`, 'i'));
+        if (match) return dateOf(match);
+    }
+    return null;
+}
+
 // `keep` names the fields not to read: their words stay in the title.
 function parseNaturalLanguageTask(text, keep = new Set()) {
     let title = text;
@@ -481,33 +504,16 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         return rest;
     });
 
-    // ISO dates after their marker, the date first. The form holds one date, so
-    // a different second one is hidden and stays as written.
-    const isoDate = (markers) => quickAddWord(
-        `(${markers})\\uFE0F?\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+([01]?\\d|2[0-3]):([0-5]\\d))?`, 'giu');
-    for (const markers of ['📅', '⏰|🚨']) {
-        for (const match of [...title.matchAll(isoDate(markers))]) {
-            const [found, marker, date, hh, mm] = match;
-            const time = hh && `${hh.padStart(2, '0')}:${mm}`;
-            const readable = !keep.has('due_date') && toLocalISO(new Date(`${date}T00:00`)) === date
-                && (!due_date || due_date === date)
-                && (!time || (!keep.has('due_time') && (!due_time || due_time === time)))
-                && (marker === '📅' || !keep.has('is_deadline'));
-            if (!readable) {
-                title = title.replace(found, hide);
-                continue;
-            }
-            cut({ 0: found, index: title.indexOf(found) });
-            due_date = date;
-            due_time = time || due_time;
-            if (marker !== '📅') is_deadline = true;
-        }
-    }
-
-    // 2. Extract Deadline Keywords (deadline / cutoff / 🚨 / ⏰)
-    if (!keep.has('is_deadline')) {
-        const keyword = 'deadline|cutoff|(?:🚨|⏰)\\uFE0F?';
-        while (take(keyword)) is_deadline = true;
+    // 2. A date in braces is the hard deadline, as in Todoist: {friday}, {2026-12-25}
+    let deadline_date = null;
+    if (!keep.has('is_deadline') && !keep.has('deadline_date')) {
+        title = title.replace(/(?<!\S)\{([^{}]*)\}(?=[.,;:!?)]*(?!\S))/g, (match, inside) => {
+            const date = !deadline_date && dateNamed(inside.trim());
+            if (!date) return match;
+            deadline_date = date;
+            is_deadline = true;
+            return '';
+        });
     }
 
     // 3. Extract 12h & 24h Time formats (e.g. 2:30pm, 9am, at 14:30, 14h30)
@@ -531,26 +537,15 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         && take('every\\s+(?:day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)');
     if (recurMatch) recurring = recurMatch[0].toLowerCase();
 
-    // 6. Extract Due Dates (today, tomorrow, in X days, monday, tuesday, etc.)
-    if (!keep.has('due_date') && !due_date) {
-        const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const date = (pattern) => take(`(?:📅\\uFE0F?\\s*)?(?:${pattern})`);
-        let match;
-        if (date('today')) {
-            due_date = getTodayISO();
-        } else if (date('tomorrow')) {
-            due_date = getTomorrowISO();
-        } else if ((match = date('in\\s+(\\d+)\\s+(day|week)s?'))) {
-            due_date = addDaysISO(match[1] * (match[2].toLowerCase() === 'week' ? 7 : 1));
-        } else if (date('next\\s+week')) {
-            due_date = getNextWeekISO();
-        } else {
-            for (const day of [...weekdays.slice(1), weekdays[0]]) {
-                if (!date(`(?:(?:next|on)\\s+)?${day}`)) continue;
-                // The next occurrence, never today.
-                due_date = addDaysISO((weekdays.indexOf(day) - new Date().getDay() + 7) % 7 || 7);
-                break;
-            }
+    // 6. Extract Due Dates (2026-12-20, today, tomorrow, in X days, monday, etc.)
+    if (!keep.has('due_date')) {
+        for (const [pattern, dateOf] of DATE_WORDS) {
+            const match = title.match(quickAddWord(pattern));
+            const date = match && dateOf(match);
+            if (!date) continue;
+            cut(match);
+            due_date = date;
+            break;
         }
     }
 
@@ -560,6 +555,7 @@ function parseNaturalLanguageTask(text, keep = new Set()) {
         due_date,
         due_time,
         is_deadline,
+        deadline_date,
         recurring,
         labels,
         ...(project && { project }),
@@ -572,7 +568,7 @@ function applyQuickAdd(form, keep = new Set()) {
     const parsed = parseNaturalLanguageTask(form.title, keep);
     if (!/[^\s.,;:!?)]/.test(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
-    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'recurring', 'project']) {
+    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'project']) {
         if (parsed[field]) result[field] = parsed[field];
     }
     if (parsed.labels.length) {
@@ -594,7 +590,7 @@ function quickAddPreview(form, keep = new Set()) {
     return [
         date && formatDateLong(date),
         parsed.due_time,
-        parsed.is_deadline && 'Hard deadline',
+        parsed.is_deadline && `Deadline ${formatDateLong(parsed.deadline_date)}`,
         parsed.priority && `Priority ${parsed.priority}`,
         parsed.recurring,
         parsed.project && `#${parsed.project}`,
@@ -3030,6 +3026,7 @@ const TASK_FORM_FIELDS = {
     due_date: 'task-input-due',
     due_time: 'task-input-due-time',
     is_deadline: 'task-input-is-deadline',
+    deadline_date: 'task-input-deadline-date',
     recurring: 'task-input-recurring',
     labels: 'task-input-labels',
     project: 'task-input-project',

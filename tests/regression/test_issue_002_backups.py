@@ -19,6 +19,8 @@ class Backups(unittest.TestCase):
         self.patch(mock.patch.dict(os.environ, {"OBSIDIAN_VAULT_PATH": str(self.vault)}))
         self.patch(mock.patch.object(activity_db, "DB_PATH", str(Path(tmp.name) / "activity.db")))
         self.patch(mock.patch.object(main, "BACKUP_DIR", str(self.backups)))
+        # Templates live two levels above main.py, and startup rewrites them.
+        self.patch(mock.patch.object(main, "__file__", str(Path(tmp.name) / "backend" / "main.py")))
         activity_db.init_db()
         self.client = TestClient(main.app)
 

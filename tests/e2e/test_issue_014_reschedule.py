@@ -11,7 +11,7 @@ NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
 
 @pytest.fixture
 def dated(phone, server):
-    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants 📅 2026-03-04 ^plant1\n")
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants [due:: 2026-03-04] ^plant1\n")
     phone.clock.set_fixed_time(NOW)
     phone.reload()
     expect(row(phone, "Water the plants").locator(".date-tag")).to_be_visible()
@@ -34,16 +34,16 @@ def test_every_list_offers_reschedule(dated, server, view):
     open_sheet(dated, view)
     dated.click("#reschedule-sheet [data-date-choice='tomorrow']")
     expect(dated.locator("#reschedule-sheet")).to_be_hidden()
-    inbox_becomes(dated, server, "📅 2026-03-05 ^plant1")
+    inbox_becomes(dated, server, "[due:: 2026-03-05] ^plant1")
 
 
 @pytest.mark.parametrize("choice, date", [("today", "2026-03-04"), ("next-week", "2026-03-11")])
 def test_quick_choices(dated, server, choice, date):
-    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants 📅 2026-03-20 ^plant1\n")
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants [due:: 2026-03-20] ^plant1\n")
     expect(row(dated, "Water the plants").locator(".date-tag")).to_contain_text("20")
     open_sheet(dated)
     dated.click(f"#reschedule-sheet [data-date-choice='{choice}']")
-    inbox_becomes(dated, server, f"📅 {date} ^plant1")
+    inbox_becomes(dated, server, f"[due:: {date}] ^plant1")
 
 
 def test_no_date(dated, server):
@@ -57,7 +57,7 @@ def test_a_chosen_date(dated, server):
     expect(dated.locator("#reschedule-date")).to_have_value("2026-03-04")
     dated.fill("#reschedule-date", "2026-04-01")
     dated.click("#reschedule-date-save")
-    inbox_becomes(dated, server, "📅 2026-04-01 ^plant1")
+    inbox_becomes(dated, server, "[due:: 2026-04-01] ^plant1")
 
 
 def test_menu_custom_date_opens_the_sheet_without_a_dialog(dated):
@@ -103,7 +103,7 @@ def test_sheet_closes_when_its_task_disappears(phone, server):
 
 
 def test_each_choice_says_its_date_and_the_picker_starts_today(dated, server):
-    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants 📅 2026-01-20 ^plant1\n")
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants [due:: 2026-01-20] ^plant1\n")
     expect(row(dated, "Water the plants").locator(".date-tag")).to_contain_text("20")
     open_sheet(dated)
     choices = dated.locator("#reschedule-sheet [data-date-choice]")

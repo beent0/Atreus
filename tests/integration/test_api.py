@@ -19,7 +19,7 @@ def test_create_edit_and_delete_a_task(client, vault, make_task):
     ok(client.post("/api/tasks", json=make_task()))
     ok(client.post("/api/tasks", json=make_task(title="Walk", priority=1)))
     assert tasks(client)["task01"]["title"] == "Walk"
-    assert "Walk 🔺 ^task01" in (vault / "Inbox.md").read_text()
+    assert "Walk [priority:: 1] ^task01" in (vault / "Inbox.md").read_text()
 
     ok(client.delete("/api/tasks/Inbox/task01"))
     assert tasks(client) == {}
@@ -99,7 +99,7 @@ def test_backup_and_restore_round_trip(client, vault):
 
 
 def test_template_export_and_import(client, vault):
-    (vault / "Trip.md").write_text("- [x] Pack ✅ 2026-01-01 ^pack01\n")
+    (vault / "Trip.md").write_text("- [x] Pack [completion:: 2026-01-01] ^pack01\n")
     ok(client.post("/api/templates/export", json={"project_name": "Trip"}))
     assert ok(client.get("/api/templates")) == ["Trip"]
     ok(client.post("/api/templates/import", json={"project_name": "Next", "template_name": "Trip"}))

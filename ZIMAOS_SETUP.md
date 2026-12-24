@@ -42,6 +42,8 @@ Separate several with commas, each with its `http://` or `https://`. Without thi
 ```sh
 docker compose pull && docker compose up -d
 ```
+Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_backup_…` in Backups. Update the Android app too.
+
 An address set in Settings on an install without sign-in is no longer used: replace your `docker-compose.yml` with the new one and set `OLLAMA_URL` (see [AI assistant](#ai-assistant-optional)).
 
 `latest` is the newest release. To stay on one, replace `latest` in `docker-compose.yml` with its tag, such as `v1.0.0`. The Android APK of each release is on the [releases page](https://github.com/beent0/Atreus/releases).

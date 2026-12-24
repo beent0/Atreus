@@ -3,7 +3,7 @@ import pytest
 
 from backend import vault_parser
 
-CODE = "```md\n## Not a section\n- [ ] Sample 🔁 every day\n```\n"
+CODE = "```md\n## Not a section\n- [ ] Sample [repeat:: every day]\n```\n"
 
 
 def test_hidden_folders_are_not_projects(client, vault):
@@ -81,8 +81,8 @@ def test_a_code_block_under_a_task_survives_edits_and_moves(vault, comments):
 
 
 def test_the_next_occurrence_copies_a_code_block_as_it_is(vault):
-    block = "  ```\n  - [x] sample 🔁 every day ^abc\n  ```\n"
-    (vault / "Inbox.md").write_text(f"## Tasks\n- [ ] Run 🔁 every day ^task01\n{block}", encoding="utf-8")
+    block = "  ```\n  - [x] sample [repeat:: every day] ^abc\n  ```\n"
+    (vault / "Inbox.md").write_text(f"## Tasks\n- [ ] Run [repeat:: every day] ^task01\n{block}", encoding="utf-8")
 
     vault_parser.set_completed("task01", True)
 

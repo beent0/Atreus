@@ -38,9 +38,9 @@ def test_desktop_add_form_shows_every_field(page):
 
 @pytest.mark.parametrize("line, shown", [
     ("- [ ] Ship ^ship01", False),
-    ("- [ ] Ship ⏰ 2026-12-25 ^ship01", True),
-    ("- [ ] Ship 📅 2026-12-25 ⏰ 14:00 ^ship01", True),
-    ("- [ ] Ship 🔁 every day ^ship01", True),
+    ("- [ ] Ship [deadline:: 2026-12-25] ^ship01", True),
+    ("- [ ] Ship [due:: 2026-12-25] [deadline:: 14:00] ^ship01", True),
+    ("- [ ] Ship [repeat:: every day] ^ship01", True),
     ("- [ ] Ship #work ^ship01", True),
 ])
 def test_phone_edit_form_opens_more_options_when_they_hold_something(phone, server, line, shown):

@@ -115,7 +115,7 @@ def test_a_failed_commit_restores_the_row_and_says_so(open_page, server):
 
 def test_unticking_a_completed_task_acts_at_once(open_page, server):
     today = datetime.now(timezone.utc).date().isoformat()
-    (server.vault / "Inbox.md").write_text(f"## Tasks\n- [x] Water the plants 📅 {today} ^plant1\n")
+    (server.vault / "Inbox.md").write_text(f"## Tasks\n- [x] Water the plants [due:: {today}] ^plant1\n")
     page = open_page(install_clock=True, ready="Inbox", viewport={"width": 412, "height": 915}, has_touch=True)
     page.evaluate("switchView('calendar')")
     page.locator("#cal-day-panel .task-checkbox").click()
@@ -124,7 +124,7 @@ def test_unticking_a_completed_task_acts_at_once(open_page, server):
 
 
 def test_today_counts_a_pending_completion_as_done(open_page, server):
-    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants 📅 2020-01-01 ^plant1\n")
+    (server.vault / "Inbox.md").write_text("## Tasks\n- [ ] Water the plants [due:: 2020-01-01] ^plant1\n")
     page = opened(open_page)
     page.evaluate("switchView('today')")
     complete(page)

@@ -34,9 +34,8 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | --- | --- |
 | `#Project` | project |
 | `@word` at the start or after a space, or a `#word` naming no project | label |
-| `deadline`, `cutoff`, `⏰`, `🚨` | hard deadline |
-| `📅 2026-12-20`, optionally with a time | due date |
-| `⏰ 2026-12-25` or `🚨 …`, optionally with a time | hard deadline on that date |
+| `{2026-12-25}`, `{friday}`, `{in 3 days}` (a day only; a typed time is the task's one time) | hard deadline on that date, apart from the due date |
+| `2026-12-20` | due date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
 | `p1` to `p4` | priority |
 | `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
@@ -49,7 +48,7 @@ In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; 
 
 The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
-The form holds one date. When `📅` and `⏰` name different dates, the `⏰` part stays in the title as written, and the server reads it from the task line.
+The syntax follows Todoist, without its `/Section`, reminders and assignees, and without month names. No emoji and no word such as `deadline` is read. Braces that hold no date (`{name}`) are text.
 
 A weekday means its next occurrence, never today; `next week` is seven days ahead. All dates, including `today` and `tomorrow`, are calendar dates in the browser's timezone. `toLocalISO` and `addDaysISO` build them; the quick date actions, the upcoming timeline and the workload heatmap use the same helpers. `toISOString()` is not used, as it gives UTC dates.
 

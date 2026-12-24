@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from backend.origins import ListedCORS, OriginGuard
+from backend.field_markers import DONE, convert_vault
 from backend.vault_parser import (
     plan_repeat,
     get_all_tasks, get_projects, save_task, delete_task, 
@@ -190,6 +191,13 @@ async def startup_event():
     
     # Initialize Backups Directory
     os.makedirs(BACKUP_DIR, exist_ok=True)
+
+    # Lines from an older version are rewritten before anything reads them. If the backup
+    # for that fails, the server does not start.
+    convert_vault(get_vault_path(), create_zip_backup)
+    templates = templates_folder()
+    os.makedirs(templates, exist_ok=True)  # marked now, so what is exported later stays as typed
+    convert_vault(templates, None)
     
     # Trigger an auto-backup on launch, then keep making them
     try:
@@ -205,6 +213,9 @@ async def back_up_periodically():
             await asyncio.to_thread(create_zip_backup, auto=True)
         except Exception as e:
             print(f"Auto backup failed: {e}")
+
+def templates_folder() -> str:
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
 
 def require_project_name(name: str):
     """400 for a name that would leave the vault. Call it outside a route's `try`."""
@@ -638,7 +649,14 @@ def save_settings(settings: SettingsModel):
         require_vault_dir(path, 400)
     try:
         if path is not None:
+            previous = get_setting("obsidian_vault_path")
             set_setting("obsidian_vault_path", path)
+            if path:  # a vault newly pointed at may hold older lines
+                try:
+                    convert_vault(path, create_zip_backup)
+                except Exception:
+                    set_setting("obsidian_vault_path", previous)
+                    raise
         if settings.ollama_url and not ollama_address_locked():
             set_setting("ollama_url", settings.ollama_url.strip())
         if settings.ollama_model:
@@ -696,7 +714,7 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
     """Zips the vault. Raises if there is nothing to save. Rotation spares the file `keep`."""
     vault_path = get_vault_path()
     files = [os.path.join(root, f) for root, _, names in os.walk(vault_path) for f in names]
-    if not files:
+    if all(os.path.basename(f) == DONE for f in files):
         raise RuntimeError("Nothing to back up: the vault is empty")
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -729,7 +747,8 @@ def create_zip_backup(auto=False, prefix=None, keep=None) -> str:
         [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".zip")],
         key=os.path.getmtime
     )
-    for oldest in backups[:-10]:
+    # The only copy of the lines as they were before bracket fields is never dropped.
+    for oldest in [] if prefix == "pre_fields_" else backups[:-10]:
         if oldest != keep:
             os.remove(oldest)
         
@@ -858,6 +877,10 @@ def restore_backup(data: Dict[str, str]):
             for name in zipf.namelist():
                 if name != DB_ENTRY:
                     extract_atomic(zipf, name, vault_path)
+            older = DONE not in zipf.namelist()
+
+        if older:  # its lines are from before the fields; the snapshot above is the way back
+            convert_vault(vault_path, None, force=True)
 
         log_action("backup_restored", "", filename, "Backups")
         trigger_broadcast_sync()
@@ -887,7 +910,7 @@ def export_template(data: Dict[str, str]):
     if not os.path.exists(src_file):
         raise HTTPException(status_code=404, detail="Project file not found")
         
-    templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
+    templates_dir = templates_folder()
     os.makedirs(templates_dir, exist_ok=True)
     
     dest_file = project_file(f"{project_name}_template", templates_dir)
@@ -912,7 +935,7 @@ def export_template(data: Dict[str, str]):
             cleaned = re.sub(r"-\s*\[[xX]\]", "- [ ]", cleaned)
             cleaned = re.sub(r"\s*\[repeated::[^\]]*\]", "", cleaned)
             # Remove completion date strings
-            cleaned = re.sub(r"✅\s*\d{4}-\d{2}-\d{2}", "", cleaned)
+            cleaned = re.sub(r"\s*\[completion::[^\]]*\]", "", cleaned)
             
             template_lines.append(cleaned)
             
@@ -925,7 +948,7 @@ def export_template(data: Dict[str, str]):
 
 @app.get("/api/templates")
 def list_templates():
-    templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
+    templates_dir = templates_folder()
     if not os.path.exists(templates_dir):
         return []
         
@@ -944,7 +967,7 @@ def import_template(data: Dict[str, str]):
     require_visible_name(project_name)
     require_project_name(template_name)
         
-    templates_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
+    templates_dir = templates_folder()
     tmpl_file = project_file(f"{template_name}_template", templates_dir)
     
     if not os.path.exists(tmpl_file):

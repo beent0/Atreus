@@ -23,7 +23,7 @@ def test_a_typed_date_and_time_are_saved(open_page, server):
     page.click("#btn-task-modal-save")
     expect(page.locator("#task-modal")).to_be_hidden()
     expect(page.locator(".task-item", has_text="Water the plants")).to_be_visible()
-    assert "📅 2027-04-07 21:15" in (server.vault / "Inbox.md").read_text()
+    assert "[due:: 2027-04-07 21:15]" in (server.vault / "Inbox.md").read_text()
 
 
 def test_a_date_set_by_the_app_or_the_picker_is_shown_dd_mm(open_page):

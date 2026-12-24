@@ -7,7 +7,7 @@ from test_issue_007_undo import TITLE, complete, opened
 
 
 def test_the_toast_names_the_next_date(open_page, server):
-    (server.vault / "Inbox.md").write_text(f"## Tasks\n- [ ] {TITLE} 🔁 every week ^plant1\n")
+    (server.vault / "Inbox.md").write_text(f"## Tasks\n- [ ] {TITLE} [repeat:: every week] ^plant1\n")
     page = opened(open_page)
     complete(page)
     page.clock.run_for(7000)

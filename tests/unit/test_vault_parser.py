@@ -10,7 +10,7 @@ def parse(vault, text, project="Inbox"):
 
 
 def test_parses_every_field(vault):
-    [task] = parse(vault, "- [ ] Pay rent #home 📅 2026-03-04 09:30 🔺 🔁 every month ^rent01\n")
+    [task] = parse(vault, "- [ ] Pay rent #home [due:: 2026-03-04 09:30] [priority:: 1] [repeat:: every month] ^rent01\n")
     assert task["id"] == "rent01"
     assert task["title"] == "Pay rent"
     assert task["labels"] == ["home"]
@@ -21,7 +21,7 @@ def test_parses_every_field(vault):
 
 
 def test_parses_completion_and_deadline(vault):
-    [task] = parse(vault, "- [x] Ship ⏰ 2026-03-04 17:00 ✅ 2026-03-02 ^ship01\n")
+    [task] = parse(vault, "- [x] Ship [deadline:: 2026-03-04 17:00] [completion:: 2026-03-02] ^ship01\n")
     assert task["completed"] is True
     assert task["completion_date"] == "2026-03-02"
     assert task["deadline"] == "2026-03-04 17:00"

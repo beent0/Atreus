@@ -5,10 +5,10 @@ from backend import vault_parser
 
 
 @pytest.mark.parametrize("marker", [
-    "📅 2026-12-20 10:00 ⏰ 2026-12-25 14:00",
-    "📅 2026-12-20 14:00 ⏰ 2026-12-25 14:00",
-    "📅 2026-12-20 10:00 ⏰ 2026-12-25",
-    "📅 2026-12-20 10:00 ⏰ 14:00",
+    "[due:: 2026-12-20 10:00] [deadline:: 2026-12-25 14:00]",
+    "[due:: 2026-12-20 14:00] [deadline:: 2026-12-25 14:00]",
+    "[due:: 2026-12-20 10:00] [deadline:: 2026-12-25]",
+    "[due:: 2026-12-20 10:00] [deadline:: 14:00]",
 ])
 def test_saving_keeps_the_due_time_of_a_deadline_task(vault, marker):
     inbox = vault / "Inbox.md"
@@ -24,4 +24,4 @@ def test_a_time_the_deadline_already_gives_is_written_once(make_task, deadline):
     line = vault_parser.build_markdown_line(make_task(
         due_date="2026-12-20", due_time="14:00", deadline=deadline, is_deadline=True))
 
-    assert line == f"- [ ] Run 📅 2026-12-20 ⏰ {deadline} ^task01"
+    assert line == f"- [ ] Run [due:: 2026-12-20] [deadline:: {deadline}] ^task01"

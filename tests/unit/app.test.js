@@ -12,7 +12,7 @@ const parse = (text) => JSON.parse(JSON.stringify(app.parseNaturalLanguageTask(t
 test('quick add reads tags, priority, time and date', () => {
     assert.deepStrictEqual(parse('Pay rent #home tomorrow at 9:30 p1'), {
         title: 'Pay rent', priority: 1, due_date: '2026-03-05', due_time: '09:30',
-        is_deadline: false, recurring: null, labels: ['home'],
+        is_deadline: false, deadline_date: null, recurring: null, labels: ['home'],
     });
 });
 
@@ -29,7 +29,7 @@ test('quick add reads relative days and weekdays', () => {
 
 test('quick add reads recurrence and deadlines', () => {
     assert.strictEqual(parse('Water plants every week').recurring, 'every week');
-    const result = parse('Report deadline today');
+    const result = parse('Report {today}');
     assert.strictEqual(result.is_deadline, true);
     assert.strictEqual(result.title, 'Report');
 });

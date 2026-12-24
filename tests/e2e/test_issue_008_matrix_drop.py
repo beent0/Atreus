@@ -7,13 +7,13 @@ from playwright.sync_api import expect
 from test_app import eventually, row
 
 NOW = datetime(2026, 3, 4, 12, tzinfo=timezone.utc)
-BEFORE = "- [ ] Water the plants 📅 2026-03-20 ^plant1"
+BEFORE = "- [ ] Water the plants [due:: 2026-03-20] ^plant1"
 
 
 @pytest.fixture
 def matrix(page, server):
     (server.vault / "Inbox.md").write_text(
-        f"## Tasks\n{BEFORE}\n- [ ] File taxes 📅 2026-03-20 🔺 ^tax001\n")
+        f"## Tasks\n{BEFORE}\n- [ ] File taxes [due:: 2026-03-20] [priority:: 1] ^tax001\n")
     page.clock.set_fixed_time(NOW)
     page.reload()
     expect(row(page, "File taxes")).to_be_visible()
@@ -34,7 +34,7 @@ def test_a_drop_says_what_changed_and_undo_puts_it_back(matrix, server):
     drop(matrix, "Water the plants", "q1")
     toast = matrix.locator("#undo-toast")
     expect(toast).to_contain_text("Changed “Water the plants”: priority 2, due Today")
-    eventually(matrix, lambda: "📅 2026-03-04 ⭐ ^plant1" in inbox(server))
+    eventually(matrix, lambda: "[due:: 2026-03-04] [priority:: 2] ^plant1" in inbox(server))
     assert "#" not in inbox(server).split("\n", 1)[1]
     toast.get_by_role("button", name="Undo").click()
     eventually(matrix, lambda: BEFORE in inbox(server))

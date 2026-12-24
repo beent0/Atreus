@@ -43,12 +43,12 @@ def hold_first_save(page):
     return held, release
 
 
-TWO_OVERDUE = f"- [ ] First 📅 {PAST} 🔺 ^one001\n- [ ] Second 📅 {PAST} ^two001\n"
+TWO_OVERDUE = f"- [ ] First [due:: {PAST}] [priority:: 1] ^one001\n- [ ] Second [due:: {PAST}] ^two001\n"
 
 
 def test_a_completed_parent_takes_its_subtask_along_once(open_page, server):
     page = today(open_page, server,
-                 f"- [ ] Parent 📅 {TODAY} ^par001\n  - [ ] Child 📅 {PAST} ^kid001\n")
+                 f"- [ ] Parent [due:: {TODAY}] ^par001\n  - [ ] Child [due:: {PAST}] ^kid001\n")
     complete(page, "Parent")
     move_all(page)
     eventually(page, lambda: "par001" in archive(server))
@@ -64,7 +64,7 @@ def test_a_completion_still_waiting_keeps_its_undo(open_page, server):
     eventually(page, lambda: held)
     complete(page, "Second")
     release()
-    eventually(page, lambda: f"First 📅 {TODAY}" in inbox(server))
+    eventually(page, lambda: f"First [due:: {TODAY}]" in inbox(server))
     page.wait_for_timeout(500)
     expect(page.locator("#undo-toast-text")).to_have_text("Completed “Second”")
     undo(page).click()
@@ -83,5 +83,5 @@ def test_a_task_completed_meanwhile_is_not_a_failure(open_page, server):
     eventually(page, lambda: "two001" in archive(server))
     assert "two001" not in inbox(server)
     undo(page).click()
-    eventually(page, lambda: f"First 📅 {PAST}" in inbox(server))
+    eventually(page, lambda: f"First [due:: {PAST}]" in inbox(server))
     assert "two001" not in inbox(server)

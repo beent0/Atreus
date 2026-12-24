@@ -7,10 +7,10 @@ from playwright.sync_api import expect
 def test_rows_say_when(open_page, server):
     (server.vault / "Inbox.md").write_text(
         "## Tasks\n"
-        "- [ ] Late report 📅 2026-03-02 ^late01\n"
-        "- [ ] Untimed 📅 2026-03-04 🔺 ^plain1\n"
-        "- [ ] Evening call 📅 2026-03-04 18:00 ^call01\n"
-        "- [ ] Morning run 📅 2026-03-04 07:30 ^run002\n")
+        "- [ ] Late report [due:: 2026-03-02] ^late01\n"
+        "- [ ] Untimed [due:: 2026-03-04] [priority:: 1] ^plain1\n"
+        "- [ ] Evening call [due:: 2026-03-04 18:00] ^call01\n"
+        "- [ ] Morning run [due:: 2026-03-04 07:30] ^run002\n")
     page = open_page(now=datetime(2026, 3, 4, 12, tzinfo=timezone.utc), ready="Inbox")
     page.evaluate("switchView('upcoming')")
 
