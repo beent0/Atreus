@@ -185,16 +185,31 @@ def parse_assistant_actions(response_text: str):
         reply = f"{reply.strip()}\n\n({left_out} left out.)"
     return reply.strip(), actions
 
+def task_name(task, tasks) -> str:
+    """A task's title, with what tells it apart if another has the same one."""
+    name = f"“{task['title']}”"
+    # The completed ones of a repeating task do not make the open one unclear.
+    if not any(t["title"] == task["title"] and t["id"] != task["id"] and (task["completed"] or not t["completed"])
+               for t in tasks):
+        return name
+    details = [task["project"]]
+    if task["section"] not in ("Default", "Tasks"):
+        details.append(f"section {task['section']}")
+    details.append(f"due {task['due_date']}" if task["due_date"] else "no date")
+    if task["completed"]:
+        details.append("completed")
+    return f"{name} ({', '.join(details)})"
+
 def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
     """One line saying what an action would change."""
     task = find_task(tasks, params["id"]) if params.get("id") else None
-    name = f"“{task['title']}”" if task else "a task that does not exist"
+    name = task_name(task, tasks) if task else "a task that does not exist"
+    project = params.get("project", "Inbox")
+    if project != "Inbox" and all(p["name"] != project for p in get_projects()):
+        project += " (a new project)"
     due = params.get("due_date")
     if action_type == "CREATE_TASK":
-        project = params.get("project", "Inbox")
         text = f"Create “{params.get('title', '')}” in {project}"
-        if project != "Inbox" and all(p["name"] != project for p in get_projects()):
-            text += " (a new project)"
         if params.get("section", "Default") != "Default":
             text += f", section {params['section']}"
         if due:
@@ -213,7 +228,7 @@ def describe_action(action_type: str, params: Dict[str, str], tasks) -> str:
         if "title" in params:
             changes.append(f"renamed “{params['title']}”")
         if "project" in params:
-            changes.append(f"moved to {params['project']}")
+            changes.append(f"moved to {project}")
         return f"Change {name}: {', '.join(changes) or 'nothing'}"
     if action_type == "COMPLETE_TASK":
         return f"Complete {name}" + (", which then repeats" if task and plan_repeat(task) else "")
@@ -234,6 +249,9 @@ def action_date(value: str) -> Optional[str]:
     except ValueError:
         raise ActionFailed(f"the date must be YYYY-MM-DD, not “{value}”")
 
+# A field in the title would be read back as the task's own, whatever the action says.
+TITLE_FIELD = re.compile(r"\[(?:due|deadline|priority|repeat|repeated|completion|section)::")
+
 def action_task(params: Dict[str, str]):
     task = find_task(get_all_tasks(), params["id"]) if params.get("id") else None
     if not task:
@@ -249,6 +267,8 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
         raise ActionFailed(f"Atreus cannot set {', '.join(unknown)} this way")
     if params.get("project"):
         require_visible_name(params["project"])
+    if TITLE_FIELD.search(params.get("title", "")):
+        raise ActionFailed("the title cannot hold a field such as [due:: …]")
     if action_type == "CREATE_TASK":
         from backend.vault_parser import generate_block_id, add_task_to_file
         if not params.get("title"):
