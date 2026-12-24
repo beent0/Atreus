@@ -10,8 +10,8 @@ import zlib
 from datetime import date, timedelta
 from typing import List, Dict, Any
 from backend.activity_db import get_setting, set_setting
-from backend.note import (Note, fenced_children, fenced_lines, generate_block_id, indent_of, is_checkbox,
-                          prefix_of, section_name, task_line, write_comments)
+from backend.note import (Note, comment_line, fenced_children, fenced_lines, generate_block_id, indent_of,
+                          is_checkbox, one_line, prefix_of, section_name, task_line)
 
 # The server answers requests in parallel threads, and each write reads a note and
 # writes it back, so writes take turns. Reentrant: some writes call others.
@@ -525,9 +525,8 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
         task["repeated"] = saved["repeated"]
 
     old = note.block(task_id)
-    block = write_comments(old, task.get("comments", []))
+    note.set_comments(task_id, task.get("comments", []))
     if source != project or not stays_in_place(saved["section"], task.get("section")):
-        note.replace(task_id, block)
         children = note.take(task_id)
         target = _target_note(filepath, project, source_path, note)
         _put_task(target, task, children)
@@ -537,7 +536,8 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     # A subtask takes its parent's section, so its line carries no tag
     section = None if saved["parent_id"] else task.get("section")
     # The indentation is kept as written, tabs too
-    block = [prefix_of(old[0]) + build_markdown_line({**task, "indent_level": 0, "section": section})] + block[1:]
+    block = [prefix_of(old[0]) + build_markdown_line({**task, "indent_level": 0, "section": section})]
+    block += note.block(task_id)[1:]
     if repeat:
         block = next_occurrence_lines(old, parsed, repeat) + block[:1] + drop_rules(block[1:])
     note.replace(task_id, block)
@@ -583,7 +583,8 @@ def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
     `children` are the lines that go under it, by default its comments."""
     task = {**task, "id": block_id(task["id"])}
     if children is None:
-        children = write_comments(["- [ ]"], task.get("comments", []))[1:]
+        texts = [one_line(comment).strip() for comment in task.get("comments", [])]
+        children = [comment_line(text, "  - ") for text in texts if text]
     filepath = project_file(task["project"])
     if not os.path.exists(filepath):
         create_project(task["project"])

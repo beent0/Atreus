@@ -217,27 +217,33 @@ def comment_text(line: str) -> str:
     """A comment without its indentation and bullet."""
     text = line.strip()
     if text.startswith(("- ", "* ")):
-        return text[2:]
-    return text[3:] if text.startswith("1. ") else text
+        return text[2:].strip()
+    return text[3:].strip() if text.startswith("1. ") else text
 
-def _above_subtasks(block: List[str]) -> Tuple[int, Dict[int, str], List[str]]:
+def comment_line(text: str, start: str) -> str:
+    """The line of a comment, after `start`: its indentation, and its bullet if it has one.
+    It is a list item, so that a code block under it stays its own."""
+    line = start + text
+    if not LIST_ITEM.match(line) or comment_text(line) != text:
+        line = f"{prefix_of(start)}- {text}"
+    # "- [ ] text" would be a subtask
+    return f"{prefix_of(start)}* {text}" if is_checkbox(line) else line
+
+def _above_subtasks(block: List[str]) -> Tuple[int, Dict[int, str], Dict[int, int]]:
     """What a task's block holds before its first subtask: where that part ends, the
-    comments in it by index, and its lines of code."""
+    comments in it by index, and its lines of code, as `fenced_lines` gives them."""
     fenced = fenced_lines(block)
     end = next((i for i, line in enumerate(block)
                 if i and i not in fenced and is_checkbox(line)), len(block))
     while not block[end - 1].strip():
         end -= 1
     comments = {i: comment_text(block[i]) for i in range(1, end) if i not in fenced and block[i].strip()}
-    return end, comments, [block[i] for i in range(end) if i in fenced]
+    return end, comments, {i: last for i, last in fenced.items() if i < end}
 
-def write_comments(block: List[str], comments: List[str]) -> List[str]:
-    """A task's block with these comments in place of the ones there. A comment that stays
-    keeps its line, and a changed one its indentation and bullet."""
-    comments = [one_line(comment) for comment in comments]
+def _with_comments(block: List[str], comments: List[str]) -> List[List[str]]:
+    """The ways to write a task's block with other comments, the best first. A code block that
+    nothing closes ends with its list item, which a change around it can move."""
     end, written, code = _above_subtasks(block)
-    if comments == list(written.values()):
-        return block
     at = list(written)
     margin = prefix_of(block[at[0]]) if at else f"{prefix_of(block[0])}  "
     lines = [[line] for line in block] + [[]]  # what to write for each line, and at the end
@@ -248,14 +254,22 @@ def write_comments(block: List[str], comments: List[str]) -> List[str]:
         texts = comments[new:new_end]
         for i in at[old:old_end]:
             line = block[i].rstrip()
-            lines[i] = [line[:-len(written[i])] + texts.pop(0)] if texts else []
+            start = line[:-len(written[i])]
+            lines[i] = [comment_line(texts.pop(0), start)] if texts else []
         before = at[old_end] if old_end < len(at) else end
-        lines[before][:0] = [f"{margin}- {text}" for text in texts]
-    result = [line for group in lines for line in group]
-    if list(_above_subtasks(result)[1].values()) != comments:
-        # Such as after a code block that nothing closes: all go above it instead.
-        return block[:1] + [f"{margin}- {comment}" for comment in comments] + code + block[end:]
-    return result
+        lines[before][:0] = [comment_line(text, f"{margin}- ") for text in texts]
+    closed = [list(group) for group in lines]
+    for first, last in code.items():
+        if first - 1 not in code or code[first - 1] != last:  # the line that opens it
+            mark = FENCE.match(block[first])[1]
+            if first == last or not re.fullmatch(rf"\s*{mark[0]}{{{len(mark)},}}\s*", block[last]):
+                closed[last].append(prefix_of(block[first]) + mark)
+
+    def above_code(lines):
+        return (block[:1] + [comment_line(text, f"{margin}- ") for text in comments]
+                + [line for i in code for line in lines[i]] + block[end:])
+
+    return [sum(lines, []), above_code(lines), sum(closed, []), above_code(closed)]
 
 
 class Line(str):
@@ -377,6 +391,27 @@ class Note:
             self.lines[i] = f"{line} ^{generate_block_id()}"
             changed = True
         return changed
+
+    def set_comments(self, task_id: str, comments: List[str]) -> None:
+        """Writes a task's comments. One that stays keeps its line, and a changed one its
+        indentation. Every other task and heading reads the same afterwards."""
+        comments = [text for text in (one_line(comment).strip() for comment in comments) if text]
+
+        def reading():
+            return [name for _, name in self.headings()], self.tasks("")
+
+        headings, tasks = reading()
+        if any(task["id"] == task_id and task["comments"] == comments for task in tasks):
+            return
+        wanted = headings, [{**task, "comments": comments} if task["id"] == task_id else task for task in tasks]
+        lines, block = self.lines, self.block(task_id)
+        for written in _with_comments(block, comments):
+            self.lines = list(lines)
+            self.replace(task_id, written)
+            if reading() == wanted:
+                return
+        self.lines = lines
+        raise ValueError("These comments cannot be written without changing other tasks")
 
     def replace(self, task_id: str, block: List[str]) -> None:
         """Puts `block` where the task's block is."""
