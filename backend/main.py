@@ -9,10 +9,10 @@ import asyncio
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Depends, Request
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
+from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
 from backend.field_markers import DONE, convert_vault
 from backend.vault_parser import (
@@ -1343,6 +1343,6 @@ mimetypes.add_type("font/woff2", ".woff2")
 # Mount the static frontend files
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 if os.path.exists(frontend_dir):
-    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+    app.mount("/", FrontendFiles(directory=frontend_dir, html=True), name="frontend")
 else:
     print(f"Warning: Frontend directory '{frontend_dir}' not found. UI files will need to be written first.")
