@@ -16,7 +16,7 @@ from pathlib import Path
 
 import requests
 
-from backend import activity_db, vault_parser
+from backend import activity_db, field_markers, vault_parser
 
 TOP_SECTIONS = ("", "Default", "Tasks", None)
 # What a freshly started app leaves in an empty vault.
@@ -196,7 +196,7 @@ def migrate(docs: list, data: Path) -> list:
     if not any(d.get("type") == "task" for d in docs):
         sys.exit("The database holds no tasks. Check the URL and database name.")
     for path in vault.rglob("*"):
-        if path.is_file() and (path.suffix != ".md" or path.read_text(encoding="utf-8").strip() not in UNTOUCHED):
+        if path.is_file() and path.name != field_markers.DONE and (path.suffix != ".md" or path.read_text(encoding="utf-8").strip() not in UNTOUCHED):
             sys.exit(f"{path} is already there; nothing was written. Move {vault} aside first.")
     shutil.rmtree(new_vault, ignore_errors=True)
     new_db.unlink(missing_ok=True)
@@ -204,6 +204,8 @@ def migrate(docs: list, data: Path) -> list:
     (data / "couchdb-export.json").write_text(json.dumps({"docs": docs}, indent=1), encoding="utf-8")
     write_database(docs, new_db)
     problems = write_vault(docs, new_vault)
+    # Nothing left to convert: an emoji in a title is part of it.
+    (new_vault / field_markers.DONE).touch()
     shutil.rmtree(vault, ignore_errors=True)  # holds nothing but empty scaffolding, checked above
     new_db.replace(data / "activity.db")
     new_vault.rename(vault)
