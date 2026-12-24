@@ -2743,7 +2743,7 @@ async function sendCompletion(entry, keepalive) {
     let answered = true;
     try {
         if (!done) {
-            const res = await fetch(url, { method: 'POST', keepalive });
+            const res = await fetch(url, { method: 'POST', keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
