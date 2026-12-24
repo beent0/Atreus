@@ -1,11 +1,11 @@
 """An assistant action keeps a title with brackets whole (#95)."""
 import pytest
 
-from backend import main
+from backend.routes import assistant
 
 
 def propose_and_approve(client, text):
-    reply, actions = main.parse_assistant_actions(text)
+    reply, actions = assistant.parse_assistant_actions(text)
     client.post("/api/assistant/actions", json={"actions": actions})
     return reply
 

@@ -3,6 +3,10 @@ level: 2
 tags: [architecture]
 sources:
   - backend/main.py
+  - backend/routes/
+  - backend/sync.py
+  - backend/checks.py
+  - backend/paths.py
   - backend/origins.py
   - backend/requirements.txt
   - backend/vault_parser.py
@@ -17,7 +21,11 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 
 | Module | Role |
 | --- | --- |
-| `backend/main.py` | Routes, WebSocket, vault watcher, backups, templates, assistant |
+| `backend/main.py` | The app: middleware, startup, error answers, the routers in order, then `frontend/` |
+| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `year`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
+| `backend/sync.py` | `/ws`, the broadcast that makes apps reload, and the vault watcher ([[Sync]]) |
+| `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
+| `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
 | `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
 | `backend/vault_parser.py` | Task, project and section storage |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |
