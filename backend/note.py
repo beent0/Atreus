@@ -401,12 +401,15 @@ class Note:
             return
         # After any indented lines that start the section: placed above them, the task would
         # adopt them, and deleting it would delete them.
-        at = heading + 1
-        for i in range(at, len(self.lines)):
+        fenced = fenced_lines(self.lines)
+        at = i = heading + 1
+        while i < len(self.lines):
             if self.lines[i].strip():
                 if not self.lines[i][0].isspace():
                     break
-                at = i + 1
+                at = i = fenced.get(i, i) + 1  # past all of a code block
+            else:
+                i += 1
         self.lines[at:at] = [""] + block
 
     def unused_id(self, task_id: str) -> str:

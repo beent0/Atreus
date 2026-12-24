@@ -131,3 +131,13 @@ def test_a_new_comment_is_not_put_into_an_unclosed_code_block(vault):
 
     assert task("task01")["comments"] == ["note", "new"]
     assert read(vault).endswith(block)
+
+
+def test_a_task_is_not_put_inside_a_code_block(vault, make_task):
+    block = "  ```\n  indented\nnot indented\n  ```\n"
+    put(vault, f"## Tasks\n{block}- [ ] Swim ^task02\n")
+
+    vp.add_task_to_file(make_task())
+
+    assert {t["id"] for t in vp.get_all_tasks()} == {"task01", "task02"}
+    assert block in read(vault)
