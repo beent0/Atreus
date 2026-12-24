@@ -2,7 +2,10 @@
 level: 4
 tags: [architecture]
 sources:
-  - backend/main.py
+  - backend/checks.py
+  - backend/routes/settings.py
+  - backend/routes/filters.py
+  - backend/routes/activity.py
   - backend/activity_db.py
 ---
 

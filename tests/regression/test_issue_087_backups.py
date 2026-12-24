@@ -4,6 +4,7 @@ import sqlite3
 import zipfile
 
 from backend import activity_db, main
+from backend.routes import backups
 
 
 def test_a_backup_holds_the_settings_and_activity_database(client, app_dirs):
@@ -12,8 +13,8 @@ def test_a_backup_holds_the_settings_and_activity_database(client, app_dirs):
     name = client.post("/api/backups").json()["filename"]
 
     with zipfile.ZipFile(app_dirs.backups / name) as zipf:
-        zipf.extract(main.DB_ENTRY, app_dirs.root / "out")
-    with sqlite3.connect(app_dirs.root / "out" / main.DB_ENTRY) as db:
+        zipf.extract(backups.DB_ENTRY, app_dirs.root / "out")
+    with sqlite3.connect(app_dirs.root / "out" / backups.DB_ENTRY) as db:
         query = "SELECT value FROM system_settings WHERE key = 'daily_goal'"
         assert db.execute(query).fetchone() == ("9",)
 
@@ -34,7 +35,7 @@ def test_restoring_leaves_the_database_alone_and_out_of_the_vault(client, app_di
 
 def test_backups_repeat_while_the_server_runs(app_dirs, monkeypatch):
     (app_dirs.vault / "Inbox.md").write_text("x\n")
-    monkeypatch.setattr(main, "BACKUP_INTERVAL", 0.01)
+    monkeypatch.setattr(backups, "BACKUP_INTERVAL", 0.01)
 
     async def serve():
         await main.startup_event()

@@ -2,7 +2,7 @@
 level: 3
 tags: [architecture]
 sources:
-  - backend/main.py
+  - backend/routes/assistant.py
 ---
 
 # Assistant
