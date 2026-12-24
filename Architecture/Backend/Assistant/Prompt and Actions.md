@@ -4,6 +4,7 @@ tags: [architecture]
 sources:
   - backend/checks.py
   - backend/routes/assistant.py
+  - backend/task_service.py
   - backend/vault_parser.py
 ---
 
