@@ -32,3 +32,11 @@ test('a backslash is still dropped only before what would be read', () => {
     assert.strictEqual(app.unescapeQuickAdd('Say \\tomorrow, 9am'), 'Say tomorrow, 9am');
     assert.strictEqual(app.unescapeQuickAdd('Say \\hello, today'), 'Say \\hello, today');
 });
+
+test('a long run of words that are read is read at once', () => {
+    const tags = Array.from({ length: 40 }, (_, i) => `#t${i}x`).join(' ');
+    const started = process.hrtime.bigint();
+    titles([[`Pack ${tags} now`, 'Pack now'], [`Pack ${tags}`, 'Pack'], [`${tags} pack`, 'pack'], [`Pack, ${tags}, .now`, 'Pack, .now']]);
+    app.unescapeQuickAdd(`Pack ${tags} \\today .now`);
+    assert.ok(process.hrtime.bigint() - started < 1_000_000_000n);
+});

@@ -482,7 +482,7 @@ const TAKEN = '\u2028';
 function tidyTitle(title) {
     return title
         .replace(/^(?: *\u2028[.,;:!?)]*)+(?!\S)/, '')
-        .replace(/[,;:\s]*(?:\u2028[,;:]*\s*)+$/, '')
+        .replace(/[,;:\s]*\u2028[,;:]*[^\S\u2028]*$/, '')
         .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
         .replace(/\s+/g, ' ').trim();
 }
