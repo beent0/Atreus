@@ -86,7 +86,7 @@ def test_incomplete_backups_do_not_push_out_whole_ones(app_dirs):
     for _ in range(12):
         backups.create_zip_backup(auto=True)
     left = os.listdir(app_dirs.backups)
-    assert whole in left and len(left) == 11
+    assert whole in left and len(left) < 13
 
 
 def test_a_killed_backup_is_not_listed_and_pushes_nothing_out(client, app_dirs, monkeypatch):

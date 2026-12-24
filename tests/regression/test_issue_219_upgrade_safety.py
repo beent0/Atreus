@@ -55,7 +55,9 @@ def logged_by_1_2(action, title="Task"):
 
 def restored_by_1_2(app_dirs, zip_path):
     """What v1.2.0 does: the notes are deleted, and all in the zip is extracted."""
-    vp.delete_notes(str(app_dirs.vault))
+    for file in app_dirs.vault.rglob("*.md"):
+        if vp.is_note(file.relative_to(app_dirs.vault).as_posix()):
+            file.unlink()
     with zipfile.ZipFile(zip_path) as zipf:
         for name in zipf.namelist():
             if name != backups.DB_ENTRY:
