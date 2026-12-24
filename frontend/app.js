@@ -3545,7 +3545,7 @@ function closeProjectModal() {
 
 // ----------------- BACKUP RESTORE HANDLER -----------------
 async function triggerRestoreBackup(filename) {
-    if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". You might lose any modifications made after the backup date. Proceed?`)) return;
+    if (!confirm(`CRITICAL WARNING: This will replace all the notes in your vault with the contents of "${filename}". Your vault as it is now is saved first, as a pre_restore backup you can restore. Settings and templates stay as they are. Proceed?`)) return;
     
     showSyncBanner();
     await finishDeletions();
@@ -3557,13 +3557,15 @@ async function triggerRestoreBackup(filename) {
         });
         const result = await res.json();
         if (result.status === 'success') {
-            alert("Obsidian database rolled back and restored successfully!");
+            alert("Restored." + (result.snapshot ? ` To go back, restore ${result.snapshot}.` : ''));
             await syncAllData();
+            await fetchBackups();
         } else {
             alert("Error: " + result.detail);
         }
     } catch (err) {
         console.error(err);
+        alert("No answer from the server, so the restore may have stopped halfway. Once it is back, restore the backup again, or the newest pre_restore backup to undo it.");
     } finally {
         hideSyncBanner();
     }
