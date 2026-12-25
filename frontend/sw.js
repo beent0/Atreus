@@ -2,9 +2,9 @@ const CACHE_NAME = 'atreus-cache-v90';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=58',
-  './focus.js?v=2',
-  './auth.js?v=14',
+  './styles.css?v=61',
+  './focus.js?v=3',
+  './auth.js?v=16',
   './app.js?v=77',
   './focus-timer.js?v=2',
   './datefields.js?v=3',

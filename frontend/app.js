@@ -968,7 +968,7 @@ function populateServerSettings() {
 // ================= ROUTES AND BACK =================
 // The view is in the URL hash. Over it there is at most one history entry for whatever is open,
 // so the system Back closes the top layer before it leaves the view.
-const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'year', 'filters', 'analytics', 'matrix',
+const VIEWS = ['search', 'inbox', 'today', 'upcoming', 'calendar', 'year', 'filters', 'analytics', 'matrix',
     'workload', 'backups', 'settings'];
 
 function routeHash({ view, project }) {
@@ -1146,7 +1146,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     }
     
     // Toggle active state in sidebar nav
-    document.querySelectorAll('.sidebar-nav .nav-item, .sidebar-footer .nav-item').forEach(item => {
+    document.querySelectorAll('.sidebar .nav-item').forEach(item => {
         if (item.dataset.view === viewName && !project_name) {
             item.classList.add('active');
         } else {
@@ -1179,6 +1179,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     else if (viewName === 'upcoming') targetPanelId = 'view-upcoming';
     else if (viewName === 'workload') targetPanelId = 'view-workload';
     else if (viewName === 'year') targetPanelId = 'view-year';
+    else if (viewName === 'search') targetPanelId = 'view-search';
     
     document.getElementById(targetPanelId).classList.add('active');
     
@@ -1209,6 +1210,10 @@ function renderHeader() {
         subtitleEl.textContent = "Project";
     } else {
         switch (state.activeView) {
+            case 'search':
+                titleEl.textContent = "Search";
+                subtitleEl.textContent = "Titles, comments, labels and projects";
+                break;
             case 'inbox':
                 titleEl.textContent = "Inbox";
                 subtitleEl.textContent = formattedDate;
@@ -1307,6 +1312,10 @@ function renderActiveView(completedId = null) {
 
 function drawActiveView() {
     switch (state.activeView) {
+        case 'search':
+            renderSearch();
+            refreshSearchArchive();
+            break;
         case 'inbox':
             renderProjectTasks('Inbox');
             break;
@@ -1538,33 +1547,6 @@ function renderTasksList(taskList, completed = []) {
         return;
     }
     
-    // Resolve sorting
-    const sortTasks = (arr) => {
-        const sortOrder = (state.settings && state.settings.task_sort_order) || 'priority_then_due';
-        return arr.sort((a, b) => {
-            if (a.completed !== b.completed) return a.completed ? 1 : -1;
-            
-            if (sortOrder === 'due_then_priority') {
-                if (a.due_date && b.due_date) {
-                    if (a.due_date !== b.due_date) return a.due_date.localeCompare(b.due_date);
-                } else if (a.due_date || b.due_date) {
-                    return a.due_date ? -1 : 1;
-                }
-                return a.priority - b.priority;
-            } else if (sortOrder === 'project_then_priority') {
-                const projA = a.project || '';
-                const projB = b.project || '';
-                if (projA !== projB) return projA.localeCompare(projB);
-                return a.priority - b.priority;
-            } else {
-                // priority_then_due
-                if (a.priority !== b.priority) return a.priority - b.priority;
-                if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
-                return a.due_date ? -1 : b.due_date ? 1 : 0;
-            }
-        });
-    };
-    
     // Render each section block
     Object.keys(sections).forEach(secName => {
         const secBlock = document.createElement('div');
@@ -1679,96 +1661,7 @@ function renderTasksList(taskList, completed = []) {
             emptySec.innerHTML = `<span style="color:var(--text-muted); font-size:13px; font-style:italic;">No tasks in this section.</span>`;
             flow.appendChild(emptySec);
         } else {
-            sorted.forEach(task => {
-                const item = document.createElement('div');
-                const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
-                                 task.priority === 2 ? 'var(--prio-2)' : 
-                                 task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-                                 
-                item.className = `task-item indent-${isDone ? 0 : task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
-                item.dataset.taskId = task.id;
-                item.style.setProperty('--prio-color', prioColor);
-                
-                // Enable dragging
-                item.draggable = true;
-                item.addEventListener('dragstart', (e) => {
-                    e.dataTransfer.setData('text/plain', task.id);
-                    e.dataTransfer.setData('source-project', task.project);
-                    e.dataTransfer.setData('source-view', 'list');
-                    item.classList.add('dragging');
-                });
-                item.addEventListener('dragend', () => {
-                    item.classList.remove('dragging');
-                });
-                
-                // Build task tags list
-                let tagsHtml = '';
-                
-                tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
-                
-                // Recur tag
-                if (task.recurring) {
-                    tagsHtml += `
-                        <span class="task-tag recur-tag">
-                            <i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}
-                        </span>
-                    `;
-                }
-                
-                // Label tags
-                if (task.labels && task.labels.length > 0) {
-                    task.labels.forEach(l => {
-                        tagsHtml += `
-                            <span class="task-tag">
-                                <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
-                            </span>
-                        `;
-                    });
-                }
-                
-                // Project tag (only show if not inside project view)
-                if (!state.activeProject) {
-                    tagsHtml += `
-                        ${projectTag(task)}
-                    `;
-                    
-                    if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
-                        tagsHtml += `
-                            <span class="task-tag section-tag">
-                                <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
-                            </span>
-                        `;
-                    }
-                }
-                
-                // Build comments list if any
-                let commentsHtml = '';
-                if (task.comments && task.comments.length > 0) {
-                    commentsHtml = `
-                        <div class="task-comments-list">
-                            ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
-                        </div>
-                    `;
-                }
-                
-                item.innerHTML = `
-                    <div class="task-checkbox-container">
-                        <button class="task-checkbox">
-                            <i class="fa-solid fa-check"></i>
-                        </button>
-                    </div>
-                    <div class="task-details">
-                        <div class="task-title">${escapeHtml(task.title)}</div>
-                        <div class="task-meta">
-                            ${tagsHtml}
-                        </div>
-                        ${commentsHtml}
-                    </div>
-                `;
-                
-                bindTaskItem(item, task);
-                flow.appendChild(item);
-            });
+            sorted.forEach(task => flow.appendChild(taskRow(task, { onToday, isDone })));
         }
         
         secBlock.appendChild(flow);
@@ -1793,6 +1686,125 @@ function renderTasksList(taskList, completed = []) {
         addSecContainer.appendChild(btnAddSec);
         flowEl.appendChild(addSecContainer);
     }
+}
+
+// The order chosen in Settings; completed tasks last.
+function sortTasks(tasks) {
+    const sortOrder = (state.settings && state.settings.task_sort_order) || 'priority_then_due';
+    return tasks.sort((a, b) => {
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        
+        if (sortOrder === 'due_then_priority') {
+            if (a.due_date && b.due_date) {
+                if (a.due_date !== b.due_date) return a.due_date.localeCompare(b.due_date);
+            } else if (a.due_date || b.due_date) {
+                return a.due_date ? -1 : 1;
+            }
+            return a.priority - b.priority;
+        } else if (sortOrder === 'project_then_priority') {
+            const projA = a.project || '';
+            const projB = b.project || '';
+            if (projA !== projB) return projA.localeCompare(projB);
+            return a.priority - b.priority;
+        } else {
+            // priority_then_due
+            if (a.priority !== b.priority) return a.priority - b.priority;
+            if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
+            return a.due_date ? -1 : b.due_date ? 1 : 0;
+        }
+    });
+}
+
+// A row of a list, as in the Inbox, Today, a project and Search.
+function taskRow(task, { onToday = false, isDone = false, indent = task.indent_level || 0 } = {}) {
+    const item = document.createElement('div');
+    const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
+                     task.priority === 2 ? 'var(--prio-2)' : 
+                     task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
+                     
+    item.className = `task-item indent-${isDone ? 0 : indent} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+    item.dataset.taskId = task.id;
+    item.style.setProperty('--prio-color', prioColor);
+    
+    // Enable dragging
+    item.draggable = true;
+    item.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', task.id);
+        e.dataTransfer.setData('source-project', task.project);
+        e.dataTransfer.setData('source-view', 'list');
+        item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => {
+        item.classList.remove('dragging');
+    });
+    
+    // Build task tags list
+    let tagsHtml = '';
+    
+    tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
+    
+    // Recur tag
+    if (task.recurring) {
+        tagsHtml += `
+            <span class="task-tag recur-tag">
+                <i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}
+            </span>
+        `;
+    }
+    
+    // Label tags
+    if (task.labels && task.labels.length > 0) {
+        task.labels.forEach(l => {
+            tagsHtml += `
+                <span class="task-tag">
+                    <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
+                </span>
+            `;
+        });
+    }
+    
+    // Project tag (only show if not inside project view)
+    if (!state.activeProject) {
+        tagsHtml += `
+            ${projectTag(task)}
+        `;
+        
+        if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
+            tagsHtml += `
+                <span class="task-tag section-tag">
+                    <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
+                </span>
+            `;
+        }
+    }
+    
+    // Build comments list if any
+    let commentsHtml = '';
+    if (task.comments && task.comments.length > 0) {
+        commentsHtml = `
+            <div class="task-comments-list">
+                ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
+            </div>
+        `;
+    }
+    
+    item.innerHTML = `
+        <div class="task-checkbox-container">
+            <button class="task-checkbox">
+                <i class="fa-solid fa-check"></i>
+            </button>
+        </div>
+        <div class="task-details">
+            <div class="task-title">${escapeHtml(task.title)}</div>
+            <div class="task-meta">
+                ${tagsHtml}
+            </div>
+            ${commentsHtml}
+        </div>
+    `;
+    
+    bindTaskItem(item, task);
+    return item;
 }
 
 // The Inbox is where a task with no project is, so a row does not say it.
@@ -2425,6 +2437,86 @@ function addToQuery(input, word) {
     input.dispatchEvent(new Event('input'));
 }
 
+// ----------------- SEARCH -----------------
+// Text as a search compares it: without case, accents (however they were typed), or the
+// shape of a Greek sigma at the end of a word.
+function searchForm(text) {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\u03c2/g, '\u03c3');
+}
+
+// What a search finds, here and in the archive. A label is also found with its "#".
+function matchesSearch(task, text) {
+    const wanted = searchForm(text.trim());
+    return [task.title, task.project, ...(task.labels || []).map(label => `#${label}`), ...task.comments || []]
+        .some(field => field && searchForm(field).includes(wanted));
+}
+
+// Drawing many more rows would hold up the typing.
+const SEARCH_ROWS = 100;
+
+function searchCount(found, word) {
+    const more = found - SEARCH_ROWS;
+    return countOf(found, word) + (more > 0 ? `, ${more} more not shown` : '');
+}
+
+// The archive as last asked for: null until it has come.
+let searchArchive = null;
+let searchArchiveFailed = false;
+const searchArchiveRows = new Map();
+
+async function openSearch() {
+    await switchView('search');
+    document.getElementById('search-input').focus();
+}
+
+function renderSearch() {
+    const text = document.getElementById('search-input').value.trim();
+    const found = text ? sortTasks(state.tasks.filter(t => !t.completed && matchesSearch(t, text))) : [];
+    document.getElementById('search-results').replaceChildren(...found.slice(0, SEARCH_ROWS).map(t => taskRow(t, { indent: 0 })));
+    let status = '';
+    if (text && state.offline && !state.tasks.length) status = 'Not connected';
+    else if (text) status = found.length ? searchCount(found.length, 'open task') : 'No open tasks match';
+    document.getElementById('search-status').textContent = status;
+    drawSearchArchive();
+}
+
+async function refreshSearchArchive() {
+    if (!document.getElementById('search-archived').checked) return;
+    try {
+        const res = await read('/archive');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        searchArchive = await res.json();
+        searchArchiveFailed = false;
+    } catch (err) {
+        console.error("Error loading archived tasks:", err);
+        searchArchiveFailed = true;
+    }
+    drawSearchArchive();
+}
+
+function drawSearchArchive() {
+    const text = document.getElementById('search-input').value.trim();
+    const section = document.getElementById('search-archive');
+    section.hidden = !text || !document.getElementById('search-archived').checked;
+    if (section.hidden) return;
+    const found = (searchArchive || []).filter(t => matchesSearch(t, text));
+    const shown = found.slice(0, SEARCH_ROWS);
+    drawArchiveRows(document.getElementById('search-archive-results'), shown,
+        searchArchiveRows, archiveRowKeys(shown, searchArchiveRows));
+    let status = found.length ? searchCount(found.length, 'archived task') : 'No archived tasks match';
+    if (searchArchiveFailed) status = 'Could not load the archive';
+    else if (!searchArchive) status = 'Loading the archive\u2026';
+    document.getElementById('search-archive-status').textContent = status;
+}
+
+function setupSearch() {
+    document.getElementById('search-input').oninput = renderSearch;
+    document.getElementById('search-archived').onchange = () => {
+        drawSearchArchive();
+        refreshSearchArchive();
+    };
+}
+
 // ----------------- HISTORY AND ARCHIVE RENDERER -----------------
 // The rows of the archive by what they show, so that a redraw keeps the ones still right.
 const archiveRows = new Map();
@@ -2432,6 +2524,107 @@ const archiveRows = new Map();
 // Outside renderAnalytics, so a kept row does not keep its whole render in memory.
 function bindUnarchive(item, project, id) {
     onClickOnly(item.querySelector('.task-actions button'), () => triggerUnarchiveTask(project, id));
+}
+
+// A row shows its task, and its date in words that can change with the day. Rows kept in
+// `kept` that no longer read so are dropped.
+function archiveRowKeys(tasks, kept) {
+    const rowKeys = new Map(tasks.map(t => [t, JSON.stringify([formatDateFriendly(t.completion_date), t])]));
+    const current = new Set(rowKeys.values());
+    kept.forEach((row, key) => current.has(key) || kept.delete(key));
+    return rowKeys;
+}
+
+function archiveRow(task) {
+    const item = document.createElement('div');
+    item.className = 'task-item completed';
+    item.style.opacity = '0.75';
+    
+    // Build task tags list
+    let tagsHtml = '';
+    if (task.labels && task.labels.length > 0) {
+        task.labels.forEach(l => {
+            tagsHtml += `
+                <span class="task-tag">
+                    <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
+                </span>
+            `;
+        });
+    }
+    // Project tag
+    tagsHtml += `
+        <span class="task-tag project-tag">
+            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
+        </span>
+    `;
+    // Section tag if exists
+    if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
+        tagsHtml += `
+            <span class="task-tag">
+                <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
+            </span>
+        `;
+    }
+    
+    tagsHtml += durationTag(task);
+    
+    // Completion Date Tag
+    if (task.completion_date) {
+        tagsHtml += `
+            <span class="task-tag date-tag">
+                <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
+            </span>
+        `;
+    }
+    
+    // Build comments list if any
+    let commentsHtml = '';
+    if (task.comments && task.comments.length > 0) {
+        commentsHtml = `
+            <div class="task-comments-list">
+                ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
+            </div>
+        `;
+    }
+    
+    item.innerHTML = `
+        <div class="task-checkbox-container">
+            <button class="task-checkbox" aria-label="Completed" style="cursor:default;">
+                <i class="fa-solid fa-check" style="opacity:1; transform:scale(1);"></i>
+            </button>
+        </div>
+        <div class="task-details" style="cursor:default; flex-grow:1;">
+            <div class="task-title" style="text-decoration:line-through; color:var(--text-muted);">${escapeHtml(task.title)}</div>
+            <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
+                ${tagsHtml}
+            </div>
+            ${commentsHtml}
+        </div>
+        <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
+            <button class="btn-icon" title="Unarchive Task">
+                <i class="fa-solid fa-rotate-left"></i>
+            </button>
+        </div>
+    `;
+    
+    bindUnarchive(item, task.project, task.id);
+    return item;
+}
+
+// Rows that stay are not moved: that would lose the focus and the place in the list.
+function drawArchiveRows(listEl, tasks, kept, rowKeys) {
+    const rows = tasks.map(task => {
+        const key = rowKeys.get(task);
+        if (!kept.has(key)) kept.set(key, archiveRow(task));
+        return kept.get(key);
+    });
+    const staying = new Set(rows);
+    [...listEl.childNodes].forEach(node => staying.has(node) || node.remove());
+    let next = listEl.firstChild;
+    rows.forEach(row => {
+        if (row === next) next = row.nextSibling;
+        else listEl.insertBefore(row, next);
+    });
 }
 
 async function renderAnalytics() {
@@ -2465,9 +2658,7 @@ async function renderAnalytics() {
     }
     
     // A row shows its task, and its date in words that can change with the day.
-    const rowKeys = new Map(archivedTasks.map(t => [t, JSON.stringify([formatDateFriendly(t.completion_date), t])]));
-    const current = new Set(rowKeys.values());
-    archiveRows.forEach((row, key) => current.has(key) || archiveRows.delete(key));
+    const rowKeys = archiveRowKeys(archivedTasks, archiveRows);
     
     // Filter and render task list
     const renderFilteredArchive = () => {
@@ -2482,10 +2673,7 @@ async function renderAnalytics() {
             filtered = filtered.filter(t => t.project === projFilter);
         }
         if (searchText) {
-            filtered = filtered.filter(t => 
-                t.title.toLowerCase().includes(searchText) || 
-                (t.labels && t.labels.some(l => l.toLowerCase().includes(searchText)))
-            );
+            filtered = filtered.filter(t => matchesSearch(t, searchText));
         }
         
         if (filtered.length === 0) {
@@ -2498,92 +2686,7 @@ async function renderAnalytics() {
             return;
         }
         
-        const rows = filtered.map(task => {
-            const kept = archiveRows.get(rowKeys.get(task));
-            if (kept) return kept;
-            const item = document.createElement('div');
-            item.className = 'task-item completed';
-            item.style.opacity = '0.75';
-            
-            // Build task tags list
-            let tagsHtml = '';
-            if (task.labels && task.labels.length > 0) {
-                task.labels.forEach(l => {
-                    tagsHtml += `
-                        <span class="task-tag">
-                            <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
-                        </span>
-                    `;
-                });
-            }
-            // Project tag
-            tagsHtml += `
-                <span class="task-tag project-tag">
-                    <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
-                </span>
-            `;
-            // Section tag if exists
-            if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
-                tagsHtml += `
-                    <span class="task-tag">
-                        <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
-                    </span>
-                `;
-            }
-            
-            tagsHtml += durationTag(task);
-            
-            // Completion Date Tag
-            if (task.completion_date) {
-                tagsHtml += `
-                    <span class="task-tag date-tag">
-                        <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
-                    </span>
-                `;
-            }
-            
-            // Build comments list if any
-            let commentsHtml = '';
-            if (task.comments && task.comments.length > 0) {
-                commentsHtml = `
-                    <div class="task-comments-list">
-                        ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
-                    </div>
-                `;
-            }
-            
-            item.innerHTML = `
-                <div class="task-checkbox-container">
-                    <button class="task-checkbox" aria-label="Completed" style="cursor:default;">
-                        <i class="fa-solid fa-check" style="opacity:1; transform:scale(1);"></i>
-                    </button>
-                </div>
-                <div class="task-details" style="cursor:default; flex-grow:1;">
-                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted);">${escapeHtml(task.title)}</div>
-                    <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
-                        ${tagsHtml}
-                    </div>
-                    ${commentsHtml}
-                </div>
-                <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
-                    <button class="btn-icon" title="Unarchive Task">
-                        <i class="fa-solid fa-rotate-left"></i>
-                    </button>
-                </div>
-            `;
-            
-            bindUnarchive(item, task.project, task.id);
-            archiveRows.set(rowKeys.get(task), item);
-            return item;
-        });
-        // Rows that stay are not moved: that would lose the focus and the place in the list.
-        const staying = new Set(rows);
-        [...listEl.childNodes].forEach(node => staying.has(node) || node.remove());
-        let next = listEl.firstChild;
-        rows.forEach(row => {
-            if (row === next) next = row.nextSibling;
-            else listEl.insertBefore(row, next);
-        });
+        drawArchiveRows(listEl, filtered, archiveRows, rowKeys);
     };
     
     // Attach change/input listeners
@@ -4025,6 +4128,9 @@ async function handleShortcut(e) {
     } else if (e.key === 'n') {
         e.preventDefault(); // or the letter lands in the title
         openAddTaskModal();
+    } else if (e.key === 's') {
+        e.preventDefault(); // or the letter lands in the search
+        openSearch();
     } else if (e.key === '/') {
         e.preventDefault();
         await switchView('filters');
@@ -4038,7 +4144,8 @@ function setupEventListeners() {
     document.querySelectorAll('.sidebar .nav-item').forEach(item => {
         item.onclick = () => {
             const view = item.dataset.view;
-            switchView(view);
+            if (view === 'search') openSearch();
+            else switchView(view);
         };
     });
     
@@ -4073,6 +4180,7 @@ function setupEventListeners() {
     setupVersions();
     
     setupDrawerSwipe();
+    setupSearch();
     setupRescheduleSheet();
     setupMatrixBoxes();
     setupTouchDragCancels();

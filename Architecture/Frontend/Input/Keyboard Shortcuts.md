@@ -13,6 +13,7 @@ sources:
 | Keys | Does |
 | --- | --- |
 | `n` | opens the task form |
+| `s` | opens Search with its field focused ([[Views#Search]]) |
 | `/` | opens Filters & Tags with the query field focused |
 | `g` then `i`, `t`, `u`, `c`, `y`, `m`, `w` | Inbox, Today, Upcoming, Calendar, Year, Priority Matrix, Workload |
 | `g` then `f`, `a`, `b`, `s` | Filters & Tags, Archive, Backups, Settings |

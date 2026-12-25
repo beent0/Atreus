@@ -3661,3 +3661,16 @@ body {
 
 /* content-visibility clips to the row, so long words have to wrap. */
 #archive-tasks-content .task-details { min-width: 0; overflow-wrap: anywhere; }
+
+/* Search */
+.sidebar-actions { display: flex; gap: 8px; margin: 4px 16px 12px; }
+.sidebar-actions .btn-quick-add { flex: 1; margin: 0; white-space: nowrap; }
+.sidebar-actions .nav-item { width: auto; flex: none; }
+.search-bar { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; }
+.search-bar .form-control { flex: 1 1 220px; }
+.search-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.search-status { color: var(--text-secondary); font-size: 13px; margin: 8px 0; }
+.search-status:empty { margin: 0; }
+#search-archive { margin-top: 24px; }
+#search-results .task-details,
+#search-archive-results .task-details { min-width: 0; overflow-wrap: anywhere; }
