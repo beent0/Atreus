@@ -3787,9 +3787,9 @@ body {
 }
 
 /* Above phone width the AI button floats over the viewport: room to scroll the last row clear of it.
-   The matrix, the calendar and a project's columns fill the viewport instead (#336). */
+   The matrix, the calendar, the Year and a project's columns are laid out to fill the viewport (#336). */
 @media (min-width: 577px) {
-    .view-content.active:not(#view-matrix, #view-calendar, :has(.board-layout)) { height: auto; padding-bottom: 72px; }
+    .view-content.active:not(#view-matrix, #view-calendar, #view-year, :has(.board-layout)) { height: auto; padding-bottom: 72px; }
 }
 
 /* Phone targets of section actions and dialogs (#255) */
