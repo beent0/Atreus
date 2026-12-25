@@ -5,22 +5,25 @@
 const FOCUS_KEY = 'atreus_focus_timer';
 const FOCUS_MINUTES = 25;
 
-// A running timer has `endsAt`; a paused one has `left`, both in milliseconds.
+// A running timer has `endsAt`, and in `length` what was left when that was set; a paused one has
+// `left`. All in milliseconds.
 function newFocusTimer(task, now) {
-    return { taskId: task.id, title: task.title, endsAt: now + FOCUS_MINUTES * 60000 };
+    const length = FOCUS_MINUTES * 60000;
+    return { taskId: task.id, project: task.project, title: task.title, endsAt: now + length, length };
 }
 
+// A clock set back must not give time.
 function focusLeft(timer, now) {
-    return timer.left ?? Math.max(0, timer.endsAt - now);
+    return timer.left ?? Math.min(timer.length, Math.max(0, timer.endsAt - now));
 }
 
 function withFocusLeft(timer, left, now) {
-    return timer.left == null ? { ...timer, endsAt: now + left } : { ...timer, left };
+    return timer.left == null ? { ...timer, endsAt: now + left, length: left } : { ...timer, left };
 }
 
 function toggleFocusPause(timer, now) {
-    const { endsAt, left, ...rest } = timer;
-    return left == null ? { ...rest, left: focusLeft(timer, now) } : { ...rest, endsAt: now + left };
+    const { endsAt, length, left, ...rest } = timer;
+    return left == null ? { ...rest, left: focusLeft(timer, now) } : { ...rest, endsAt: now + left, length: left };
 }
 
 // Taking time stops at one minute, and never adds any to a timer that has less.
@@ -58,18 +61,26 @@ function changeFocusTimer(change) {
     if (timer) writeFocusTimer(change(timer, Date.now()));
 }
 
-// The task, unless it has since been completed, archived or deleted.
-function focusTask(timer) {
-    return state.tasks.find(t => t.id === timer.taskId && !t.completed);
+// Whether `task` is the timer's. An ID alone is not enough, as two notes may share one; a task
+// moved to another note keeps its title.
+function isFocusTask(task, timer) {
+    return plainId(task.id) === plainId(timer.taskId) && (task.project === timer.project || task.title === timer.title);
 }
 
+// The task, unless it has since been completed, archived or deleted.
+function focusTask(timer) {
+    return state.tasks.find(t => !t.completed && isFocusTask(t, timer));
+}
+
+// The timer is kept until the completion has gone through: Undo, or a server that does not
+// answer, brings the task back and the bar with it.
 function completeFocusTask() {
     const timer = readFocusTimer();
     const task = timer && focusTask(timer);
     if (!task) return;
     completeTask(task);
     // completeTask ignores a second tick that comes too fast.
-    if (!focusTask(timer)) writeFocusTimer(null);
+    if (!focusTask(timer)) writeFocusTimer({ ...timer, completing: true });
 }
 
 // Writes only what changed, so a screen reader is not told the same thing twice a second.
@@ -78,14 +89,41 @@ function setText(id, text) {
     if (element.textContent !== text) element.textContent = text;
 }
 
+// A button that goes, or is disabled, must not take the keyboard's focus with it.
 function drawFocusTimer() {
-    const timer = readFocusTimer();
-    document.getElementById('focus-timer').hidden = !timer;
+    const bar = document.getElementById('focus-timer');
+    const held = bar.contains(document.activeElement) ? document.activeElement : null;
+    const place = placeOf(held);
+    paintFocusTimer(bar);
+    if (!held || !(bar.hidden || held.hidden || held.disabled)) return;
+    if (bar.hidden) focusPlace(place); // the view's title
+    else document.getElementById('focus-more').focus();
+}
+
+function paintFocusTimer(bar) {
+    let timer = readFocusTimer();
+    const task = timer && focusTask(timer);
+    const pending = Boolean(timer?.completing) && [...completing].some(e => isFocusTask(e.task, timer));
+    // Completed from the bar, and the tasks as last read no longer hold it: it is over.
+    if (timer?.completing && !task && !pending && newestSync) {
+        localStorage.removeItem(FOCUS_KEY);
+        timer = null;
+    }
+    bar.hidden = !timer || pending;
     if (!timer) return;
-    const task = focusTask(timer);
+    // Kept up to date, so that what is shown once the task has gone is what it was last called.
+    if (task && (task.title !== timer.title || task.project !== timer.project)) {
+        timer = { ...timer, title: task.title, project: task.project };
+        localStorage.setItem(FOCUS_KEY, JSON.stringify(timer));
+    }
+    // With the clock set back the time left would stand still until it caught up.
+    if (timer.left == null && timer.endsAt - Date.now() > timer.length) {
+        timer = { ...timer, endsAt: Date.now() + timer.length };
+        localStorage.setItem(FOCUS_KEY, JSON.stringify(timer));
+    }
     const left = focusLeft(timer, Date.now());
     const paused = timer.left != null;
-    setText('focus-title', task?.title ?? timer.title);
+    setText('focus-title', timer.title);
     setText('focus-clock', focusClock(left));
     setText('focus-status', left ? '' : 'Time is up');
     const pause = document.getElementById('focus-pause');

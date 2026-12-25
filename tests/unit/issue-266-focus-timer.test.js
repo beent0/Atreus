@@ -35,3 +35,11 @@ test('the clock reads minutes and seconds', () => {
     assert.equal(app.focusClock(61000 - 1), '1:01');
     assert.equal(app.focusClock(0), '0:00');
 });
+
+test('a clock set back shows no more than was left', () => {
+    const timer = app.newFocusTimer(task, 100 * MIN);
+    assert.equal(app.focusLeft(timer, 0), 25 * MIN);
+    const resumed = app.toggleFocusPause(app.toggleFocusPause(timer, 110 * MIN), 110 * MIN);
+    assert.equal(app.focusLeft(resumed, 0), 15 * MIN);
+    assert.equal(app.focusLeft(app.addFocusMinutes(timer, 5, 110 * MIN), 0), 20 * MIN);
+});
