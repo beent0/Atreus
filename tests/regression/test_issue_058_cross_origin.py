@@ -45,7 +45,9 @@ def test_preflight_free_requests_are_refused_too(client, app_dirs):
     ("https://tasks.example.com", "tasks.example.com:443"),
     ("https://tasks.example.com:8443", "tasks.example.com:8443"),
 ])
-def test_the_app_the_server_serves_can_write(client, make_task, origin, host):
+def test_the_app_the_server_serves_can_write(client, make_task, monkeypatch, origin, host):
+    # Listed so the names are answered; over plain http, so the https ones still test the Host match
+    monkeypatch.setenv("ATREUS_ALLOWED_ORIGINS", "http://zimaboard.local,http://tasks.example.com")
     assert create(client, make_task, origin, host).status_code == 200
 
 

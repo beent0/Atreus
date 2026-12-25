@@ -14,8 +14,10 @@ os.environ["ATREUS_DB_PATH"] = os.path.join(_import_db.name, "activity.db")
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import activity_db, main, paths
+from backend import activity_db, main, origins, paths
 from backend.routes import backups as backups_module
+
+origins.LOCAL_NAMES.add("testserver")  # what TestClient sends as its Host
 
 
 @pytest.fixture
