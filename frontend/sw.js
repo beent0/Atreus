@@ -2,7 +2,7 @@ const CACHE_NAME = 'atreus-cache-v105';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=68',
+  './styles.css?v=69',
   './focus.js?v=3',
   './auth.js?v=19',
   './app.js?v=91',
@@ -13,7 +13,7 @@ const ASSETS = [
   './plan-year.js?v=5',
   './logbook.js?v=4',
   './motion.js?v=4',
-  './review.js?v=2',
+  './review.js?v=3',
   './workload.js?v=1',
   './versions.js?v=2',
   './older-lines.js?v=1',

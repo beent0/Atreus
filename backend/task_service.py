@@ -49,6 +49,19 @@ def archive(project: str, task_id: str):
 
 
 @one_writer
+def add_subtask(project: str, parent_id: str, task: Dict[str, Any]):
+    """Creates a task under another. Returns it as saved."""
+    again = vault_parser.find_saved(vault_parser.get_all_tasks(), task["id"], project, None)
+    if again and vault_parser.block_id(again["parent_id"] or "") == vault_parser.block_id(parent_id):
+        # Sent again after a lost answer: the form keeps its ID
+        kept = {field: again[field] for field in ("parent_id", "section", "indent_level", "completed")}
+        return save({**task, "project": project, **kept})[0]
+    added = vault_parser.add_subtask(project, parent_id, task)
+    _log("created", added)
+    return added
+
+
+@one_writer
 def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False,
          loaded: Dict[str, Any] = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from,

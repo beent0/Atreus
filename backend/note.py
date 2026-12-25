@@ -539,6 +539,48 @@ class Note:
         self.lines[found[1]:found[1]] = copy
         return id_on(copy[0])
 
+    def add_subtask(self, parent_id: str, line: str) -> None:
+        """Writes a task's line after everything under `parent_id`, indented as the lines there
+        are, or as the note indents its subtasks."""
+        start, end = self._find(parent_id)
+        block = self.lines[start:end]
+        child = self._indent_under(block) or prefix_of(block[0]) + self._indent_unit(prefix_of(block[0]))
+        line = child + line.lstrip()
+        fenced = fenced_lines(block)
+        # A code block that nothing closes would take the line as code.
+        opening = next((block[i] for i in sorted(fenced, reverse=True) if i - 1 not in fenced), None)
+        for added in ([line], opening and [prefix_of(opening) + FENCE.match(opening)[1], line]):
+            if not added:
+                continue
+            self.lines[end:end] = added
+            if any(task["id"] == id_on(line) and task["parent_id"] == parent_id for task in self.tasks("")):
+                return
+            del self.lines[end:end + len(added)]
+        raise ValueError("A subtask cannot be written here without changing other lines")
+
+    def _indent_under(self, block: List[str]) -> Optional[str]:
+        """The indentation of a block's subtasks, else of the list items under its task."""
+        fenced = fenced_lines(block)
+        items = [line for i, line in enumerate(block) if i and i not in fenced and LIST_ITEM.match(line)]
+        items = [line for line in items if is_checkbox(line)] or items
+        return prefix_of(min(items, key=indent_of)) if items else None
+
+    def _indent_unit(self, parent: str) -> str:
+        """One level of indentation: a tab if the note's subtasks use one."""
+        if "\t" in parent:
+            return "\t"
+        above, fenced = [], fenced_lines(self.lines)
+        for i, line in enumerate(self.lines):
+            if i in fenced or not line.strip():
+                continue
+            while above and indent_of(above[-1]) >= indent_of(line):
+                above.pop()
+            if is_checkbox(line):
+                if above and prefix_of(line).startswith(prefix_of(above[-1])):
+                    return prefix_of(line)[len(prefix_of(above[-1])):]
+                above.append(line)
+        return "    "
+
     def _append(self, *lines: str) -> None:
         """Adds lines at the end, after a blank one."""
         if self.lines and self.lines[-1].strip():

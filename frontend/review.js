@@ -27,6 +27,14 @@ function leavesWithParent(task, byId) {
     return false;
 }
 
+// A completion or delete that was undone, or not saved, did not happen. The mark goes at once: the
+// task may be rescheduled or moved next, and then its old key matches no open task.
+function forgetReviewed(tasks) {
+    for (const key of tasks.map(reviewKey)) {
+        if (['completed', 'deleted'].includes(review?.done.get(key))) review.done.delete(key);
+    }
+}
+
 // The first group with a task still to look at, or null at the end. A task is in one group only.
 // `archives` says whether a completed task leaves its note, subtasks and all.
 function reviewQueue(tasks, today, done, archives = true) {
