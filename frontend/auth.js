@@ -132,6 +132,7 @@ function useAnotherServer() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(VERIFIER_KEY);
     localStorage.removeItem('atreus_server_url');
+    writeFocusTimer(null); // its task is the other server's
     location.reload();
 }
 
@@ -192,6 +193,7 @@ async function endSession() {
             + 'The server will keep the session open for up to 90 days.')) return;
     }
     localStorage.removeItem(TOKEN_KEY);
+    writeFocusTimer(null); // it names a task
     location.reload();
 }
 
