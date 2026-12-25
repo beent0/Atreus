@@ -26,6 +26,7 @@ class TaskModel(BaseModel):
     is_deadline: Optional[bool] = False
     recurring: Optional[str] = None
     duration: Optional[str] = None
+    spent: Optional[str] = None  # the archived subtasks' time; the note's own is kept on save
     completion_date: Optional[str] = None
     labels: List[str] = []
     project: str
