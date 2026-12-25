@@ -9,6 +9,7 @@ const state = {
         ollama_url: 'http://localhost:11434',
         ollama_model: 'llama3'
     },
+    settingsLoaded: false, // until then `settings` are only defaults
     stats: null,
     backups: [],
     offline: false, // the last fetch of the tasks got no usable answer
@@ -17,7 +18,11 @@ const state = {
 
 // Without a scheme, fetch would read the address as a path inside the app.
 function normalizeServerUrl(value) {
-    const url = value.trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+    // One copied from the browser ends in the view it showed.
+    const typed = value.trim();
+    const url = typed.replace(/[?#].*$/, '').replace(/\/index\.html$/i, '').replace(/\/+$/, '').replace(/\/api$/i, '');
+    // A view alone is no address. An empty one would mean leaving the server.
+    if (!url && /^[?#]/.test(typed)) return `http://${typed}`;
     return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`;
 }
 
@@ -133,6 +138,120 @@ function isOverdue(dateStr) {
     return dateStr < getTodayISO();
 }
 
+// ================= SHARED FROM ANOTHER APP =================
+// What waits for the add form, oldest first, over a reload too. It leaves when saved or cancelled.
+const SHARE_KEY = 'atreus_shared';
+const SHARE_LINKS_KEY = 'atreus_share_links'; // when the Android app's last ones were shared
+const SHARE_FIELDS = ['title', 'text', 'url'];
+const SHARE_LENGTH = 500;       // of the words in a title
+const SHARE_KEPT_LENGTH = 20000; // of a longer text, kept as a comment
+const SHARE_WAITING = 10;
+const SHARE_LINK = /\bhttps?:\/\/\S+/g;
+let shownShare = false; // the add form holds the oldest one
+let shareNote = '';     // its comment
+
+// The words up to `length`, with no link cut in two
+function cutWords(words, length) {
+    if (words.length <= length) return words;
+    const split = [...words.matchAll(SHARE_LINK)].find(m => m.index < length && m.index + m[0].length > length);
+    return words.slice(0, split ? split.index : length).trim();
+}
+
+// A new task for what was shared: a title of one line, each part once and its link whole, and
+// the full text as a comment where the title could not hold it
+function sharedTask({ title, text, url }) {
+    const [name, body, link] = [title, text, url].map(v => (v || '').replace(/\s+/g, ' ').trim());
+    let words = body.includes(name) ? body : name.includes(body) ? name : `${name} ${body}`;
+    if (!words.includes(link)) words = `${words} ${link}`.trim(); // Android sends it as the text
+    if (words.length <= SHARE_LENGTH) return { title: words, note: '', cut: false };
+    let note = cutWords(words, SHARE_KEPT_LENGTH);
+    const cut = note !== words;
+    // Links past what is kept are kept all the same
+    for (const found of words.match(SHARE_LINK) || []) {
+        if (!note.includes(found) && note.length + found.length <= 2 * SHARE_KEPT_LENGTH) note += ` ${found}`;
+    }
+    const head = cutWords(words, SHARE_LENGTH);
+    const first = link || (words.match(SHARE_LINK) || [''])[0];
+    const rest = head.includes(first) || first.length > SHARE_KEPT_LENGTH ? '' : first;
+    return { title: [head && `${head}…`, rest].filter(Boolean).join(' '), note, cut };
+}
+
+function waitingShares() {
+    return JSON.parse(sessionStorage.getItem(SHARE_KEY) || '[]');
+}
+
+function storeShares(shares) {
+    if (shares.length) sessionStorage.setItem(SHARE_KEY, JSON.stringify(shares));
+    else sessionStorage.removeItem(SHARE_KEY);
+}
+
+function takeShare(params) {
+    const { title, note, cut } = sharedTask(Object.fromEntries(SHARE_FIELDS.map(f => [f, params.get(f)])));
+    if (!title) return;
+    const waiting = waitingShares();
+    const lost = 'What you shared could not be kept';
+    if (waiting.length >= SHARE_WAITING) return showToast(`Too many shares are waiting. ${lost}.`);
+    try {
+        storeShares([...waiting, { title, note }]);
+    } catch (err) {
+        console.error('Share not stored:', err.name);
+        return showToast(`${lost}: the phone has no room for it.`);
+    }
+    if (cut) showToast('The shared text was too long: its end was cut off');
+    else if (note) showToast('The full text is kept as a comment');
+    openShare();
+}
+
+// The installed web app is opened with ?title=&text=&url= (manifest.json)
+function takeSharedAddress() {
+    const params = new URLSearchParams(location.search);
+    if (!SHARE_FIELDS.some(f => params.has(f))) return openShare(); // one from before a reload
+    const others = new URLSearchParams(location.search);
+    SHARE_FIELDS.forEach(f => others.delete(f));
+    const query = others.toString();
+    history.replaceState(history.state, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
+    takeShare(params);
+}
+
+// atreus://shared?…, made by the Android app's MainActivity
+function takeShareLink(url) {
+    if (!url?.startsWith('atreus://shared?')) return;
+    const params = new URL(url).searchParams;
+    // Android gives the launch link again after every reload, newer shares or not.
+    // Only the time is remembered: what was shared is not kept
+    const taken = JSON.parse(localStorage.getItem(SHARE_LINKS_KEY) || '[]');
+    if (taken.includes(params.get('at'))) return;
+    localStorage.setItem(SHARE_LINKS_KEY, JSON.stringify([...taken, params.get('at')].slice(-20)));
+    takeShare(params);
+}
+
+let taskFormsOpening = 0; // task forms waiting for their sections before they show
+
+async function sectionsBeforeShowing(project, section) {
+    taskFormsOpening++;
+    try {
+        await updateSectionsDropdownForProject(project, section);
+    } finally {
+        taskFormsOpening--;
+        setTimeout(openShare); // for one that waited, should the form not show after all
+    }
+}
+
+// Fills the add form, for the user to save. Never under or over a dialog, or one on its way:
+// each one that closes asks again (focus.js).
+async function openShare() {
+    if (shownShare || taskFormsOpening || openDialogs.length || !document.getElementById('sign-in').hidden) return;
+    const [next] = waitingShares();
+    if (!next) return;
+    shownShare = true;
+    await openAddTaskModal(null, 'Inbox');
+    document.getElementById('task-input-due').value = '';
+    taskFormAsOpened = taskFormValues(); // so that closing asks before the share is lost
+    document.getElementById('task-input-title').value = next.title;
+    setQuickAdd(false); // another app's words are not commands
+    shareNote = next.note;
+}
+
 // ================= INITIALIZATION & WS CONNECTION =================
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
@@ -148,17 +267,12 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
-    await fetchSettings();
-    const loaded = await syncAllData();
-    setupWebSocket();
-    renderSidebar();
+    // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
-    // With nothing loaded there is no list to check the address against, so it is kept.
-    const route = parseRoute(location.hash, loaded ? state.projects : null);
-    switchView(route.view, route.project, { history: 'replace' });
-
+    takeSharedAddress();
+    setupWebSocket();
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
@@ -173,6 +287,13 @@ async function initApp() {
     setInterval(() => {
         syncAllData();
     }, 15000);
+
+    await syncAllData();
+    renderSidebar();
+    // With no projects loaded there is no list to check the address against, so it is kept.
+    const route = parseRoute(location.hash, state.projects.length ? state.projects : null);
+    // A view opened during the wait stays, with what was typed in it.
+    if (!lastVisit) switchView(route.view, route.project, { history: 'replace' });
 }
 
 let wsReconnectTimeout = null;
@@ -225,6 +346,13 @@ function hideSyncBanner() {
 }
 
 // ================= API WRAPPERS =================
+// Reads from the server. The time limit is for an address that never answers.
+const READ_TIMEOUT_MS = 8000;
+
+function read(path) {
+    return fetch(`${API_BASE}${path}`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+}
+
 // Sends a change. The server's reply, or `{error}` saying why nothing was changed.
 // A form cannot be closed while it saves, so no save may wait for ever.
 const SAVE_TIMEOUT_MS = 20000;
@@ -288,9 +416,10 @@ let reportedUnsent = false;
 // False when the server could not be read.
 async function syncAllData() {
     const sync = ++lastSync;
+    // Asked for until they come, as the phone may have started away from the server.
+    const settings = state.settingsLoaded ? null : fetchSettings();
     try {
-        // The time limit is for an address that never answers.
-        const tasksRes = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
+        const tasksRes = await read('/tasks');
         if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
@@ -300,16 +429,9 @@ async function syncAllData() {
         state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
         state.offline = false;
         newestSync = sync;
-        
-        const projRes = await fetch(`${API_BASE}/projects`);
-        state.projects = hideDeletedProjects(await projRes.json());
-        await fetchFilters();
-        
-        const project = state.activeProject;
-        const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
-        if (project === state.activeProject) state.activeProjectSections = sections;
-        
-        await fetchStats();
+        learnSignIn(); // not known yet if the server was away at the start
+        // Together, so that the longest wait is that of one. None of them is needed to show the tasks.
+        await Promise.all([settings, fetchProjects(), fetchFilters(), fetchActiveSections(), fetchStats()]);
         
         if (!reportedUnsent) {
             reportedUnsent = true;
@@ -332,9 +454,27 @@ async function syncAllData() {
     }
 }
 
+async function fetchProjects() {
+    try {
+        const res = await read('/projects');
+        if (!res.ok) throw new Error(`projects: HTTP ${res.status}`);
+        const first = !state.projects.length;
+        state.projects = hideDeletedProjects(await res.json());
+        if (first) fillProjectSelect(document.getElementById('task-input-project').value);
+    } catch (err) {
+        console.error("Error fetching projects:", err);
+    }
+}
+
+async function fetchActiveSections() {
+    const project = state.activeProject;
+    const sections = project ? hideDeletedSections(project, await fetchSections(project)) : [];
+    if (project === state.activeProject) state.activeProjectSections = sections;
+}
+
 async function fetchSections(project) {
     try {
-        const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`);
+        const res = await read(`/projects/${encodeURIComponent(project)}/sections`);
         if (!res.ok) throw new Error(`sections: HTTP ${res.status}`);
         return await res.json();
     } catch (err) {
@@ -343,10 +483,22 @@ async function fetchSections(project) {
     }
 }
 
-async function fetchSettings() {
+let settingsRequest = null;
+
+// One request at a time, so that no late answer replaces newer settings.
+function fetchSettings() {
+    settingsRequest ||= readSettings().finally(() => { settingsRequest = null; });
+    return settingsRequest;
+}
+
+async function readSettings() {
     try {
-        const res = await fetch(`${API_BASE}/settings`);
-        if (res.ok) state.settings = await res.json();
+        const res = await read('/settings');
+        if (!res.ok) return;
+        state.settings = await res.json();
+        const first = !state.settingsLoaded;
+        state.settingsLoaded = true;
+        if (first && state.activeView === 'settings') populateServerSettings();
     } catch (err) {
         console.error("Error fetching settings:", err);
     }
@@ -354,7 +506,7 @@ async function fetchSettings() {
 
 async function fetchStats() {
     try {
-        const res = await fetch(`${API_BASE}/stats?today=${getTodayISO()}`);
+        const res = await read(`/stats?today=${getTodayISO()}`);
         state.stats = await res.json();
     } catch (err) {
         console.error("Error fetching stats:", err);
@@ -544,6 +696,31 @@ function dateNamed(text) {
     return null;
 }
 
+// A length of time: 30m, 2h, 1h30m, 1.5 hours. A single letter takes no space, as "5 m" is metres.
+const HOURS = '(\\d+(?:\\.\\d+)?)(?:h|\\s*(?:hrs?|hours?))';
+const MINUTES = '(\\d+)(?:m|\\s*(?:mins?|minutes?))';
+const DURATION = new RegExp(`^(?=\\d)(?:${HOURS})?\\s*(?:${MINUTES})?$`, 'i');
+// Quick add reads one only after "~", in lowercase, so "for 500m" and "~2M" stay text.
+const QUICK_DURATION = '~(\\d+(?:\\.\\d+)?h(?:\\d+m)?|\\d+m)';
+
+// The minutes a written length is, or 0 when Atreus cannot tell.
+function durationMinutes(text) {
+    const [, hours = 0, minutes = 0] = (text || '').trim().match(DURATION) || [];
+    return Math.round(Number(hours) * 60 + Number(minutes));
+}
+
+function formatDuration(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return `${hours ? `${hours}h` : ''}${rest || !hours ? `${rest}m` : ''}`;
+}
+
+// What the tasks' estimates add up to, or '' when none has one.
+function totalDuration(tasks) {
+    const minutes = tasks.reduce((sum, task) => sum + durationMinutes(task.duration), 0);
+    return minutes ? formatDuration(minutes) : '';
+}
+
 // `keep` names the fields not to read: their words stay in the title.
 function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     let title = text;
@@ -636,6 +813,15 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
         }
     }
 
+    // 7. A time estimate (~30m)
+    let duration = null;
+    const lasting = !keep.has('duration') && title.match(quickAddWord(QUICK_DURATION, 'u'));
+    const minutes = lasting ? durationMinutes(lasting[1]) : 0;
+    if (minutes && minutes <= 24 * 60) {
+        cut(lasting);
+        duration = formatDuration(minutes);
+    }
+
     return {
         title: title.replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]).replace(/\s+/g, ' ').trim(),
         priority,
@@ -646,6 +832,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
         recurring,
         labels,
         ...(section && { section }),
+        ...(duration && { duration }),
         ...(project && { project }),
     };
 }
@@ -659,7 +846,7 @@ function applyQuickAdd(form, keep = new Set()) {
     const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
     if (!hasWords(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
-    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'project', 'section']) {
+    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'duration', 'project', 'section']) {
         if (parsed[field]) result[field] = parsed[field];
     }
     // A section is its project's, and does not go along to another
@@ -687,6 +874,7 @@ function quickAddPreview(form, keep = new Set()) {
         parsed.is_deadline && `Deadline ${day(parsed.deadline_date)}`,
         parsed.priority && `Priority ${parsed.priority}`,
         parsed.recurring,
+        parsed.duration,
         parsed.project && `#${parsed.project}`,
         parsed.section && `/${parsed.section}`,
         ...parsed.labels.map(label => `@${label}`),
@@ -748,8 +936,18 @@ function evaluateTaskQuery(task, queryStr) {
 }
 
 function populateSettingsForm() {
+    document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
+    populateServerSettings();
+}
+
+// Those kept on the server; its address is this device's own.
+function populateServerSettings() {
+    // Until they are read there is nothing of the user's to change, only defaults.
+    document.getElementById('settings-not-read').hidden = state.settingsLoaded;
+    for (const field of document.querySelectorAll('#settings-form .form-control:not(#setting-server-url)')) {
+        field.disabled = !state.settingsLoaded;
+    }
     if (state.settings) {
-        document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
         document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
         const ollamaUrl = document.getElementById('setting-ollama-url');
         ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
@@ -773,8 +971,8 @@ function populateSettingsForm() {
 // ================= ROUTES AND BACK =================
 // The view is in the URL hash. Over it there is at most one history entry for whatever is open,
 // so the system Back closes the top layer before it leaves the view.
-const VIEWS = ['inbox', 'today', 'upcoming', 'calendar', 'year', 'filters', 'analytics', 'matrix',
-    'workload', 'backups', 'settings'];
+const VIEWS = ['search', 'inbox', 'today', 'upcoming', 'calendar', 'year', 'filters', 'analytics', 'matrix',
+    'workload', 'review', 'backups', 'settings'];
 
 function routeHash({ view, project }) {
     return project ? `#/project/${encodeURIComponent(project)}` : `#/${view}`;
@@ -862,7 +1060,8 @@ function onPopState() {
         if (overlays.length) pushOverlayEntry();
         return;
     }
-    const route = parseRoute(location.hash, state.projects);
+    // Before the projects have come, a project in the address is taken at its word.
+    const route = parseRoute(location.hash, state.projects.length ? state.projects : null);
     switchView(route.view, route.project, { history: 'replace' });
 }
 
@@ -870,15 +1069,15 @@ function openDrawer() {
     document.getElementById('app-sidebar').classList.add('active');
     openOverlay('drawer', closeDrawer);
     document.getElementById('nav-inbox').focus();
+    coverPage();
 }
 
 function closeDrawer() {
     const sidebar = document.getElementById('app-sidebar');
-    // Hand the focus back before the closed drawer hides it.
-    if (sidebar.classList.contains('active') && sidebar.contains(document.activeElement)) {
-        document.getElementById('sidebar-toggle').focus();
-    }
+    const hadFocus = sidebar.classList.contains('active') && sidebar.contains(document.activeElement);
     sidebar.classList.remove('active');
+    coverPage();
+    if (hadFocus) document.getElementById('sidebar-toggle').focus();
     closeOverlay('drawer');
 }
 
@@ -929,6 +1128,8 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     state.activeProject = project_name;
     // Before the first await, so a closing overlay's entry is still there to reuse.
     closeDrawer();
+    cancelTouchDrag();
+    closeMatrixBox();
     if (viewName !== 'year') leaveYear();
     writeEntry(routeHash({ view: viewName, project: project_name }), mode);
     
@@ -944,10 +1145,11 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     
     if (viewName === 'settings') {
         populateSettingsForm();
+        loadCalendarFeed();
     }
     
     // Toggle active state in sidebar nav
-    document.querySelectorAll('.sidebar-nav .nav-item, .sidebar-footer .nav-item').forEach(item => {
+    document.querySelectorAll('.sidebar .nav-item').forEach(item => {
         if (item.dataset.view === viewName && !project_name) {
             item.classList.add('active');
         } else {
@@ -980,6 +1182,8 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     else if (viewName === 'upcoming') targetPanelId = 'view-upcoming';
     else if (viewName === 'workload') targetPanelId = 'view-workload';
     else if (viewName === 'year') targetPanelId = 'view-year';
+    else if (viewName === 'review') targetPanelId = 'view-review';
+    else if (viewName === 'search') targetPanelId = 'view-search';
     
     document.getElementById(targetPanelId).classList.add('active');
     
@@ -1010,6 +1214,10 @@ function renderHeader() {
         subtitleEl.textContent = "Project";
     } else {
         switch (state.activeView) {
+            case 'search':
+                titleEl.textContent = "Search";
+                subtitleEl.textContent = "Titles, comments, labels and projects";
+                break;
             case 'inbox':
                 titleEl.textContent = "Inbox";
                 subtitleEl.textContent = formattedDate;
@@ -1049,6 +1257,10 @@ function renderHeader() {
                 titleEl.textContent = "Workload";
                 subtitleEl.textContent = "How busy each day is";
                 break;
+            case 'review':
+                titleEl.textContent = "Weekly Review";
+                subtitleEl.textContent = "One task at a time";
+                break;
             case 'matrix':
                 titleEl.textContent = "Priority Matrix";
                 subtitleEl.textContent = "What is urgent and what is important";
@@ -1073,7 +1285,10 @@ function renderDayStatus() {
     // Runes spell something true: without the server the day's state is unknown.
     const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
+    const length = totalDuration(state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today));
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
+    // Beside the title, not in the subtitle, which a phone would wrap over the ridge.
+    document.getElementById('day-planned').textContent = !state.offline && length ? `${length} planned` : '';
     // Written only on change, so a screen reader is not told again at every sync.
     const gloss = document.getElementById('rune-gloss');
     if (gloss.textContent !== phrase) {
@@ -1105,6 +1320,10 @@ function renderActiveView(completedId = null) {
 
 function drawActiveView() {
     switch (state.activeView) {
+        case 'search':
+            renderSearch();
+            refreshSearchArchive();
+            break;
         case 'inbox':
             renderProjectTasks('Inbox');
             break;
@@ -1134,6 +1353,9 @@ function drawActiveView() {
             break;
         case 'backups':
             fetchBackups();
+            break;
+        case 'review':
+            renderReview();
             break;
         case 'workload':
             renderWorkloadMap();
@@ -1222,7 +1444,7 @@ function renderSidebar() {
         
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
-        if (focused && focused.project === p.name) li.querySelector(focused.control)?.focus();
+        if (focused && focused.project === p.name) li.querySelector(focused.control)?.focus({ preventScroll: true });
     });
 }
 
@@ -1335,33 +1557,6 @@ function renderTasksList(taskList, completed = []) {
         `;
         return;
     }
-    
-    // Resolve sorting
-    const sortTasks = (arr) => {
-        const sortOrder = (state.settings && state.settings.task_sort_order) || 'priority_then_due';
-        return arr.sort((a, b) => {
-            if (a.completed !== b.completed) return a.completed ? 1 : -1;
-            
-            if (sortOrder === 'due_then_priority') {
-                if (a.due_date && b.due_date) {
-                    if (a.due_date !== b.due_date) return a.due_date.localeCompare(b.due_date);
-                } else if (a.due_date || b.due_date) {
-                    return a.due_date ? -1 : 1;
-                }
-                return a.priority - b.priority;
-            } else if (sortOrder === 'project_then_priority') {
-                const projA = a.project || '';
-                const projB = b.project || '';
-                if (projA !== projB) return projA.localeCompare(projB);
-                return a.priority - b.priority;
-            } else {
-                // priority_then_due
-                if (a.priority !== b.priority) return a.priority - b.priority;
-                if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
-                return a.due_date ? -1 : b.due_date ? 1 : 0;
-            }
-        });
-    };
     
     // Render each section block
     Object.keys(sections).forEach(secName => {
@@ -1477,96 +1672,7 @@ function renderTasksList(taskList, completed = []) {
             emptySec.innerHTML = `<span style="color:var(--text-muted); font-size:13px; font-style:italic;">No tasks in this section.</span>`;
             flow.appendChild(emptySec);
         } else {
-            sorted.forEach(task => {
-                const item = document.createElement('div');
-                const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
-                                 task.priority === 2 ? 'var(--prio-2)' : 
-                                 task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-                                 
-                item.className = `task-item indent-${isDone ? 0 : task.indent_level || 0} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
-                item.dataset.taskId = task.id;
-                item.style.setProperty('--prio-color', prioColor);
-                
-                // Enable dragging
-                item.draggable = true;
-                item.addEventListener('dragstart', (e) => {
-                    e.dataTransfer.setData('text/plain', task.id);
-                    e.dataTransfer.setData('source-project', task.project);
-                    e.dataTransfer.setData('source-view', 'list');
-                    item.classList.add('dragging');
-                });
-                item.addEventListener('dragend', () => {
-                    item.classList.remove('dragging');
-                });
-                
-                // Build task tags list
-                let tagsHtml = '';
-                
-                tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
-                
-                // Recur tag
-                if (task.recurring) {
-                    tagsHtml += `
-                        <span class="task-tag recur-tag">
-                            <i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}
-                        </span>
-                    `;
-                }
-                
-                // Label tags
-                if (task.labels && task.labels.length > 0) {
-                    task.labels.forEach(l => {
-                        tagsHtml += `
-                            <span class="task-tag">
-                                <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
-                            </span>
-                        `;
-                    });
-                }
-                
-                // Project tag (only show if not inside project view)
-                if (!state.activeProject) {
-                    tagsHtml += `
-                        ${projectTag(task)}
-                    `;
-                    
-                    if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
-                        tagsHtml += `
-                            <span class="task-tag section-tag">
-                                <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
-                            </span>
-                        `;
-                    }
-                }
-                
-                // Build comments list if any
-                let commentsHtml = '';
-                if (task.comments && task.comments.length > 0) {
-                    commentsHtml = `
-                        <div class="task-comments-list">
-                            ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
-                        </div>
-                    `;
-                }
-                
-                item.innerHTML = `
-                    <div class="task-checkbox-container">
-                        <button class="task-checkbox">
-                            <i class="fa-solid fa-check"></i>
-                        </button>
-                    </div>
-                    <div class="task-details">
-                        <div class="task-title">${escapeHtml(task.title)}</div>
-                        <div class="task-meta">
-                            ${tagsHtml}
-                        </div>
-                        ${commentsHtml}
-                    </div>
-                `;
-                
-                bindTaskItem(item, task);
-                flow.appendChild(item);
-            });
+            sorted.forEach(task => flow.appendChild(taskRow(task, { onToday, isDone })));
         }
         
         secBlock.appendChild(flow);
@@ -1593,6 +1699,125 @@ function renderTasksList(taskList, completed = []) {
     }
 }
 
+// The order chosen in Settings; completed tasks last.
+function sortTasks(tasks) {
+    const sortOrder = (state.settings && state.settings.task_sort_order) || 'priority_then_due';
+    return tasks.sort((a, b) => {
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        
+        if (sortOrder === 'due_then_priority') {
+            if (a.due_date && b.due_date) {
+                if (a.due_date !== b.due_date) return a.due_date.localeCompare(b.due_date);
+            } else if (a.due_date || b.due_date) {
+                return a.due_date ? -1 : 1;
+            }
+            return a.priority - b.priority;
+        } else if (sortOrder === 'project_then_priority') {
+            const projA = a.project || '';
+            const projB = b.project || '';
+            if (projA !== projB) return projA.localeCompare(projB);
+            return a.priority - b.priority;
+        } else {
+            // priority_then_due
+            if (a.priority !== b.priority) return a.priority - b.priority;
+            if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
+            return a.due_date ? -1 : b.due_date ? 1 : 0;
+        }
+    });
+}
+
+// A row of a list, as in the Inbox, Today, a project and Search.
+function taskRow(task, { onToday = false, isDone = false, indent = task.indent_level || 0 } = {}) {
+    const item = document.createElement('div');
+    const prioColor = task.priority === 1 ? 'var(--prio-1)' : 
+                     task.priority === 2 ? 'var(--prio-2)' : 
+                     task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
+                     
+    item.className = `task-item indent-${isDone ? 0 : indent} ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+    item.dataset.taskId = task.id;
+    item.style.setProperty('--prio-color', prioColor);
+    
+    // Enable dragging
+    item.draggable = true;
+    item.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', task.id);
+        e.dataTransfer.setData('source-project', task.project);
+        e.dataTransfer.setData('source-view', 'list');
+        item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => {
+        item.classList.remove('dragging');
+    });
+    
+    // Build task tags list
+    let tagsHtml = '';
+    
+    tagsHtml += dateTags(task, onToday ? getTodayISO() : null);
+    
+    // Recur tag
+    if (task.recurring) {
+        tagsHtml += `
+            <span class="task-tag recur-tag">
+                <i class="fa-solid fa-arrows-rotate"></i> ${escapeHtml(task.recurring)}
+            </span>
+        `;
+    }
+    
+    // Label tags
+    if (task.labels && task.labels.length > 0) {
+        task.labels.forEach(l => {
+            tagsHtml += `
+                <span class="task-tag">
+                    <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
+                </span>
+            `;
+        });
+    }
+    
+    // Project tag (only show if not inside project view)
+    if (!state.activeProject) {
+        tagsHtml += `
+            ${projectTag(task)}
+        `;
+        
+        if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
+            tagsHtml += `
+                <span class="task-tag section-tag">
+                    <i class="fa-solid fa-bars-staggered"></i> ${escapeHtml(task.section)}
+                </span>
+            `;
+        }
+    }
+    
+    // Build comments list if any
+    let commentsHtml = '';
+    if (task.comments && task.comments.length > 0) {
+        commentsHtml = `
+            <div class="task-comments-list">
+                ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
+            </div>
+        `;
+    }
+    
+    item.innerHTML = `
+        <div class="task-checkbox-container">
+            <button class="task-checkbox">
+                <i class="fa-solid fa-check"></i>
+            </button>
+        </div>
+        <div class="task-details">
+            <div class="task-title">${escapeHtml(task.title)}</div>
+            <div class="task-meta">
+                ${tagsHtml}
+            </div>
+            ${commentsHtml}
+        </div>
+    `;
+    
+    bindTaskItem(item, task);
+    return item;
+}
+
 // The Inbox is where a task with no project is, so a row does not say it.
 function projectTag(task) {
     if (task.project === 'Inbox') return '';
@@ -1616,7 +1841,16 @@ function dateTags(task, impliedDate = null) {
         `;
     }
     
-    return tags + deadlineTag(task);
+    return tags + deadlineTag(task) + durationTag(task);
+}
+
+function durationTag(task) {
+    if (!task.duration) return '';
+    return `
+        <span class="task-tag duration-tag">
+            <i class="fa-solid fa-hourglass-half" role="img" aria-label="Time estimate" title="Time estimate"></i> ${escapeHtml(task.duration)}
+        </span>
+    `;
 }
 
 function deadlineTag(task) {
@@ -2141,7 +2375,7 @@ function runFilterQuery() {
 async function fetchFilters() {
     let filters = null;
     try {
-        const res = await fetch(`${API_BASE}/filters`);
+        const res = await read('/filters');
         const body = res.ok && await res.json();
         if (Array.isArray(body)) filters = body;
     } catch (err) {
@@ -2215,6 +2449,86 @@ function addToQuery(input, word) {
     input.dispatchEvent(new Event('input'));
 }
 
+// ----------------- SEARCH -----------------
+// Text as a search compares it: without case, accents (however they were typed), or the
+// shape of a Greek sigma at the end of a word.
+function searchForm(text) {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\u03c2/g, '\u03c3');
+}
+
+// What a search finds, here and in the archive. A label is also found with its "#".
+function matchesSearch(task, text) {
+    const wanted = searchForm(text.trim());
+    return [task.title, task.project, ...(task.labels || []).map(label => `#${label}`), ...task.comments || []]
+        .some(field => field && searchForm(field).includes(wanted));
+}
+
+// Drawing many more rows would hold up the typing.
+const SEARCH_ROWS = 100;
+
+function searchCount(found, word) {
+    const more = found - SEARCH_ROWS;
+    return countOf(found, word) + (more > 0 ? `, ${more} more not shown` : '');
+}
+
+// The archive as last asked for: null until it has come.
+let searchArchive = null;
+let searchArchiveFailed = false;
+const searchArchiveRows = new Map();
+
+async function openSearch() {
+    await switchView('search');
+    document.getElementById('search-input').focus();
+}
+
+function renderSearch() {
+    const text = document.getElementById('search-input').value.trim();
+    const found = text ? sortTasks(state.tasks.filter(t => !t.completed && matchesSearch(t, text))) : [];
+    document.getElementById('search-results').replaceChildren(...found.slice(0, SEARCH_ROWS).map(t => taskRow(t, { indent: 0 })));
+    let status = '';
+    if (text && state.offline && !state.tasks.length) status = 'Not connected';
+    else if (text) status = found.length ? searchCount(found.length, 'open task') : 'No open tasks match';
+    document.getElementById('search-status').textContent = status;
+    drawSearchArchive();
+}
+
+async function refreshSearchArchive() {
+    if (!document.getElementById('search-archived').checked) return;
+    try {
+        const res = await read('/archive');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        searchArchive = await res.json();
+        searchArchiveFailed = false;
+    } catch (err) {
+        console.error("Error loading archived tasks:", err);
+        searchArchiveFailed = true;
+    }
+    drawSearchArchive();
+}
+
+function drawSearchArchive() {
+    const text = document.getElementById('search-input').value.trim();
+    const section = document.getElementById('search-archive');
+    section.hidden = !text || !document.getElementById('search-archived').checked;
+    if (section.hidden) return;
+    const found = (searchArchive || []).filter(t => matchesSearch(t, text));
+    const shown = found.slice(0, SEARCH_ROWS);
+    drawArchiveRows(document.getElementById('search-archive-results'), shown,
+        searchArchiveRows, archiveRowKeys(shown, searchArchiveRows));
+    let status = found.length ? searchCount(found.length, 'archived task') : 'No archived tasks match';
+    if (searchArchiveFailed) status = 'Could not load the archive';
+    else if (!searchArchive) status = 'Loading the archive\u2026';
+    document.getElementById('search-archive-status').textContent = status;
+}
+
+function setupSearch() {
+    document.getElementById('search-input').oninput = renderSearch;
+    document.getElementById('search-archived').onchange = () => {
+        drawSearchArchive();
+        refreshSearchArchive();
+    };
+}
+
 // ----------------- HISTORY AND ARCHIVE RENDERER -----------------
 // The rows of the archive by what they show, so that a redraw keeps the ones still right.
 const archiveRows = new Map();
@@ -2222,6 +2536,107 @@ const archiveRows = new Map();
 // Outside renderAnalytics, so a kept row does not keep its whole render in memory.
 function bindUnarchive(item, project, id) {
     onClickOnly(item.querySelector('.task-actions button'), () => triggerUnarchiveTask(project, id));
+}
+
+// A row shows its task, and its date in words that can change with the day. Rows kept in
+// `kept` that no longer read so are dropped.
+function archiveRowKeys(tasks, kept) {
+    const rowKeys = new Map(tasks.map(t => [t, JSON.stringify([formatDateFriendly(t.completion_date), t])]));
+    const current = new Set(rowKeys.values());
+    kept.forEach((row, key) => current.has(key) || kept.delete(key));
+    return rowKeys;
+}
+
+function archiveRow(task) {
+    const item = document.createElement('div');
+    item.className = 'task-item completed';
+    item.style.opacity = '0.75';
+    
+    // Build task tags list
+    let tagsHtml = '';
+    if (task.labels && task.labels.length > 0) {
+        task.labels.forEach(l => {
+            tagsHtml += `
+                <span class="task-tag">
+                    <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
+                </span>
+            `;
+        });
+    }
+    // Project tag
+    tagsHtml += `
+        <span class="task-tag project-tag">
+            <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
+        </span>
+    `;
+    // Section tag if exists
+    if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
+        tagsHtml += `
+            <span class="task-tag">
+                <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
+            </span>
+        `;
+    }
+    
+    tagsHtml += durationTag(task);
+    
+    // Completion Date Tag
+    if (task.completion_date) {
+        tagsHtml += `
+            <span class="task-tag date-tag">
+                <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
+            </span>
+        `;
+    }
+    
+    // Build comments list if any
+    let commentsHtml = '';
+    if (task.comments && task.comments.length > 0) {
+        commentsHtml = `
+            <div class="task-comments-list">
+                ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
+            </div>
+        `;
+    }
+    
+    item.innerHTML = `
+        <div class="task-checkbox-container">
+            <button class="task-checkbox" aria-label="Completed" style="cursor:default;">
+                <i class="fa-solid fa-check" style="opacity:1; transform:scale(1);"></i>
+            </button>
+        </div>
+        <div class="task-details" style="cursor:default; flex-grow:1;">
+            <div class="task-title" style="text-decoration:line-through; color:var(--text-muted);">${escapeHtml(task.title)}</div>
+            <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
+                ${tagsHtml}
+            </div>
+            ${commentsHtml}
+        </div>
+        <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
+            <button class="btn-icon" title="Unarchive Task">
+                <i class="fa-solid fa-rotate-left"></i>
+            </button>
+        </div>
+    `;
+    
+    bindUnarchive(item, task.project, task.id);
+    return item;
+}
+
+// Rows that stay are not moved: that would lose the focus and the place in the list.
+function drawArchiveRows(listEl, tasks, kept, rowKeys) {
+    const rows = tasks.map(task => {
+        const key = rowKeys.get(task);
+        if (!kept.has(key)) kept.set(key, archiveRow(task));
+        return kept.get(key);
+    });
+    const staying = new Set(rows);
+    [...listEl.childNodes].forEach(node => staying.has(node) || node.remove());
+    let next = listEl.firstChild;
+    rows.forEach(row => {
+        if (row === next) next = row.nextSibling;
+        else listEl.insertBefore(row, next);
+    });
 }
 
 async function renderAnalytics() {
@@ -2255,9 +2670,7 @@ async function renderAnalytics() {
     }
     
     // A row shows its task, and its date in words that can change with the day.
-    const rowKeys = new Map(archivedTasks.map(t => [t, JSON.stringify([formatDateFriendly(t.completion_date), t])]));
-    const current = new Set(rowKeys.values());
-    archiveRows.forEach((row, key) => current.has(key) || archiveRows.delete(key));
+    const rowKeys = archiveRowKeys(archivedTasks, archiveRows);
     
     // Filter and render task list
     const renderFilteredArchive = () => {
@@ -2272,10 +2685,7 @@ async function renderAnalytics() {
             filtered = filtered.filter(t => t.project === projFilter);
         }
         if (searchText) {
-            filtered = filtered.filter(t => 
-                t.title.toLowerCase().includes(searchText) || 
-                (t.labels && t.labels.some(l => l.toLowerCase().includes(searchText)))
-            );
+            filtered = filtered.filter(t => matchesSearch(t, searchText));
         }
         
         if (filtered.length === 0) {
@@ -2288,90 +2698,7 @@ async function renderAnalytics() {
             return;
         }
         
-        const rows = filtered.map(task => {
-            const kept = archiveRows.get(rowKeys.get(task));
-            if (kept) return kept;
-            const item = document.createElement('div');
-            item.className = 'task-item completed';
-            item.style.opacity = '0.75';
-            
-            // Build task tags list
-            let tagsHtml = '';
-            if (task.labels && task.labels.length > 0) {
-                task.labels.forEach(l => {
-                    tagsHtml += `
-                        <span class="task-tag">
-                            <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
-                        </span>
-                    `;
-                });
-            }
-            // Project tag
-            tagsHtml += `
-                <span class="task-tag project-tag">
-                    <i class="fa-solid fa-folder-open"></i> ${escapeHtml(task.project)}
-                </span>
-            `;
-            // Section tag if exists
-            if (task.section && task.section !== 'Default' && task.section !== 'Tasks') {
-                tagsHtml += `
-                    <span class="task-tag">
-                        <i class="fa-solid fa-circle-nodes"></i> ${escapeHtml(task.section)}
-                    </span>
-                `;
-            }
-            
-            // Completion Date Tag
-            if (task.completion_date) {
-                tagsHtml += `
-                    <span class="task-tag date-tag">
-                        <i class="fa-regular fa-calendar-check"></i> Archived: ${escapeHtml(formatDateFriendly(task.completion_date))}
-                    </span>
-                `;
-            }
-            
-            // Build comments list if any
-            let commentsHtml = '';
-            if (task.comments && task.comments.length > 0) {
-                commentsHtml = `
-                    <div class="task-comments-list">
-                        ${task.comments.map(c => `<div class="task-comment-item">• ${escapeHtml(c)}</div>`).join('')}
-                    </div>
-                `;
-            }
-            
-            item.innerHTML = `
-                <div class="task-checkbox-container">
-                    <button class="task-checkbox" aria-label="Completed" style="cursor:default;">
-                        <i class="fa-solid fa-check" style="opacity:1; transform:scale(1);"></i>
-                    </button>
-                </div>
-                <div class="task-details" style="cursor:default; flex-grow:1;">
-                    <div class="task-title" style="text-decoration:line-through; color:var(--text-muted);">${escapeHtml(task.title)}</div>
-                    <div class="task-meta" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">
-                        ${tagsHtml}
-                    </div>
-                    ${commentsHtml}
-                </div>
-                <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
-                    <button class="btn-icon" title="Unarchive Task">
-                        <i class="fa-solid fa-rotate-left"></i>
-                    </button>
-                </div>
-            `;
-            
-            bindUnarchive(item, task.project, task.id);
-            archiveRows.set(rowKeys.get(task), item);
-            return item;
-        });
-        // Rows that stay are not moved: that would lose the focus and the place in the list.
-        const staying = new Set(rows);
-        [...listEl.childNodes].forEach(node => staying.has(node) || node.remove());
-        let next = listEl.firstChild;
-        rows.forEach(row => {
-            if (row === next) next = row.nextSibling;
-            else listEl.insertBefore(row, next);
-        });
+        drawArchiveRows(listEl, filtered, archiveRows, rowKeys);
     };
     
     // Attach change/input listeners
@@ -2471,6 +2798,15 @@ function dueDateChange(task, due_date) {
     return change;
 }
 
+const MATRIX_BOXES = { q1: 'Do', q2: 'Plan', q3: 'Delegate', q4: 'Drop' };
+
+// The box a task is listed in: important means priority 1 or 2.
+function quadrantOf(task, today) {
+    const important = task.priority === 1 || task.priority === 2;
+    if (isUrgent(task, today)) return important ? 'q1' : 'q3';
+    return important ? 'q2' : 'q4';
+}
+
 // What a drop on a quadrant changes: only what its meaning asks for, never a lower priority.
 function matrixMove(task, quadrant) {
     const important = quadrant === 'q1' || quadrant === 'q2';
@@ -2510,27 +2846,166 @@ function moveToQuadrant(task, quadrant) {
     }
 }
 
+// The phone's 2x2, upright or turned; styles.css uses the same query.
+const MATRIX_PHONE = '(max-width: 576px), (max-height: 500px) and (pointer: coarse)';
+
+const openedBox = () => document.querySelector('#view-matrix .matrix-quadrant.expanded');
+
+function openMatrixBox(box) {
+    box.classList.add('expanded');
+    document.getElementById('view-matrix').classList.add('box-open');
+    openOverlay('matrix-box', closeMatrixBox);
+    document.getElementById('view-viewport').scrollTop = 0;
+    box.querySelector('.quadrant-close').focus({ preventScroll: true });
+}
+
+function closeMatrixBox() {
+    const box = openedBox();
+    if (!box) return;
+    const hadFocus = box.contains(document.activeElement);
+    box.classList.remove('expanded');
+    document.getElementById('view-matrix').classList.remove('box-open');
+    if (hadFocus) box.querySelector('.quadrant-open').focus({ preventScroll: true });
+    closeOverlay('matrix-box');
+}
+
+function setupMatrixBoxes() {
+    document.querySelectorAll('#view-matrix .matrix-quadrant').forEach(box => {
+        box.querySelector('.quadrant-open').onclick = () => openMatrixBox(box);
+        box.querySelector('.quadrant-close').onclick = closeMatrixBox;
+    });
+    window.matchMedia(MATRIX_PHONE).addEventListener('change', (e) => {
+        if (!e.matches) closeMatrixBox(); // a wide screen shows all four
+    });
+    // Captured, so that what was on top when the key went down is what it closes.
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && overlays.at(-1)?.name === 'matrix-box') {
+            e.preventDefault();
+            closeMatrixBox();
+        }
+    }, true);
+}
+
+// ----------------- Long press and drag -----------------
+// Touch screens drag by holding a task: a swipe still scrolls, and a tap still edits or ticks.
+const LONG_PRESS_MS = 450; // ahead of the browser's own long press
+const PRESS_SLOP_PX = 10;  // further than this before then is a swipe
+let touchDrag = null;      // {taskId, card, x, y, timer, ghost, moved, over}
+let liftedCard = null;     // held long enough: letting go of it is no tap, even once cancelled
+
+function setupTouchDrag(card, taskId) {
+    card.addEventListener('touchstart', (e) => {
+        cancelTouchDrag();
+        liftedCard = null;
+        // An opened box has nowhere to drag to, and the buttons keep their own presses.
+        if (e.touches.length !== 1 || openedBox() || e.target.closest('button')) return;
+        card.draggable = false; // or the browser starts a drag of its own
+        const { clientX: x, clientY: y } = e.touches[0];
+        touchDrag = { taskId, card, x, y, timer: setTimeout(liftTask, LONG_PRESS_MS) };
+    }, { passive: true });
+    // On the card itself: a redraw takes it off the page, and its touches go nowhere else.
+    card.addEventListener('touchmove', moveTouchDrag, { passive: false });
+    card.addEventListener('touchend', dropTouchDrag);
+    card.addEventListener('touchcancel', () => {
+        liftedCard = null;
+        cancelTouchDrag();
+    });
+}
+
+function liftTask() {
+    clearTimeout(touchDrag.timer);
+    const { card, x, y } = touchDrag;
+    liftedCard = card;
+    card.classList.add('dragging');
+    const ghost = document.createElement('div');
+    ghost.className = 'matrix-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.textContent = card.querySelector('.task-title').textContent.trim();
+    document.body.append(ghost);
+    touchDrag.ghost = ghost;
+    placeGhost(x, y);
+}
+
+// Above the finger, which would hide it.
+function placeGhost(x, y) {
+    const { ghost } = touchDrag;
+    const left = Math.min(Math.max(x - ghost.offsetWidth / 2, 8), window.innerWidth - ghost.offsetWidth - 8);
+    ghost.style.left = `${left}px`;
+    ghost.style.top = `${y - ghost.offsetHeight - 24}px`;
+}
+
+function moveTouchDrag(e) {
+    if (!touchDrag) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    const far = Math.hypot(x - touchDrag.x, y - touchDrag.y) > PRESS_SLOP_PX;
+    if (!touchDrag.ghost) {
+        if (far) cancelTouchDrag();
+        return;
+    }
+    e.preventDefault(); // or the box scrolls under the finger
+    touchDrag.moved = touchDrag.moved || far;
+    placeGhost(x, y);
+    const over = document.elementFromPoint(x, y)?.closest('#view-matrix .matrix-quadrant') || null;
+    if (over === touchDrag.over) return;
+    touchDrag.over?.classList.remove('drag-over');
+    over?.classList.add('drag-over');
+    touchDrag.over = over;
+}
+
+function dropTouchDrag(e) {
+    const lifted = liftedCard === e.currentTarget;
+    if (lifted) e.preventDefault(); // no click follows
+    liftedCard = null;
+    const drag = touchDrag;
+    cancelTouchDrag();
+    if (!lifted || !drag) return;
+    const task = state.tasks.find(t => t.id === drag.taskId);
+    if (!task) return;
+    const { clientX, clientY } = e.changedTouches[0];
+    // Held and let go where it was: the menu, as a long press gives elsewhere.
+    if (!drag.moved) showTaskContextMenu({ type: 'contextmenu', clientX, clientY }, task.id);
+    else if (drag.over && !drag.over.contains(drag.card)) moveToQuadrant(task, drag.over.dataset.quadrant);
+}
+
+function cancelTouchDrag() {
+    if (!touchDrag) return;
+    const { card, timer, ghost, over } = touchDrag;
+    clearTimeout(timer);
+    ghost?.remove();
+    over?.classList.remove('drag-over');
+    card.classList.remove('dragging');
+    card.draggable = true;
+    touchDrag = null;
+}
+
+function setupTouchDragCancels() {
+    // Captured, ahead of the menu's and the dialogs' own handlers.
+    document.addEventListener('contextmenu', (e) => {
+        if (!touchDrag && !liftedCard) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (touchDrag && !touchDrag.ghost) liftTask(); // a phone set to a short long press
+    }, true);
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !touchDrag?.ghost) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cancelTouchDrag();
+    }, true);
+    document.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 1) cancelTouchDrag();
+    }, { capture: true, passive: true });
+}
+
 function renderPriorityMatrix() {
+    cancelTouchDrag(); // the row being dragged is about to be replaced
     const todayStr = getTodayISO();
     
     // Filter active (uncompleted) tasks
     const activeTasks = state.tasks.filter(t => !t.completed);
     
-    // Group into 4 quadrants
-    const q1 = []; // Urgent & Important (Priority 1 or 2 AND due today or overdue)
-    const q2 = []; // Important & Not Urgent (Priority 1 or 2 AND not due today)
-    const q3 = []; // Urgent & Not Important (Priority 3 or 4 AND due today or overdue)
-    const q4 = []; // Not Important & Not Urgent (Priority 3 or 4 AND not due today)
-    
-    activeTasks.forEach(task => {
-        const isImp = (task.priority === 1 || task.priority === 2);
-        const isUrg = isUrgent(task, todayStr);
-        
-        if (isImp && isUrg) q1.push(task);
-        else if (isImp && !isUrg) q2.push(task);
-        else if (!isImp && isUrg) q3.push(task);
-        else q4.push(task);
-    });
+    const boxes = { q1: [], q2: [], q3: [], q4: [] };
+    activeTasks.forEach(task => boxes[quadrantOf(task, todayStr)].push(task));
     
     // Sort each quadrant by due date, then by deadline
     const sortMatrixTasks = (arr) => {
@@ -2546,16 +3021,17 @@ function renderPriorityMatrix() {
     };
     
     const quadrants = {
-        'quadrant-q1-tasks': sortMatrixTasks(q1),
-        'quadrant-q2-tasks': sortMatrixTasks(q2),
-        'quadrant-q3-tasks': sortMatrixTasks(q3),
-        'quadrant-q4-tasks': sortMatrixTasks(q4)
+        'quadrant-q1-tasks': sortMatrixTasks(boxes.q1),
+        'quadrant-q2-tasks': sortMatrixTasks(boxes.q2),
+        'quadrant-q3-tasks': sortMatrixTasks(boxes.q3),
+        'quadrant-q4-tasks': sortMatrixTasks(boxes.q4)
     };
     
     // Render each flow
     Object.keys(quadrants).forEach(flowId => {
         const flowEl = document.getElementById(flowId);
         if (!flowEl) return;
+        const scrolled = flowEl.scrollTop; // on a phone each box scrolls on its own
         flowEl.innerHTML = '';
         
         const tasksList = quadrants[flowId];
@@ -2571,7 +3047,7 @@ function renderPriorityMatrix() {
                              task.priority === 2 ? 'var(--prio-2)' : 
                              task.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
                              
-            card.className = `task-item ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
+            card.className = `task-item matrix-task ${task.completed ? 'completed' : ''} ${task.deadline ? 'deadline-task' : ''}`;
             card.dataset.taskId = task.id;
             card.style.setProperty('--prio-color', prioColor);
                         
@@ -2600,7 +3076,13 @@ function renderPriorityMatrix() {
                     </span>
                 `;
             }
-            tagsHtml += deadlineTag(task);
+            tagsHtml += deadlineTag(task) + durationTag(task);
+            // A phone's box has no chips, so the title itself says it.
+            const moment = deadlineMoment(task);
+            const late = isOverdue(task.due_date) || (moment && moment < new Date());
+            const lateMark = late
+                ? '<i class="fa-solid fa-circle-exclamation overdue-mark" role="img" aria-label="Overdue" title="Overdue"></i> '
+                : '';
             
             card.innerHTML = `
                 <div class="task-checkbox-container">
@@ -2609,7 +3091,7 @@ function renderPriorityMatrix() {
                     </button>
                 </div>
                 <div class="task-details" style="flex-grow:1;">
-                    <div class="task-title">${escapeHtml(task.title)}</div>
+                    <div class="task-title">${lateMark}${escapeHtml(task.title)}</div>
                     <div class="task-meta" style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
                         ${projectTag(task)}
                         ${tagsHtml}
@@ -2618,8 +3100,10 @@ function renderPriorityMatrix() {
             `;
             
             bindTaskItem(card, task);
+            setupTouchDrag(card, task.id);
             flowEl.appendChild(card);
         });
+        flowEl.scrollTop = scrolled;
     });
 }
 
@@ -2758,7 +3242,7 @@ async function toggleTaskComplete(taskId) {
         completeTask(task);
         return;
     }
-    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}`),
+    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}&completed=false`),
         `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
 }
 
@@ -2769,8 +3253,7 @@ function completeTask(task) {
     if (Date.now() - lastCompletionAt < 350) return;
     lastCompletionAt = Date.now();
     commitPending(); // only one can be undone at a time
-    const archive = !state.settings || state.settings.auto_archive_completed !== false;
-    pendingAction = { task, archive, timer: setTimeout(commitPending, UNDO_MS) };
+    pendingAction = { task, timer: setTimeout(commitPending, UNDO_MS) };
     completing.add(pendingAction);
     state.tasks = applyPendingCompletion(state.tasks, pendingAction);
     renderTasksChanged(task.id);
@@ -2860,16 +3343,20 @@ async function sendCompletion(entry, keepalive) {
     setUnsent(id, { id, project, due_date });
     // A save still in flight would write a task archived under it back into its project.
     if (!keepalive) await saving;
-    const url = entry.archive
+    if (!keepalive && !state.settingsLoaded) await fetchSettings();
+    // Not archived while the setting is unknown: that would move a task the user may want kept in place.
+    const archive = state.settingsLoaded && state.settings.auto_archive_completed !== false;
+    // Says what is wanted, so that a second try after a lost answer does not reopen the task.
+    const url = archive
         ? `${API_BASE}/tasks/${encodeURIComponent(project)}/${id}/archive`
-        : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}`;
-    // Toggling a task that was completed elsewhere meanwhile would reopen it.
-    let done = !entry.archive && entry.task.completed;
+        : `${API_BASE}/tasks/${id}/toggle?project=${encodeURIComponent(project)}&completed=true`;
+    // An older server flips it all the same, which would reopen a task completed elsewhere meanwhile.
+    let done = !archive && entry.task.completed;
     let nextDue = null; // of a recurring task
     let answered = true;
     try {
         if (!done) {
-            const res = await fetch(url, { method: 'POST', keepalive });
+            const res = await fetch(url, { method: 'POST', keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
@@ -2902,7 +3389,7 @@ async function sendCompletion(entry, keepalive) {
 }
 
 async function isGone(id) {
-    const res = await fetch(`${API_BASE}/tasks`);
+    const res = await read('/tasks');
     return res.ok && !(await res.json()).some(t => t.id === id);
 }
 
@@ -2961,8 +3448,9 @@ async function applyTaskChanges(changes, message) {
     commitPending(); // only one thing can be undone at a time
     const { saved, failed } = await saveEach(changes, (task, { updates }) => ({ ...task, ...updates }));
     if (!saved.length && !failed) return;
-    const done = saved.map(({ id, updates, task }) => ({
-        id, updates,
+    // A change that gives the task a new ID says which, for the Undo to find it.
+    const done = saved.map(({ id, updates, task, idAfter }) => ({
+        id: idAfter?.() ?? id, updates,
         before: Object.fromEntries(Object.keys(updates).map(field => [field, task[field] ?? null])),
     }));
     reportChanges(saved.length && message(saved.length), failed && 'Could not save every change',
@@ -3110,7 +3598,7 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     let sections = ['Default'];
     if (projectName) {
         try {
-            const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(projectName)}/sections`);
+            const res = await read(`/projects/${encodeURIComponent(projectName)}/sections`);
             const fetched = await res.json();
             if (Array.isArray(fetched) && fetched.length > 0) {
                 sections = fetched;
@@ -3151,12 +3639,18 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     select.value = selectedSection || 'Default';
 }
 
+// The form can be opened before the projects have come: then it offers those that are known of.
+function fillProjectSelect(chosen) {
+    const names = state.projects.length ? state.projects.map(p => p.name)
+        : [...new Set(['Inbox', ...state.tasks.map(t => t.project), ...(chosen ? [chosen] : [])])];
+    document.getElementById('task-input-project').replaceChildren(
+        ...names.map(name => new Option(name, name, false, name === chosen)));
+}
+
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     newForm('task');
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
-    document.querySelector('.task-protip').hidden = false; // only a new title is read
-    document.getElementById('task-quick-add-chips').hidden = false;
     document.getElementById('task-open-actions').hidden = true;
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -3164,6 +3658,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     quickAddKept.clear();
     chipWords.clear();
     showQuickAddPreview([]);
+    setQuickAdd(true); // only a new title is read
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
     
@@ -3175,6 +3670,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     document.getElementById('task-input-priority').value = '4';
     document.getElementById('task-input-recurring').value = '';
+    document.getElementById('task-input-duration').value = '';
     document.getElementById('task-input-labels').value = '';
     
     // Hide comment editor block for new tasks
@@ -3182,22 +3678,14 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
-    projSelect.innerHTML = '';
-    state.projects.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = p.name;
-        opt.selected = project ? project === p.name
-            : state.activeProject === p.name || (state.activeView === 'inbox' && p.name === 'Inbox');
-        projSelect.appendChild(opt);
-    });
+    fillProjectSelect(project || state.activeProject);
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
-    await updateSectionsDropdownForProject(currentProj, section);
+    await sectionsBeforeShowing(currentProj, section);
     
     setMoreOptions();
-    document.getElementById('task-modal').style.display = 'flex';
+    showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
@@ -3214,6 +3702,7 @@ const TASK_FORM_FIELDS = {
     is_deadline: 'task-input-is-deadline',
     deadline_date: 'task-input-deadline-date',
     recurring: 'task-input-recurring',
+    duration: 'task-input-duration',
     labels: 'task-input-labels',
     project: 'task-input-project',
     section: 'task-input-section',
@@ -3247,6 +3736,15 @@ function writeTaskForm(form) {
 // reading them again on Save would overwrite what the first reading set.
 let quickAddTitle = null;
 
+// Off in the edit form, and for a title shared from another app
+let quickAddOn = true;
+
+function setQuickAdd(on) {
+    quickAddOn = on;
+    document.querySelector('.task-protip').hidden = !on;
+    document.getElementById('task-quick-add-chips').hidden = !on;
+}
+
 // Fields set by hand in the add form: words in the title do not replace them.
 const quickAddKept = new Set();
 // The word each kind of chip has put in the title, so the next tap can take it back
@@ -3278,14 +3776,14 @@ function showQuickAddPreview(items) {
 }
 
 function updateQuickAddPreview() {
-    if (document.getElementById('task-input-id').value) return showQuickAddPreview([]);
+    if (!quickAddOn) return showQuickAddPreview([]);
     const form = readTaskForm();
     showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
 }
 
 // Reads a new task's title into the form. An edited title is left as typed.
 function quickAddIntoForm() {
-    if (document.getElementById('task-input-id').value) return;
+    if (!quickAddOn) return;
     const form = readTaskForm();
     if (form.title === quickAddTitle) return;
     const result = applyQuickAdd(form, quickAddKept);
@@ -3295,7 +3793,7 @@ function quickAddIntoForm() {
     if (result.project !== form.project) quickAddKept.add('project');
     quickAddTitle = result.title;
     // Do not fold away a value the typed words just filled in.
-    if (['due_time', 'is_deadline', 'recurring', 'labels'].some(field => result[field] !== form[field])) {
+    if (['due_time', 'is_deadline', 'recurring', 'duration', 'labels'].some(field => result[field] !== form[field])) {
         document.getElementById('task-more-options').open = true;
     }
 }
@@ -3303,7 +3801,7 @@ function quickAddIntoForm() {
 // A phone folds the less used fields away unless they already hold something.
 function setMoreOptions(task = null) {
     document.getElementById('task-more-options').open = !isPhone() || Boolean(task && (
-        deadlineFormTime(task) || task.deadline || task.recurring
+        deadlineFormTime(task) || task.deadline || task.recurring || task.duration
         || (task.labels && task.labels.length)
         || (task.project !== 'Inbox' && !['', 'Default', 'Tasks'].includes(task.section || ''))));
 }
@@ -3360,8 +3858,7 @@ async function openEditTaskModal(taskId) {
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
-    document.querySelector('.task-protip').hidden = true; // only a new title is read
-    document.getElementById('task-quick-add-chips').hidden = true;
+    setQuickAdd(false);
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
@@ -3375,28 +3872,20 @@ async function openEditTaskModal(taskId) {
 
     document.getElementById('task-input-priority').value = task.priority;
     document.getElementById('task-input-recurring').value = task.recurring || '';
+    document.getElementById('task-input-duration').value = task.duration || '';
     document.getElementById('task-input-labels').value = task.labels ? task.labels.join(', ') : '';
     
     // Show comments block
     document.getElementById('modal-comments-block').style.display = 'flex';
     renderModalComments();
     
-    // Populate projects select
-    const projSelect = document.getElementById('task-input-project');
-    projSelect.innerHTML = '';
-    state.projects.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.name;
-        opt.textContent = p.name;
-        opt.selected = task.project === p.name;
-        projSelect.appendChild(opt);
-    });
+    fillProjectSelect(task.project);
     
     // Fetch and populate sections dropdown based on the task's project
-    await updateSectionsDropdownForProject(task.project, task.section || 'Default');
+    await sectionsBeforeShowing(task.project, task.section || 'Default');
     
     setMoreOptions(task);
-    document.getElementById('task-modal').style.display = 'flex';
+    showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-open-actions').hidden = false;
@@ -3556,7 +4045,7 @@ function openTemplateModal() {
     document.getElementById('template-input-project').value = name;
     newForm('template');
     showFormError('template-form-error', '');
-    document.getElementById('template-modal').style.display = 'flex';
+    showDialog('template-modal');
     openOverlay('template', dismissTemplateModal);
     document.getElementById('template-input-project').focus();
 }
@@ -3631,17 +4120,13 @@ async function mayOverwrite(opened) {
         || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
 }
 
-// It fades out for a moment longer, so the focus must leave it now.
-function hideDialog(id) {
-    const dialog = document.getElementById(id);
-    if (dialog.contains(document.activeElement)) document.activeElement.blur();
-    dialog.style.display = 'none';
-}
-
 function closeTaskModal() {
     hideDialog('task-modal');
     activeEditingTask = null;
     closeOverlay('task');
+    if (shownShare) storeShares(waitingShares().slice(1));
+    shownShare = false;
+    shareNote = '';
 }
 
 function closeProjectModal() {
@@ -3685,7 +4170,7 @@ async function triggerRestoreBackup(filename) {
 // ================= KEYBOARD SHORTCUTS =================
 // `g` then a letter goes to a view. The navigation buttons name their keys in index.html.
 const GO_KEYS = {
-    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', y: 'year', m: 'matrix', w: 'workload',
+    i: 'inbox', t: 'today', u: 'upcoming', c: 'calendar', y: 'year', m: 'matrix', w: 'workload', r: 'review',
     f: 'filters', a: 'analytics', b: 'backups', s: 'settings',
 };
 const GO_WAIT_MS = 1500;
@@ -3704,6 +4189,9 @@ async function handleShortcut(e) {
     } else if (e.key === 'n') {
         e.preventDefault(); // or the letter lands in the title
         openAddTaskModal();
+    } else if (e.key === 's') {
+        e.preventDefault(); // or the letter lands in the search
+        openSearch();
     } else if (e.key === '/') {
         e.preventDefault();
         await switchView('filters');
@@ -3717,7 +4205,8 @@ function setupEventListeners() {
     document.querySelectorAll('.sidebar .nav-item').forEach(item => {
         item.onclick = () => {
             const view = item.dataset.view;
-            switchView(view);
+            if (view === 'search') openSearch();
+            else switchView(view);
         };
     });
     
@@ -3752,12 +4241,20 @@ function setupEventListeners() {
     setupVersions();
     
     setupDrawerSwipe();
+    setupSearch();
     setupRescheduleSheet();
+    setupMatrixBoxes();
+    setupTouchDragCancels();
+    setupReview();
     setupYear();
     document.addEventListener('keydown', handleShortcut);
     
     // Capacitor's App plugin swallows Android's Back where there is no history, unless the app
     // answers it. Minimizing keeps the page, and so what is still being sent.
+    appPlugin()?.addListener?.('appUrlOpen', ({ url }) => takeShareLink(url));
+    // A share may be what started the app
+    appPlugin()?.getLaunchUrl?.().then(launch => takeShareLink(launch?.url));
+    
     appPlugin()?.addListener?.('backButton', ({ canGoBack }) => {
         if (canGoBack) history.back();
         else appPlugin().minimizeApp();
@@ -3815,7 +4312,7 @@ function setupEventListeners() {
             let section = (task?.project === selectedProject && task.section) || 'Default';
             // A /Section typed before its project was picked
             const title = document.getElementById('task-input-title');
-            if (!document.getElementById('task-input-id').value && !quickAddKept.has('section')) {
+            if (quickAddOn && !quickAddKept.has('section')) {
                 const quoted = [];
                 const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
                     selectedProject);
@@ -3879,8 +4376,7 @@ function setupEventListeners() {
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
-        const isNew = !document.getElementById('task-input-id').value;
-        const title = isNew ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+        const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
@@ -3892,13 +4388,23 @@ function setupEventListeners() {
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
         const project = document.getElementById('task-input-project').value;
+        // One left as it was is kept as written, even where Atreus cannot add it up.
+        let duration = document.getElementById('task-input-duration').value.trim() || null;
+        if (duration && duration !== activeEditingTask?.duration) {
+            const minutes = durationMinutes(duration);
+            if (!minutes) {
+                document.getElementById('task-more-options').open = true;
+                return showFormError('task-form-error', 'Write the time estimate as 30m, 2h or 1h30m.');
+            }
+            duration = formatDuration(minutes);
+        }
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
         
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
         
-        const comments = activeEditingTask ? [...draftComments] : [];
+        const comments = activeEditingTask ? [...draftComments] : [shareNote].filter(Boolean);
         const completed = activeEditingTask ? activeEditingTask.completed : false;
         
         const taskPayload = {
@@ -3911,6 +4417,7 @@ function setupEventListeners() {
             deadline,
             is_deadline,
             recurring,
+            duration,
             labels,
             project,
             section,
@@ -3982,7 +4489,7 @@ function setupEventListeners() {
         document.getElementById('project-input-name').value = '';
         newForm('project');
         showFormError('project-form-error', '');
-        document.getElementById('project-modal').style.display = 'flex';
+        showDialog('project-modal');
         openOverlay('project', dismissProjectModal);
         document.getElementById('project-input-name').focus();
         offerTemplates();
@@ -4058,13 +4565,23 @@ function setupEventListeners() {
         const newServerUrl = normalizeServerUrl(document.getElementById('setting-server-url').value);
         if (newServerUrl !== SERVER_URL) {
             if (newServerUrl && !await reachesServer(newServerUrl)) {
-                alert(`Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
+                // What has an @ may hold a password, which is not to be shown.
+                const typed = document.getElementById('setting-server-url').value;
+                alert(typed.includes('@')
+                    ? 'Cannot reach that address. Leave out any user name and password, up to the @. The address was not changed.'
+                    : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
             localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
+            writeFocusTimer(null); // its task is the old server's
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
+            return;
+        }
+        // The form holds defaults, which would replace what the server has.
+        if (!state.settingsLoaded) {
+            alert("The settings were not saved: they could not be read from the server yet. Try again once it is connected.");
             return;
         }
         
@@ -4149,12 +4666,7 @@ function setupEventListeners() {
             const task = state.tasks.find(t => t.id === taskId);
             if (!task) return;
             
-            // Determine quadrant based on classes
-            let quadrantId = 'q4';
-            if (quadrant.classList.contains('q-urgent-important')) quadrantId = 'q1';
-            else if (quadrant.classList.contains('q-not-urgent-important')) quadrantId = 'q2';
-            else if (quadrant.classList.contains('q-urgent-not-important')) quadrantId = 'q3';
-            moveToQuadrant(task, quadrantId);
+            moveToQuadrant(task, quadrant.dataset.quadrant);
         });
     });
     
@@ -4206,7 +4718,7 @@ function setupAIChatEventListeners() {
     };
     const toggle = () => {
         if (panel.style.display === 'none') {
-            panel.style.display = 'flex';
+            showDialog('ai-chat-panel', { modal: false });
             openOverlay('ai', close);
             inputField.focus();
         } else {
@@ -4453,18 +4965,20 @@ function choiceDate(choice) {
 }
 
 let reschedulingTaskId = null;
+let applyReschedule = null; // what to do with the day that is picked
 
-function openRescheduleSheet(taskId) {
+function openRescheduleSheet(taskId, apply = updates => updateTaskSingleField(taskId, updates)) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     reschedulingTaskId = taskId;
+    applyReschedule = apply;
     document.getElementById('reschedule-task-title').textContent = task.title;
     document.getElementById('reschedule-date').value = getTodayISO();
     document.querySelectorAll('#reschedule-sheet [data-date-choice]').forEach(button => {
         const date = button.querySelector('.choice-date');
         if (date) date.textContent = choiceDate(button.dataset.dateChoice);
     });
-    document.getElementById('reschedule-sheet').style.display = 'flex';
+    showDialog('reschedule-sheet');
     openOverlay('reschedule', closeRescheduleSheet);
 }
 
@@ -4475,7 +4989,7 @@ function closeRescheduleSheet() {
 
 function reschedule(dueDate) {
     closeRescheduleSheet();
-    updateTaskSingleField(reschedulingTaskId, { due_date: dueDate });
+    applyReschedule({ due_date: dueDate });
 }
 
 function setupRescheduleSheet() {
@@ -4519,14 +5033,14 @@ function getContextMenuElement() {
     return menuEl;
 }
 
-let menuOpener = null; // the button that gets the focus back
+let menuOpener = null; // the place of the button that gets the focus back
 
 function hideContextMenu() {
     const menuEl = document.getElementById('custom-context-menu');
     if (menuEl) {
         const hadFocus = menuEl.contains(document.activeElement);
         menuEl.style.display = 'none';
-        if (hadFocus && menuOpener?.isConnected) menuOpener.focus();
+        if (hadFocus && menuOpener) focusPlace(menuOpener);
     }
     closeOverlay('menu');
 }
@@ -4543,8 +5057,9 @@ function positionAndShowMenu(e, menuEl) {
     
     // A button pressed from the keyboard has no pointer: the menu opens at the button.
     const byKeyboard = e.type === 'click' && e.detail === 0;
-    menuOpener = e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : null;
-    const rect = byKeyboard && menuOpener?.getBoundingClientRect();
+    const button = e.currentTarget instanceof HTMLButtonElement ? e.currentTarget : null;
+    menuOpener = placeOf(button);
+    const rect = byKeyboard && button?.getBoundingClientRect();
     const pressX = rect ? rect.left : e.clientX;
     const pressY = rect ? rect.bottom : e.clientY;
     let posX = pressX;
@@ -4596,6 +5111,18 @@ function showTaskContextMenu(e, taskId) {
     
     const menuEl = getContextMenuElement();
     
+    // In the Priority Matrix, what a drop on another box does, for those who cannot drag.
+    const inMatrix = state.activeView === 'matrix' && !state.activeProject && !task.completed;
+    const otherBoxes = inMatrix
+        ? Object.keys(MATRIX_BOXES).filter(q => q !== quadrantOf(task, getTodayISO())) : [];
+    const boxEntriesHtml = otherBoxes.map(q => `
+        <li class="context-menu-item" data-action="box-${q}">
+            <span class="menu-label">
+                <i class="fa-solid fa-table-cells-large"></i> Move to ${MATRIX_BOXES[q]}
+            </span>
+        </li>
+    `).join('');
+    
     const projectsSubmenuHtml = state.projects.map((p, i) => `
         <li class="context-menu-item" data-action="move-${i}">
             <span class="menu-label">
@@ -4617,6 +5144,13 @@ function showTaskContextMenu(e, taskId) {
                 ${task.completed ? 'Mark Uncomplete' : 'Complete Task'}
             </span>
         </li>
+        
+        ${task.completed ? '' : `
+        <li class="context-menu-item" data-action="focus">
+            <span class="menu-label">
+                <i class="fa-solid fa-stopwatch"></i> Focus timer
+            </span>
+        </li>`}
         
         <div class="context-menu-divider"></div>
         
@@ -4666,6 +5200,8 @@ function showTaskContextMenu(e, taskId) {
             </ul>
         </li>
         
+        ${boxEntriesHtml}
+        
         <li class="context-menu-item">
             <span class="menu-label">
                 <i class="fa-solid fa-arrows-spin"></i> Move to Project
@@ -4695,6 +5231,7 @@ function showTaskContextMenu(e, taskId) {
     const actions = {
         'edit': () => openEditTaskModal(taskId),
         'toggle': () => toggleTaskComplete(taskId),
+        'focus': () => startFocusTimer(task),
         'custom-date': () => openRescheduleSheet(taskId),
         'duplicate': () => duplicateTask(taskId),
         'delete': () => triggerDeleteTask(task.project, taskId),
@@ -4707,6 +5244,12 @@ function showTaskContextMenu(e, taskId) {
     });
     Object.entries(DATE_CHOICES).forEach(([choice, date]) => {
         actions[choice] = () => update({ due_date: date() });
+    });
+    otherBoxes.forEach(q => {
+        actions[`box-${q}`] = () => {
+            const now = state.tasks.find(t => t.id === taskId);
+            if (now) moveToQuadrant(now, q);
+        };
     });
     bindMenuActions(menuEl, actions);
     menuEl.querySelectorAll('.context-menu-submenu').forEach(submenu => {
@@ -5030,7 +5573,8 @@ function renderWorkloadMap() {
                 }
                 square.style.opacity = opacity.toString();
                 square.style.cursor = 'pointer';
-                square.title = `${formatDateDMY(iso)}: Workload Index ${dayWeight.toFixed(1)}`;
+                const length = totalDuration(dueTasks);
+                square.title = `${formatDateDMY(iso)}: Workload Index ${dayWeight.toFixed(1)}${length ? ` · ${length} planned` : ''}`;
                 
                 // Premium animations & Dynamic floating tooltip triggers
                 square.onmouseenter = (e) => {
@@ -5089,7 +5633,7 @@ function renderWorkloadMap() {
                     <i class="fa-regular fa-calendar"></i> ${escapeHtml(formatDateDMY(date))}
                 </span>
                 <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:var(--accent-soft); border:1px solid var(--border-color); padding:3px 10px; border-radius:12px;">
-                    ${tasks.length} Overlapping Tasks
+                    ${tasks.length} Overlapping Tasks${totalDuration(tasks) ? ` · ${escapeHtml(totalDuration(tasks))} planned` : ''}
                 </span>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px;">
@@ -5164,9 +5708,10 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
         }
     }
     
+    const length = totalDuration(tasks);
     tooltip.innerHTML = `
         <div style="font-weight:800; border-bottom:1px solid var(--border-color); padding-bottom:6px; margin-bottom:6px; color:var(--accent); font-family:var(--font-heading);">
-            ${escapeHtml(formatDateDMY(dateStr))}
+            ${escapeHtml(formatDateDMY(dateStr))}${length ? ` · ${escapeHtml(length)} planned` : ''}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-weight:600;">
             <span style="color:var(--text-secondary);">Workload Index:</span>

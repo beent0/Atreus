@@ -115,6 +115,10 @@ function icon(name) {
 }
 
 function drawYear() {
+    keepFocus(paintYear);
+}
+
+function paintYear() {
     if (yearDrag) return; // drawn again when the mouse lets go
     const phone = isPhone();
     if (!phone && yearMonth) {
@@ -460,7 +464,7 @@ function openYearDays(first, last) {
         if (day < first || day > last) continue;
         tasks.forEach(task => add(task.title, `deadline ${formatRange(day, day)}`, 'war', () => openEditTaskModal(task.id)));
     }
-    document.getElementById('year-days-sheet').style.display = 'flex';
+    showDialog('year-days-sheet');
     openOverlay('year-days', closeYearDays);
 }
 
@@ -503,7 +507,7 @@ function openSpanForm({ item = null, kind = 'span', first = '', last = '', month
     document.getElementById('span-delete').hidden = !item;
     document.getElementById('span-to-task').hidden = item?.kind !== 'oath';
     updateSpanForm();
-    document.getElementById('span-modal').style.display = 'flex';
+    showDialog('span-modal');
     spanFormAsOpened = JSON.stringify(readSpanForm());
     openOverlay('span', dismissSpanForm);
     if (!item) spanInput('title').focus();
@@ -612,7 +616,7 @@ function openCategories() {
     yearPlan.categories.forEach(addCategoryRow);
     newForm('categories');
     showFormError('categories-form-error', '');
-    document.getElementById('categories-modal').style.display = 'flex';
+    showDialog('categories-modal');
     categoriesAsOpened = JSON.stringify(readCategories());
     openOverlay('categories', dismissCategories);
 }

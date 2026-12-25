@@ -25,6 +25,7 @@ class TaskModel(BaseModel):
     deadline: Optional[str] = None
     is_deadline: Optional[bool] = False
     recurring: Optional[str] = None
+    duration: Optional[str] = None
     completion_date: Optional[str] = None
     labels: List[str] = []
     project: str
@@ -45,7 +46,10 @@ def list_tasks():
 def upsert_task(task: TaskModel):
     require_project_name(task.project)
     try:
-        saved, next_due = task_service.save(task.dict(), task.loaded_from)
+        sent = task.dict()
+        if "duration" not in task.__fields_set__:  # an older app: the file's own stays
+            del sent["duration"]
+        saved, next_due = task_service.save(sent, task.loaded_from)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()
@@ -56,9 +60,9 @@ def upsert_task(task: TaskModel):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/api/tasks/{task_id}/toggle")
-def toggle_task(task_id: str, project: Optional[str] = None):
+def toggle_task(task_id: str, project: Optional[str] = None, completed: Optional[bool] = None):
     try:
-        task, next_due = task_service.set_completed(task_id, project=project)
+        task, next_due = task_service.set_completed(task_id, completed, project)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
         trigger_broadcast_sync()

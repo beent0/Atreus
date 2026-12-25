@@ -20,12 +20,13 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password or 
 | Backups, templates | [[Backups and Templates]] |
 | Settings, stats, activity | [[Settings and Activity]] |
 | The Year | [[Year Note#Routes]] |
+| `/api/calendar-feed`, `/calendar/{token}.ics` | [[Calendar Feed]] |
 | `POST /api/assistant/chat`, `POST /api/assistant/actions` | [[Assistant]] |
 | `/api/older-lines` | [[Task Line Format#When the vault cannot be written]] |
 | `/ws` | [[Sync]] |
 
 ## Sign-in
-`ATREUS_PASSWORD` turns the login on. `backend/auth.py` then answers 401 (the socket: 1008) to `/api/…`, `/ws`, `/docs`, `/redoc` and `/openapi.json` without a session. The app's files and `/api/auth/…` stay open.
+`ATREUS_PASSWORD` turns the login on. `backend/auth.py` then answers 401 (the socket: 1008) to `/api/…`, `/ws`, `/docs`, `/redoc` and `/openapi.json` without a session. The app's files and `/api/auth/…` stay open, and so does the calendar feed, which has its own token ([[Calendar Feed#Access]]).
 
 | Route | Purpose |
 | --- | --- |
@@ -36,6 +37,7 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password or 
 - A session lasts 90 days. The settings database, which backups include, keeps only the token's hash and a mark of the password keyed by the token, so a new password signs every device out and a backup gives nothing to guess it against.
 - The web app on the server's own address uses the cookie. The Android app, on another origin, keeps the token (`atreus_token`), sends it as a bearer (`frontend/auth.js` wraps `fetch`) and offers it to the socket as a subprotocol, so that it is not written in an address.
 - Signing in again with a form open keeps the form; the app's sign-in screen can also drop the server address.
+- Signing out needs the server's confirmation, as only it can end the session. Without it the web app stays signed in, and the Android app asks whether to forget the token on this device only, which leaves the session open on the server until it expires.
 - Over plain http the password and token cross the network as sent: use a VPN or TLS.
 
 ### Google
