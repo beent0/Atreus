@@ -2103,6 +2103,8 @@ body {
     right: 24px;
     width: 380px;
     height: 500px;
+    /* A short or zoomed window keeps the header, and its Close, on screen */
+    max-height: calc(100dvh - 112px - var(--inset-top) - var(--inset-bottom));
     border-radius: var(--border-radius-lg);
     background-color: var(--bg-card);
     border: 1px solid var(--border-color);

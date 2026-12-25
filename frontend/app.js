@@ -4831,6 +4831,11 @@ function setupAIChatEventListeners() {
     document.getElementById('header-ai-btn').onclick = toggle;
     
     closeBtn.onclick = close;
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || e.isComposing || overlays.at(-1)?.name !== 'ai') return;
+        e.preventDefault(); // what is under the panel stays open
+        close();
+    });
     
     sendBtn.onclick = handleSendAIChat;
     inputField.onkeypress = (e) => {
