@@ -718,7 +718,7 @@ def _keep_time(note: Note, project: str, parent_id: str, before: int) -> None:
     block = note.block(parent_id)
     total = format_estimate(estimate_minutes(parent["spent"]) + lost)
     line = re.sub(r"\s*\[spent::[^\]]*\]", "", block[0]) if parent["spent"] else str(block[0])
-    block[0] = re.sub(r"\s*(\^[\w-]+\s*)$", lambda m: f" [spent:: {total}] {m[1]}", line)
+    block[0] = re.sub(r"\s*(\^\S+\s*)$", lambda m: f" [spent:: {total}] {m[1]}", line)
     note.replace(parent_id, block)
 
 def get_archived_tasks() -> List[Dict[str, Any]]:

@@ -4,6 +4,7 @@ tags: [architecture]
 sources:
   - frontend/app.js
   - frontend/review.js
+  - frontend/workload.js
   - frontend/index.html
   - frontend/focus-timer.js
 ---
@@ -20,7 +21,7 @@ sources:
 | Calendar | `renderCalendar` |
 | Year | `renderYear` in `year.js` ([[Year]]) |
 | Priority Matrix | `renderPriorityMatrix` |
-| Workload | `renderWorkloadMap` |
+| Workload | `renderWorkload` in `workload.js` ([[View Rules#Workload]]) |
 | Weekly Review | `renderReview` in `review.js` |
 | Filters & Tags | `renderLabelsCloud`, `runFilterQuery` |
 | Archive and Activity | `renderAnalytics` |
