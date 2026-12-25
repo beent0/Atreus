@@ -11,7 +11,7 @@ import os
 import re
 
 from backend.note import SECTION_TAG, fenced_lines, is_checkbox
-from backend.vault_parser import (ChangedMeanwhile, _walk_visible, build_markdown_line, is_note,
+from backend.vault_parser import (LOGBOOK_NOTE, ChangedMeanwhile, _walk_visible, build_markdown_line, is_note,
                                   vault_lock, write_atomic)
 
 # Hidden, so neither the app nor Obsidian shows it; backups keep it. Empty once all is
@@ -135,8 +135,10 @@ def _notes(path: str):
     for top in [path] + ([archive] if os.path.islink(archive) else []):
         for root, _, names in _walk_visible(top):
             for name in names:
-                if is_note(name):
-                    yield os.path.relpath(os.path.join(root, name), path)
+                relative = os.path.relpath(os.path.join(root, name), path)
+                # The logbook holds no task lines, only what someone wrote.
+                if is_note(name) and not LOGBOOK_NOTE.fullmatch(relative[:-len(".md")]):
+                    yield relative
 
 
 def shown(name: str) -> str:

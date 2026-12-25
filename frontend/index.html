@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=64">
+    <link rel="stylesheet" href="styles.css?v=65">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -214,6 +214,11 @@
                     <div class="tasks-container" id="tasks-list-content">
                         <!-- Loaded dynamically via JS -->
                     </div>
+                    <!-- Today only (logbook.js) -->
+                    <button type="button" class="logbook-line" id="logbook-line" hidden>
+                        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+                        <span id="logbook-line-text">Logbook</span>
+                    </button>
                 </div>
 
                 <!-- SEARCH VIEW -->
@@ -999,6 +1004,39 @@
         </div>
     </div>
 
+    <!-- The logbook: the sheet of one day -->
+    <div class="modal-overlay" id="logbook-modal" style="display: none;">
+        <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="logbook-date">
+            <header class="modal-header">
+                <h3 id="logbook-date" aria-live="polite"></h3>
+                <div class="logbook-days">
+                    <button type="button" class="btn-icon" id="logbook-prev" aria-label="The day before"><i class="fa-solid fa-chevron-left"></i></button>
+                    <button type="button" class="btn-icon" id="logbook-next" aria-label="The day after"><i class="fa-solid fa-chevron-right"></i></button>
+                    <button type="button" class="btn-icon btn-modal-close" id="btn-logbook-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </header>
+            <form id="logbook-form">
+                <div class="form-group-col">
+                    <label for="logbook-input-text">What happened?</label>
+                    <textarea id="logbook-input-text" class="form-control" rows="3" placeholder="One line is enough"></textarea>
+                </div>
+                <div class="form-group-col">
+                    <label for="logbook-input-lesson">Lesson, if there was one</label>
+                    <input type="text" id="logbook-input-lesson" class="form-control" autocomplete="off">
+                </div>
+                <div class="logbook-done" id="logbook-done" hidden>
+                    <h4 id="logbook-done-count"></h4>
+                    <ul id="logbook-done-list"></ul>
+                </div>
+                <footer class="modal-footer">
+                    <p class="form-error" id="logbook-form-error" role="alert" hidden></p>
+                    <button type="button" class="btn btn-secondary" id="logbook-discard" hidden>Discard changes</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+
     <!-- Phone only: the floating button adds a task -->
     <button type="button" class="fab-add" id="fab-add" aria-label="Add task">
         <i class="fa-solid fa-plus"></i>
@@ -1043,12 +1081,13 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=3"></script>
     <script src="auth.js?v=16"></script>
-    <script src="app.js?v=83"></script>
+    <script src="app.js?v=84"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=7"></script>
     <script src="plan-year.js?v=5"></script>
+    <script src="logbook.js?v=2"></script>
     <script src="review.js?v=2"></script>
     <script src="workload.js?v=1"></script>
     <script src="versions.js?v=2"></script>

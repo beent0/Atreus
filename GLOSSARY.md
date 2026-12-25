@@ -41,3 +41,13 @@ _Avoid_: Mini-adventure, trip (a trip may be an ordinary span)
 **Oath**:
 A new habit taken on for one quarter of the year.
 _Avoid_: Habit, resolution, goal
+
+## Logbook
+
+**Logbook**:
+All the entries of a year: what happened, written down by the user.
+_Avoid_: Journal, diary, note
+
+**Entry**:
+What is written for one day in the logbook, with at most one lesson. The tasks finished that day are shown beside it and are not part of it.
+_Avoid_: Page, journal, diary, note
