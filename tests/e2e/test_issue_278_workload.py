@@ -149,3 +149,11 @@ def test_the_form_has_the_same_one_tap_estimates(open_page, server):
     page.fill("#task-input-duration", "1h15m")
     page.click("#task-form [type=submit]")
     expect(line(page, "Water the plants").locator(".wl-est")).to_have_text("1h15m")
+
+
+def test_no_date_in_the_picker_takes_the_task_off(open_page, server):
+    page = opened(open_page, server, "workload", PLAN)
+    page.get_by_role("button", name="Pick a date for Water the plants").click()
+    page.locator("#reschedule-sheet [data-date-choice]", has_text="No date").click()
+    expect(line(page, "Water the plants")).to_have_count(0)
+    expect(page.locator("#undo-toast-text")).to_have_text("Removed the date of \u201cWater the plants\u201d")

@@ -269,7 +269,9 @@ function moveToDay(taskId, iso) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     applyTaskChanges([{ id: taskId, updates: dueDateChange(task, iso) }],
-        () => `Moved \u201c${task.title}\u201d to ${dayName(iso)}`);
+        () => iso
+            ? `Moved \u201c${task.title}\u201d to ${dayName(iso)}`
+            : `Removed the date of \u201c${task.title}\u201d`);
 }
 
 function estimateTask(taskId, duration) {
