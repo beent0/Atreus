@@ -91,7 +91,9 @@ def test_an_app_can_leave_a_server_whose_password_it_lacks(visit, locked):
     page = visit(other)
     page.evaluate("url => localStorage.setItem('atreus_server_url', url)", locked.url)
     page.reload()
-    page.get_by_role("button", name="Use another server").click()
+    # The reload follows the deletion of what is stored, and the screen looks the same before it
+    with page.expect_event("load"):
+        page.get_by_role("button", name="Use another server").click()
     expect(page.locator("#sign-in")).to_be_visible()  # the page's own server, which asks too
     assert page.evaluate("localStorage.getItem('atreus_server_url')") is None
 
