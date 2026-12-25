@@ -13,6 +13,7 @@ const ASSETS = [
   './plan-year.js?v=5',
   './motion.js?v=4',
   './review.js?v=2',
+  './workload.js?v=1',
   './versions.js?v=1',
   './older-lines.js?v=1',
   './calendar-feed.js?v=1',

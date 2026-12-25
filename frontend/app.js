@@ -1298,7 +1298,10 @@ function renderDayStatus() {
     // Runes spell something true: without the server the day's state is unknown.
     const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
-    const length = totalDuration(state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today));
+    const time = timeOfTasks(tasksForTime());
+    const minutes = state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today)
+        .reduce((sum, task) => sum + time.left(task), 0); // a parent and its subtasks count once
+    const length = minutes ? formatDuration(minutes) : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
     // Beside the title, not in the subtitle, which a phone would wrap over the ridge.
     document.getElementById('day-planned').textContent = !state.offline && length ? `${length} planned` : '';
@@ -1875,10 +1878,11 @@ function dateTags(task, impliedDate = null) {
 }
 
 function durationTag(task) {
-    if (!task.duration) return '';
+    const duration = rowDuration(task);
+    if (!duration) return '';
     return `
         <span class="task-tag duration-tag">
-            <i class="fa-solid fa-hourglass-half" role="img" aria-label="Time estimate" title="Time estimate"></i> ${escapeHtml(task.duration)}
+            <i class="fa-solid fa-hourglass-half" role="img" aria-label="Time estimate" title="Time estimate"></i> ${escapeHtml(duration)}
         </span>
     `;
 }
