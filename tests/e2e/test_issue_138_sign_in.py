@@ -176,7 +176,7 @@ def test_a_browser_started_offline_gets_the_button_once_connected(visit):
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.route("**/api/**", lambda route: route.abort())
     page.reload()
-    expect(page.locator("#tasks-list-content")).to_contain_text("Not connected")
+    expect(page.locator("#offline-bar")).to_contain_text("Not connected")
     page.unroute("**/api/**")
     page.evaluate("void syncAllData(); switchView('settings')")
     expect(page.locator("#btn-sign-out")).to_be_visible()

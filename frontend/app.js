@@ -13,6 +13,8 @@ const state = {
     stats: null,
     backups: [],
     offline: false, // the last fetch of the tasks got no usable answer
+    fetchedAt: 0, // when the tasks on screen were read from the server
+    showsCopy: false, // they are the stored copy: nothing may be sent from them
     ws: null
 };
 
@@ -433,8 +435,10 @@ async function syncAllData() {
     const sync = ++lastSync;
     // Asked for every time, as another device may have changed them.
     const settings = fetchSettings();
+    let refused = false; // the server asks who this is
     try {
         const tasksRes = await read('/tasks');
+        refused = tasksRes.status === 401;
         if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
@@ -443,10 +447,15 @@ async function syncAllData() {
         // A save says which note its task was read from, as two notes may share an ID.
         state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project, loaded_recurring: t.recurring })));
         state.offline = false;
+        state.showsCopy = false;
+        const fetchedAt = state.fetchedAt = Date.now();
+        renderOfflineBar();
         newestSync = sync;
         learnSignIn(); // not known yet if the server was away at the start
         // Together, so that the longest wait is that of one. None of them is needed to show the tasks.
         await Promise.all([settings, fetchProjects(), fetchFilters(), fetchActiveSections(), fetchStats()]);
+        // A newer sync keeps its own
+        if (sync === appliedSync) keepCopy(SERVER_URL, copyOf(tasks, fetchedAt));
         
         if (!reportedUnsent) {
             reportedUnsent = true;
@@ -459,14 +468,44 @@ async function syncAllData() {
         return true;
     } catch (err) {
         console.error("Error syncing data:", err);
+        // Nothing read yet: what was kept from last time, but not to someone not signed in
+        const copy = !appliedSync && !refused && !state.showsCopy && await readCopy(SERVER_URL);
         // A newer sync may have been answered while this one was failing.
         if (sync >= newestSync) {
             state.offline = true;
+            if (copy && !appliedSync) showCopy(copy);
+            renderOfflineBar();
             renderActiveView();
             renderDayStatus();
         }
         return false;
     }
+}
+
+function copyOf(tasks, savedAt) {
+    return { savedAt, tasks: tasks.filter(t => !t.completed), projects: state.projects };
+}
+
+function showCopy(copy) {
+    state.showsCopy = true;
+    state.fetchedAt = copy.savedAt;
+    state.tasks = hideCompleting(copy.tasks.map(t => ({ ...t, loaded_from: t.project, loaded_recurring: t.recurring })));
+    state.projects = copy.projects;
+    renderSidebar();
+}
+
+// Says how old the tasks on screen are while the server cannot be reached.
+function renderOfflineBar() {
+    let text = '';
+    if (state.offline && state.fetchedAt) {
+        const read = new Date(state.fetchedAt);
+        const time = read.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const day = toLocalISO(read);
+        text = `Not connected · tasks as of ${day === getTodayISO() ? time : `${formatDateDMY(day)} ${time}`}`;
+    }
+    const bar = document.getElementById('offline-bar');
+    // Written only on change, so a screen reader is not told again at every sync.
+    if (bar.textContent !== text) bar.textContent = text;
 }
 
 async function fetchProjects() {
@@ -4883,6 +4922,7 @@ function setupEventListeners() {
             writeFocusTimer(null); // its task is the old server's
             forgetLogbookDrafts();
             storeShares([]);
+            await forgetCopies();
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;
