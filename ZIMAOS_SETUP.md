@@ -90,7 +90,7 @@ An address set in Settings on an install without sign-in is no longer used: if `
 
 `latest` is the newest release. To stay on one, replace `latest` in `docker-compose.yml` with its tag from the [releases page](https://github.com/beent0/Atreus/releases). Tags with `testing` have only an Android app, no Docker image. An older version may not read everything a newer one wrote, so copy `./data` before changing versions.
 
-`update-zimaos.sh` is another way to update, for a server that runs from a Git checkout. It installs every change on `main`, released or not. Do not change such a server to `latest` until a release newer than its checkout is out: `main` may already have rewritten your task lines in a way that an older release, such as v1.2.0, cannot fully read.
+`update-zimaos.sh` is another way to update, for a server that runs from a Git checkout. It installs every change on `main`, released or not. If a step fails it says which and exits with an error; a build that failed is tried again on the next run. Do not change such a server to `latest` until a release newer than its checkout is out: `main` may already have rewritten your task lines in a way that an older release, such as v1.2.0, cannot fully read.
 
 ### Go back to v1.2.0
 v1.2.0 does not read all of the new task lines, so put the old ones back too. Tasks return to how they were at the update: changes made since are only in the backup that step 2 makes.
