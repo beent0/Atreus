@@ -176,6 +176,18 @@ function sharedTask({ title, text, url }) {
     return { title: [head && `${head}…`, rest].filter(Boolean).join(' '), note, cut };
 }
 
+// An invisible word joiner keeps another app's words from being read back from the task line as a
+// label, a field, an emoji date or an ID (#325). It shows as written, also in Obsidian.
+function literalTitle(title) {
+    return title.replace(/\S+/g, (word) => {
+        const marked = word
+            .replace(/^(?=[#^].)/, '\u2060')
+            .replace(/\[(completion|due|section|repeated|deadline|priority|repeat|duration|spent)::/g, '[$1\u2060::');
+        // A link stays whole
+        return word.includes('://') ? marked : marked.replace(/[✅📅⏰🚨🔺⭐🔵🔁]/gu, '\u2060$&');
+    });
+}
+
 function waitingShares() {
     return JSON.parse(sessionStorage.getItem(SHARE_KEY) || '[]');
 }
@@ -4648,7 +4660,8 @@ function setupEventListeners() {
         // no answer came, and saving again must then update that one.
         const id = document.getElementById('task-input-id').value
             || (forms.task.newId ||= '^' + Math.random().toString(36).substring(2, 8));
-        const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+        const title = shownShare ? literalTitle(titleInput.value.trim())
+            : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
