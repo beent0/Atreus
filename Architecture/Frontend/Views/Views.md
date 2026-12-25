@@ -3,6 +3,7 @@ level: 3
 tags: [architecture]
 sources:
   - frontend/app.js
+  - frontend/review.js
   - frontend/index.html
   - frontend/focus-timer.js
 ---
@@ -20,6 +21,7 @@ sources:
 | Year | `renderYear` in `year.js` ([[Year]]) |
 | Priority Matrix | `renderPriorityMatrix` |
 | Workload | `renderWorkloadMap` |
+| Weekly Review | `renderReview` in `review.js` |
 | Filters & Tags | `renderLabelsCloud`, `runFilterQuery` |
 | Archive and Activity | `renderAnalytics` |
 | Backups | `fetchBackups`, `renderBackups` |
@@ -44,6 +46,17 @@ An empty Inbox, Today or filter result shows "All Clear!". A project's or a nav 
 On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. A day on which an incomplete task's hard deadline falls (`deadlineDay`) has a triangle under its count, and lists that task even if it is due earlier. Wider screens show task titles in the cells, and a click on a day adds a task. A cell shows two; a day with more shows one, open tasks first, and "+N more", which lets its row grow to show them all.
 
 A task added from Today starts with today's date (`openAddTaskModal`). After any new task a toast names the project, section and date it went to (`addedMessage`).
+
+## Weekly Review
+Opened only by hand, from the drawer or `g r`. It shows one task at a time, in three groups (`REVIEW_GROUPS`): overdue (due before today), then the rest of the Inbox, then the rest with no due date. A hard deadline alone does not count as a due date. Subtasks are reviewed like any task, except that with auto-archive on, one whose parent has left the list (completed, and taking it to the archive) is not offered (`leavesWithParent`). The panel is a view, not a dialog, so the toast's Undo, the confirmations and the Reschedule sheet work as elsewhere.
+
+- Keep goes on. Reschedule opens the sheet, and Move to project offers the other projects. Both save through `applyTaskChanges`, so they can be undone; picking the day the task already has keeps it. Complete and Delete are `completeTask` and `triggerDeleteTask`.
+- The queue is worked out from `state.tasks` at every draw. Only what was kept, rescheduled or moved is remembered as seen, so an undone completion, delete or change is asked about again.
+- Every action ignores a second press within 350 ms, as completing does.
+- A move or reschedule is remembered by the task as found after the save, as a move into a note that uses its ID gives it a new one. The Undo finds it the same way (`idAfter` in `applyTaskChanges`).
+- Nothing is stored. The pass lasts until the page is closed or the day changes, and leaving the view and coming back goes on with it.
+- At the end a line counts what was done, without what was undone or not saved (`reviewSummary`), and Review again starts over.
+- The keyboard stays on the pressed button for the next task, and goes to Review again after the last. After a press of the mouse or a finger the focus is dropped.
 
 ## Search
 The Search button beside Add Task in the sidebar and drawer, or `s`. It looks through the open tasks already loaded (`state.tasks`) as the text is typed, so nothing more is asked of the server. A task matches when the text is within its title, a comment, a label (with or without `#`) or its project's name (`matchesSearch`). Case, Latin and Greek accents, their composition and the Greek final sigma make no difference (`searchForm`). Each of the two lists draws its first 100 matches and says how many more there are. The results are the list's rows (`taskRow`), in the order chosen in Settings, subtasks not indented. Completed tasks still in their file are not listed.

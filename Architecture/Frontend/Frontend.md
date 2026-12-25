@@ -10,6 +10,7 @@ sources:
   - frontend/js/year-layout.js
   - frontend/year.js
   - frontend/plan-year.js
+  - frontend/review.js
   - frontend/motion.js
   - frontend/focus.js
   - frontend/focus-timer.js
@@ -28,10 +29,11 @@ Plain HTML, CSS and JavaScript with no build step.
 | File | Role |
 | --- | --- |
 | `index.html` | All views and modals |
-| `app.js` | All behaviour but the Year's |
+| `app.js` | All behaviour but the Year's and the Weekly Review's |
 | `js/year-layout.js` | The Year's names, dates and lanes, shared by the two files below and loaded before them; uses no other file ([[Year]]) |
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `plan-year.js` | "Plan 2027", the steps that fill the Great Deed, Raids and Oaths ([[Year#Planning a year]]) |
+| `review.js` | The Weekly Review ([[Views#Weekly Review]]); loaded after `app.js` and shares its globals |
 | `motion.js` | Animations, and whether they play; loaded in the head |
 | `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |
 | `focus-timer.js` | The focus timer ([[Views#Focus timer]]), nothing to do with `focus.js`; loaded after `app.js` and shares its globals |
