@@ -261,3 +261,34 @@ def test_too_many_waiting_shares_are_said(phone_app):
     for n in range(12):
         share(page, n, f"Share {n}")
     expect(page.get_by_text("Too many shares are waiting")).to_be_visible()
+
+
+@pytest.mark.parametrize("opened", ["edit", "add"])
+def test_a_share_waits_for_a_form_that_is_still_opening(phone_app, server, opened):
+    page = phone_app
+    page.locator("#sidebar-projects-list").get_by_text("Health").click()
+    expect(page.get_by_text("Run 5k").first).to_be_visible()
+    held = []
+    page.route("**/sections*", lambda route: held.append(route))
+    if opened == "edit":
+        page.get_by_text("Run 5k").first.click()
+    else:
+        page.locator("body").press("n")
+    page.wait_for_timeout(300)
+    assert held
+    share(page, 1, "Racer")
+    page.wait_for_timeout(300)
+    for route in held:
+        route.continue_()
+    page.unroute("**/sections*")
+    heading = page.locator("#task-modal-title")
+    expect(heading).to_have_text("Edit Task" if opened == "edit" else "Add Task")
+    expect(title(page)).to_have_value("Run 5k" if opened == "edit" else "")
+    page.click("#btn-task-modal-cancel")
+    expect(title(page)).to_have_value("Racer")
+    expect(heading).to_have_text("Add Task")
+    expect(page.locator("#task-open-actions")).to_be_hidden()
+    assert page.evaluate("activeEditingTask") is None
+    save(page)
+    assert "Racer" in (server.vault / "Inbox.md").read_text()
+    assert "Run 5k" in (server.vault / "Areas/Health.md").read_text()

@@ -225,10 +225,22 @@ function takeShareLink(url) {
     takeShare(params);
 }
 
-// Fills the add form, for the user to save. Never under or over a dialog: each one that
-// closes asks again (focus.js).
+let taskFormsOpening = 0; // task forms waiting for their sections before they show
+
+async function sectionsBeforeShowing(project, section) {
+    taskFormsOpening++;
+    try {
+        await updateSectionsDropdownForProject(project, section);
+    } finally {
+        taskFormsOpening--;
+        setTimeout(openShare); // for one that waited, should the form not show after all
+    }
+}
+
+// Fills the add form, for the user to save. Never under or over a dialog, or one on its way:
+// each one that closes asks again (focus.js).
 async function openShare() {
-    if (shownShare || openDialogs.length || !document.getElementById('sign-in').hidden) return;
+    if (shownShare || taskFormsOpening || openDialogs.length || !document.getElementById('sign-in').hidden) return;
     const [next] = waitingShares();
     if (!next) return;
     shownShare = true;
@@ -3508,7 +3520,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
-    await updateSectionsDropdownForProject(currentProj, section);
+    await sectionsBeforeShowing(currentProj, section);
     
     setMoreOptions();
     showDialog('task-modal');
@@ -3708,7 +3720,7 @@ async function openEditTaskModal(taskId) {
     fillProjectSelect(task.project);
     
     // Fetch and populate sections dropdown based on the task's project
-    await updateSectionsDropdownForProject(task.project, task.section || 'Default');
+    await sectionsBeforeShowing(task.project, task.section || 'Default');
     
     setMoreOptions(task);
     showDialog('task-modal');
