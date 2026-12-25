@@ -7,7 +7,7 @@ sources:
 
 # Quick add syntax
 
-`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. It fills the form fields and removes the matched words from the title.
+`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. A title shared from another app is never read ([[Share to Atreus]]). It fills the form fields and removes the matched words from the title.
 
 ## What counts as a word
 
