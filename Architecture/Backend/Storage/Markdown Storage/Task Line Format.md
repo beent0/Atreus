@@ -68,7 +68,7 @@ An older version that logged nothing is not noticed. Its lines then stay text.
 The answer covers every line listed. `POST` sends the lines that were shown; if they differ now, nothing changes and they are shown again, and without an open question it is refused with 409. Before either answer the vault is zipped as `pre_answer_backup_…`, whose record holds `?`, so restoring it asks again. Templates are not in it; a converted one is copied to `templates/.atreus-before-fields/`.
 
 ### When the vault cannot be written
-The server starts, but only reads, also when the stored vault folder is missing: `WriteGuard` answers 503 with the reason to every change except settings, backups and sign-in. A change saved around emoji that are still fields would be overruled by them later. The app shows the reason and a "Try again" button.
+The server starts, but only reads, also when the stored vault folder is missing: `WriteGuard` answers 503 with the reason to every change except settings, backups, sign-in and the calendar feed, which only keeps a token. A change saved around emoji that are still fields would be overruled by them later. The app shows the reason and a "Try again" button.
 
 | Route | Does |
 | --- | --- |

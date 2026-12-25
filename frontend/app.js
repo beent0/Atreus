@@ -991,6 +991,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     
     if (viewName === 'settings') {
         populateSettingsForm();
+        loadCalendarFeed();
     }
     
     // Toggle active state in sidebar nav
