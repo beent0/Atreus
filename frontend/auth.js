@@ -38,10 +38,11 @@ function showSignIn() {
 
 async function signInStatus() {
     try {
-        const response = await fetch(`${API_BASE}/auth/status`);
+        const response = await fetch(`${API_BASE}/auth/status`, { signal: AbortSignal.timeout(8000) });
+        signInKnown ||= response.status === 404; // an older server without one: no use asking again
         return response.ok ? await response.json() : null;
     } catch (err) {
-        console.error("Sign-in status unknown:", err); // offline, or an older server without one
+        console.error("Sign-in status unknown:", err); // offline, or not Atreus
         return null;
     }
 }
@@ -123,6 +124,7 @@ function hideSignIn() {
     document.getElementById('sign-in').hidden = true;
     document.getElementById('sign-in-password').value = '';
     for (const other of document.body.children) other.inert = false;
+    coverPage(); // a dialog may still be open under it
 }
 
 // The app's way out of a server whose password is not known: its own settings are covered
@@ -130,6 +132,7 @@ function useAnotherServer() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(VERIFIER_KEY);
     localStorage.removeItem('atreus_server_url');
+    writeFocusTimer(null); // its task is the other server's
     location.reload();
 }
 
@@ -161,32 +164,64 @@ async function signIn(event) {
     }
 }
 
+const FINISH_MS = 5000;
+
 async function signOut() {
-    // What still waits for Undo is sent while there is a session to send it with
-    commitPending();
-    await committing;
+    const button = document.getElementById('btn-sign-out');
+    button.disabled = true;
+    button.textContent = 'Signing out…';
     try {
-        await fetch(`${API_BASE}/auth/logout`, { method: 'POST' });
+        // What still waits for Undo is sent while there is a session to send it with
+        commitPending();
+        await Promise.race([committing, new Promise(done => setTimeout(done, FINISH_MS))]);
+        await endSession();
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Sign out';
+    }
+}
+
+async function endSession() {
+    try {
+        const response = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error(`logout: HTTP ${response.status}`);
     } catch (err) {
         console.error("Sign-out failed:", err);
-        return alert('Not signed out: the server did not answer.');
+        // A browser's cookie can only be removed by the server; the app can forget its token
+        if (!sessionToken()) return alert('Not signed out: the server did not confirm it. Try again later.');
+        if (!confirm('The server did not confirm the sign-out. Sign out on this device only? '
+            + 'The server will keep the session open for up to 90 days.')) return;
     }
     localStorage.removeItem(TOKEN_KEY);
+    writeFocusTimer(null); // it names a task
     location.reload();
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
+let signInKnown = false; // whether this server asks for a sign-in
+let learning = null;
+
+// Asked at the start, and again with each sync until the server says
+function learnSignIn() {
+    if (signInKnown) return;
+    learning ||= signInStatus().then(status => {
+        if (!status) return;
+        signInKnown = true;
+        document.getElementById('btn-sign-out').hidden = !status.required;
+        offerSignIn(status);
+        if (status.required && !status.signed_in) showSignIn();
+    }).finally(() => { learning = null; });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('sign-in-form').addEventListener('submit', signIn);
     document.getElementById('btn-sign-out').addEventListener('click', signOut);
+    // Until the server says whether it asks for a sign-in, which it cannot while away
+    document.getElementById('btn-sign-out').hidden = !sessionToken();
     const another = document.getElementById('btn-another-server');
     another.hidden = !SERVER_URL;
     another.addEventListener('click', useAnotherServer);
     appPlugin()?.addListener?.('appUrlOpen', ({ url }) => returnFromGoogle(url));
     // The link may be what started the app
     appPlugin()?.getLaunchUrl?.().then(launch => returnFromGoogle(launch?.url));
-    const status = await signInStatus();
-    if (!status) return;
-    document.getElementById('btn-sign-out').hidden = !status.required;
-    offerSignIn(status);
-    if (status.required && !status.signed_in) showSignIn();
+    learnSignIn();
 });

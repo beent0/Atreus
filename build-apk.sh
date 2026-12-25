@@ -1,4 +1,7 @@
 #!/bin/bash
+# Stop at the first step that fails, and work here wherever it is started from
+set -e
+cd "$(dirname "$0")"
 
 # Color configuration
 RED='\033[0;31m'
@@ -8,7 +11,7 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0;37m' # No Color
 
-clear
+clear || true
 echo -e "${CYAN}========================================================${NC}"
 echo -e "${CYAN}             ATREUS ANDROID APK BUILDER                ${NC}"
 echo -e "${CYAN}========================================================${NC}"
@@ -27,42 +30,34 @@ else
     echo -e "${GREEN}✔ Node.js and NPM are installed (${C_NODE:-$(node -v)})${NC}"
 fi
 
-# Check for Java
-if ! command -v java &> /dev/null; then
-    echo -e "${YELLOW}Warning: Java JDK was not detected in your PATH.${NC}"
-    echo -e "You will need a JDK (e.g. OpenJDK 17 or higher) to build the APK."
-    echo -e "Please install it via pacman:"
-    echo -e "${YELLOW}👉 sudo pacman -S jdk-openjdk${NC}"
-else
-    echo -e "${GREEN}✔ Java JDK is installed (${C_JAVA:-$(java -version 2>&1 | head -n 1)})${NC}"
+# Check for Java: Capacitor needs 21, and Gradle cannot run on the newest ones.
+# Gradle takes JAVA_HOME first, then the PATH.
+JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+JAVA_MAJOR=$("$JAVA" -version 2>&1 | sed -n 's/.* version "\([0-9]*\).*/\1/p' || true)
+# A JDK has javac beside its java; a runtime alone cannot build.
+if [ "$JAVA_MAJOR" != "21" ] || ! command -v "${JAVA}c" > /dev/null; then
+    echo -e "${RED}Error: JDK 21 is required to build the APK.${NC}"
+    echo -e "Looked at: $JAVA (version: ${JAVA_MAJOR:-none}), and for ${JAVA}c beside it."
+    echo -e "Install it via pacman, then run this script again with it:"
+    echo -e "${YELLOW}👉 sudo pacman -S jdk21-openjdk${NC}"
+    echo -e "${YELLOW}👉 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk${NC}"
+    exit 1
 fi
+echo -e "${GREEN}✔ JDK 21 is installed${NC}"
 
 # 2. Capacitor Initialisation
 echo -e ""
 echo -e "${BLUE}[2/4] Setting up Capacitor wrapper...${NC}"
 
-# Create a package.json if not present
-if [ ! -f "package.json" ]; then
-    echo -e "${YELLOW}Initializing npm package...${NC}"
-    npm init -y > /dev/null
-fi
-
-# Install capacitor dependencies
-echo -e "${BLUE}Installing @capacitor/core and @capacitor/cli...${NC}"
-npm install @capacitor/core @capacitor/cli --save-dev
+# The versions in package-lock.json, as the release is built with
+echo -e "${BLUE}Installing the locked npm packages...${NC}"
+npm ci
 
 # Initialize capacitor project if not initialized
 if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
     echo -e "${BLUE}Initializing Capacitor project configs...${NC}"
     npx cap init Atreus com.bento.atreus --web-dir=frontend
 fi
-
-# Install android platform wrapper
-echo -e "${BLUE}Installing Capacitor Android platform...${NC}"
-npm install @capacitor/android
-
-# Android's Back button steps through the app's history instead of leaving it
-npm install @capacitor/app
 
 # Add android platform directory
 if [ ! -d "android" ]; then
@@ -71,7 +66,6 @@ if [ ! -d "android" ]; then
 fi
 
 # The launcher icons come from assets/ (drawn by generate_icons.py)
-npm install --save-dev @capacitor/assets
 npx capacitor-assets generate --android
 
 # 3. Synchronize Web Assets
@@ -80,6 +74,10 @@ echo -e "${BLUE}[3/4] Syncing front-end assets and plugins to Android...${NC}"
 npx cap sync
 # atreus://signed-in brings Google sign-in back to the app
 python3 scripts/android_deep_link.py
+# Links and text shared from other apps open the add form
+python3 scripts/android_share.py
+# The sign-in token stays on this phone
+python3 scripts/android_no_backup.py
 
 # 4. Compilation Instructions
 echo -e ""
@@ -88,6 +86,7 @@ echo -e "--------------------------------------------------------"
 echo -e "${YELLOW}HOW TO COMPILE YOUR APK:${NC}"
 echo -e ""
 echo -e "Option A: Build instantly using gradle (CLI):"
+echo -e "This needs the Android SDK, with ANDROID_HOME set to its folder."
 echo -e "👉 ${CYAN}cd android && ./gradlew assembleDebug${NC}"
 echo -e "Your debug APK will be created at:"
 echo -e "   ${CYAN}android/app/build/outputs/apk/debug/app-debug.apk${NC}"

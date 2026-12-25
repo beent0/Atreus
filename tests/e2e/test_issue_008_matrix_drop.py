@@ -21,6 +21,8 @@ def matrix(page, server):
     page.reload()
     expect(row(page, "File taxes")).to_be_visible()
     page.evaluate("switchView('matrix')")
+    # A late live update would redraw the row under the drag.
+    page.evaluate("state.ws.onmessage = null")
     return page
 
 

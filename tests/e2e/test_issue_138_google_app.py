@@ -8,7 +8,11 @@ from playwright.sync_api import expect
 # The part of Capacitor's App plugin that the sign-in uses
 CAPACITOR = """
 window.Capacitor = { Plugins: { App: {
-    addListener(name, heard) { if (name === 'appUrlOpen') window.openByLink = url => heard({ url }); },
+    addListener(name, heard) {
+        if (name !== 'appUrlOpen') return;
+        const others = window.openByLink;
+        window.openByLink = url => { others?.(url); heard({ url }); };
+    },
     async getLaunchUrl() { return undefined; },
     async getInfo() { return { version: 'test' }; },
 } } };

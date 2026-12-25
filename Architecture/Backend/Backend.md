@@ -26,7 +26,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | Module | Role |
 | --- | --- |
 | `backend/main.py` | The app: middleware, startup, error answers, the routers in order, then `frontend/` |
-| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `year`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
+| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `year`, `calendar`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
 | `backend/sync.py` | `/ws`, the broadcast that makes apps reload, and the vault watcher ([[Sync]]) |
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
@@ -37,6 +37,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/note.py` | One note as a model: its lines, headings and tasks ([[Markdown Storage#One model, one writer]]) |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |
 | `backend/activity_db.py` | Settings and activity log |
+| `backend/calendar_feed.py` | Tasks as an `.ics` file ([[Calendar Feed]]) |
 | `backend/upgrade.py`, `backend/field_markers.py` | Convert task lines from an older version, and tell the user what could not be ([[Task Line Format#Older lines]]) |
 
 ## Startup

@@ -270,7 +270,7 @@ def settle_older_lines(answer: Answer):
 
 class WriteGuard:
     """Refuses changes to tasks while older lines are left unconverted."""
-    OPEN = ("/api/older-lines", "/api/settings", "/api/backups", "/api/auth/")
+    OPEN = ("/api/older-lines", "/api/settings", "/api/backups", "/api/auth/", "/api/calendar-feed")
 
     def __init__(self, app):
         self.app = app

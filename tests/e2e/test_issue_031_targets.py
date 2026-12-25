@@ -37,6 +37,8 @@ def test_hamburger_is_touch_sized(phone):
 @pytest.mark.parametrize("view", VIEWS)
 def test_row_has_a_touch_sized_menu_instead_of_edit_and_delete(phone, server, view):
     task = show(phone, server, view)
+    if view == "matrix":  # the 2x2 has no row buttons: the opened box does (#264)
+        phone.locator("#view-matrix .matrix-quadrant", has_text="Water the plants").locator(".quadrant-open").tap()
     assert_touch_sized(more(task))
     expect(task.locator('[data-action="edit"], [data-action="delete"]')).to_have_count(0)
     more(task).tap()

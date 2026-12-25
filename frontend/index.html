@@ -13,8 +13,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=53">
-    <script src="motion.js?v=1"></script>
+    <link rel="stylesheet" href="styles.css?v=62">
+    <script src="motion.js?v=4"></script>
 </head>
 <body>
     <div class="app-container">
@@ -31,9 +31,15 @@
             </div>
 
             <!-- Quick Add Button -->
-            <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
-                <i class="fa-solid fa-plus"></i> Add Task
-            </button>
+            <div class="sidebar-actions">
+                <button type="button" class="nav-item" data-view="search" id="nav-search" aria-keyshortcuts="s" title="Shortcut: s">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>Search</span>
+                </button>
+                <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
+                    <i class="fa-solid fa-plus"></i> Add Task
+                </button>
+            </div>
 
             <!-- Navigation Links -->
             <nav class="sidebar-nav">
@@ -80,6 +86,12 @@
                         <button type="button" class="nav-item" data-view="workload" id="nav-workload" aria-keyshortcuts="g w" title="Shortcut: g w">
                             <i class="fa-solid fa-calendar-check"></i>
                             <span>Workload</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="review" id="nav-review" aria-keyshortcuts="g r" title="Shortcut: g r">
+                            <i class="fa-solid fa-clipboard-check"></i>
+                            <span>Weekly Review</span>
                         </button>
                     </li>
                 </ul>
@@ -145,6 +157,7 @@
                     </button>
                     <h2 class="view-title" id="current-view-title">Inbox</h2>
                     <span class="view-subtitle" id="current-view-subtitle">Saturday, May 30</span>
+                    <span class="day-planned" id="day-planned"></span>
                 </div>
                 <div class="header-right">
                     <!-- Project Actions (Export/Import templates etc.) -->
@@ -179,6 +192,20 @@
             <!-- What an upgrade could not do with task lines from an older version (older-lines.js) -->
             <div class="older-lines" id="older-lines" role="status" hidden></div>
 
+            <!-- The focus timer, in the layout so that it covers nothing (focus-timer.js) -->
+            <div class="focus-timer" id="focus-timer" hidden>
+                <span class="focus-title" id="focus-title"></span>
+                <span class="focus-clock" id="focus-clock" role="timer"></span>
+                <span class="focus-status" id="focus-status" role="status"></span>
+                <div class="focus-buttons">
+                    <button type="button" class="btn-icon" id="focus-less" title="5 minutes less" aria-label="5 minutes less">&minus;5</button>
+                    <button type="button" class="btn-icon" id="focus-more" title="5 minutes more" aria-label="5 minutes more">+5</button>
+                    <button type="button" class="btn-icon" id="focus-pause" title="Pause" aria-label="Pause"><i class="fa-solid fa-pause"></i></button>
+                    <button type="button" class="btn-icon" id="focus-complete" title="Complete task" aria-label="Complete task"><i class="fa-solid fa-check"></i></button>
+                    <button type="button" class="btn-icon" id="focus-stop" title="Stop timer" aria-label="Stop timer"><i class="fa-solid fa-stop"></i></button>
+                </div>
+            </div>
+
             <!-- Scrollable View Port -->
             <div class="viewport" id="view-viewport">
                 
@@ -187,6 +214,21 @@
                     <div class="tasks-container" id="tasks-list-content">
                         <!-- Loaded dynamically via JS -->
                     </div>
+                </div>
+
+                <!-- SEARCH VIEW -->
+                <div class="view-content" id="view-search">
+                    <div class="search-bar">
+                        <input type="search" id="search-input" class="form-control" placeholder="Search all tasks..." aria-label="Search all tasks" autocomplete="off">
+                        <label class="search-option"><input type="checkbox" id="search-archived"> Include archived</label>
+                    </div>
+                    <p class="search-status" id="search-status" role="status"></p>
+                    <div class="tasks-flow" id="search-results"></div>
+                    <section id="search-archive" aria-labelledby="search-archive-title" hidden>
+                        <h3 class="section-block-title" id="search-archive-title">Archived</h3>
+                        <p class="search-status" id="search-archive-status" role="status"></p>
+                        <div class="tasks-flow" id="search-archive-results"></div>
+                    </section>
                 </div>
 
                 <!-- 2. UPCOMING VIEW -->
@@ -361,24 +403,30 @@
                 <!-- 8. PRIORITY MATRIX (EISENHOWER MATRIX) VIEW -->
                 <div class="view-content" id="view-matrix">
                     <div class="matrix-layout">
-                        <!-- Q1 & Q2 Row -->
+                        <div class="matrix-axis-top" aria-hidden="true">
+                            <span>Urgent</span>
+                            <span>Not urgent</span>
+                        </div>
+
                         <div class="matrix-row">
-                            <!-- Quadrant 1: Urgent & Important -->
-                            <div class="card matrix-quadrant q-urgent-important">
+                            <span class="matrix-axis-side" aria-hidden="true">Important</span>
+                            <div class="card matrix-quadrant q-urgent-important" data-quadrant="q1" role="group" aria-label="Do: urgent and important">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q1-badge">Q1</span>
-                                    <h4>Urgent & Important</h4>
+                                    <h4>Do</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Do" title="Open Do"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Do" title="Close Do"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q1-tasks">
                                     <!-- Loaded dynamically via JS -->
                                 </div>
                             </div>
-
-                            <!-- Quadrant 2: Important & Not Urgent -->
-                            <div class="card matrix-quadrant q-not-urgent-important">
+                            <div class="card matrix-quadrant q-not-urgent-important" data-quadrant="q2" role="group" aria-label="Plan: important, not urgent">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q2-badge">Q2</span>
-                                    <h4>Important & Not Urgent</h4>
+                                    <h4>Plan</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Plan" title="Open Plan"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Plan" title="Close Plan"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q2-tasks">
                                     <!-- Loaded dynamically via JS -->
@@ -386,24 +434,25 @@
                             </div>
                         </div>
 
-                        <!-- Q3 & Q4 Row -->
                         <div class="matrix-row">
-                            <!-- Quadrant 3: Urgent & Not Important -->
-                            <div class="card matrix-quadrant q-urgent-not-important">
+                            <span class="matrix-axis-side" aria-hidden="true">Not important</span>
+                            <div class="card matrix-quadrant q-urgent-not-important" data-quadrant="q3" role="group" aria-label="Delegate: urgent, not important">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q3-badge">Q3</span>
-                                    <h4>Urgent & Not Important</h4>
+                                    <h4>Delegate</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Delegate" title="Open Delegate"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Delegate" title="Close Delegate"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q3-tasks">
                                     <!-- Loaded dynamically via JS -->
                                 </div>
                             </div>
-
-                            <!-- Quadrant 4: Not Urgent & Not Important -->
-                            <div class="card matrix-quadrant q-not-urgent-not-important">
+                            <div class="card matrix-quadrant q-not-urgent-not-important" data-quadrant="q4" role="group" aria-label="Drop: not urgent, not important">
                                 <div class="quadrant-header">
                                     <span class="quadrant-badge q4-badge">Q4</span>
-                                    <h4>Not Urgent & Not Important</h4>
+                                    <h4>Drop</h4>
+                                    <button type="button" class="quadrant-open" aria-label="Open Drop" title="Open Drop"></button>
+                                    <button type="button" class="btn-icon quadrant-close" aria-label="Close Drop" title="Close Drop"><i class="fa-solid fa-xmark"></i></button>
                                 </div>
                                 <div class="quadrant-tasks-flow" id="quadrant-q4-tasks">
                                     <!-- Loaded dynamically via JS -->
@@ -423,6 +472,8 @@
                                 <input type="text" id="setting-server-url" class="form-control" placeholder="e.g. http://192.168.1.100:8000">
                                 <span class="input-tip">Needed in the Android app. In a browser, leave it empty: this page already comes from your server. Another address works only if that server lists this page's address in ATREUS_ALLOWED_ORIGINS.</span>
                             </div>
+
+                            <p class="input-tip" id="settings-not-read" role="status" hidden>The settings below are only defaults: yours have not been read from the server yet. They can be changed once it is connected.</p>
 
                             <div class="form-group-col">
                                 <label for="setting-vault-path">Obsidian Vault Absolute Directory</label>
@@ -494,6 +545,26 @@
                         </form>
                     </div>
 
+                    <div class="card settings-card" id="calendar-card">
+                        <h3><i class="fa-solid fa-calendar-days"></i> Calendar Feed</h3>
+                        <p class="card-desc">Shows your open tasks that have a date in your phone's calendar app. It only reads: nothing done in the calendar changes a task.</p>
+                        <p class="input-tip">Cloud calendars such as Google Calendar cannot reach a private server, so do not add the address there. Use a calendar app that fetches it on the phone itself (on Android, ICSx5 for example), connected to the same network as your server.</p>
+                        <button type="button" class="btn btn-primary" id="calendar-feed-on" hidden>Turn on</button>
+                        <div id="calendar-feed-details" hidden>
+                            <div class="form-group-col">
+                                <label for="calendar-feed-address">Private address</label>
+                                <input type="text" id="calendar-feed-address" class="form-control" readonly>
+                                <span class="input-tip">Anyone with this address can read these tasks, without signing in. If it starts with localhost or 127.0.0.1, put your server's name or IP there instead.</span>
+                            </div>
+                            <div class="calendar-feed-actions">
+                                <button type="button" class="btn btn-primary" id="calendar-feed-copy">Copy</button>
+                                <button type="button" class="btn btn-secondary" id="calendar-feed-new">New address</button>
+                                <button type="button" class="btn btn-secondary" id="calendar-feed-off">Turn off</button>
+                            </div>
+                        </div>
+                        <p class="input-tip" id="calendar-feed-status" role="status"></p>
+                    </div>
+
                     <div class="card settings-card" id="device-card">
                         <h3><i class="fa-solid fa-mobile-screen-button"></i> This Device</h3>
                         <div class="form-group-col">
@@ -555,6 +626,32 @@
                 </div>
 
                 <!-- 8. WORKLOAD MAP PANEL -->
+                <div class="view-content" id="view-review">
+                    <div class="review-card">
+                        <div aria-live="polite" aria-atomic="true">
+                            <p class="review-where" id="review-where"></p>
+                            <h3 id="review-title"></h3>
+                            <p id="review-summary-text"></p>
+                        </div>
+                        <div id="review-card" hidden>
+                            <div class="review-tags" id="review-tags"></div>
+                            <div class="review-actions">
+                                <button type="button" class="btn btn-primary" data-review="keep">Keep</button>
+                                <button type="button" class="btn btn-secondary" data-review="reschedule">Reschedule</button>
+                                <button type="button" class="btn btn-secondary" data-review="complete">Complete</button>
+                                <button type="button" class="btn btn-secondary review-delete" data-review="delete">Delete</button>
+                            </div>
+                            <form class="review-move" id="review-move">
+                                <select id="review-project" class="form-control" aria-label="Project to move to" required></select>
+                                <button type="submit" class="btn btn-secondary">Move</button>
+                            </form>
+                        </div>
+                        <div id="review-summary" hidden>
+                            <button type="button" class="btn btn-secondary" id="review-again">Review again</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="view-content" id="view-workload">
                     <!-- Populated dynamically via JS -->
                 </div>
@@ -590,7 +687,7 @@
                         <p>From the title: <strong id="task-quick-add-read"></strong></p>
                         <p class="input-tip">To keep a word as text, put it in "quotes".</p>
                     </div>
-                    <span class="input-tip task-protip">In the title you can write a date ("tomorrow", "march 30"), a label ("@errand"), a project ("#Work"), one of its sections ("/Admin"), a priority ("p1") or a repeat ("every week").</span>
+                    <span class="input-tip task-protip">In the title you can write a date ("tomorrow", "march 30"), a label ("@errand"), a project ("#Work"), one of its sections ("/Admin"), a priority ("p1"), a repeat ("every week") or how long it takes ("~30m").</span>
                 </div>
 
                 <div class="form-row">
@@ -647,6 +744,11 @@
                             <label for="task-input-deadline-date">Deadline date (empty: the due date)</label>
                             <input type="date" id="task-input-deadline-date" class="form-control">
                         </div>
+                    </div>
+
+                    <div class="form-group-col">
+                        <label for="task-input-duration">Estimated duration</label>
+                        <input type="text" id="task-input-duration" class="form-control" placeholder="e.g. 30m, 2h, 1h30m">
                     </div>
 
                     <div class="form-group-col">
@@ -935,13 +1037,17 @@
     </div>
 
     <!-- Main JavaScript Logic -->
-    <script src="auth.js?v=7"></script>
-    <script src="app.js?v=71"></script>
+    <script src="focus.js?v=3"></script>
+    <script src="auth.js?v=16"></script>
+    <script src="app.js?v=81"></script>
+    <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
-    <script src="year.js?v=4"></script>
-    <script src="plan-year.js?v=2"></script>
+    <script src="year.js?v=7"></script>
+    <script src="plan-year.js?v=5"></script>
+    <script src="review.js?v=2"></script>
     <script src="versions.js?v=1"></script>
     <script src="older-lines.js?v=1"></script>
+    <script src="calendar-feed.js?v=1"></script>
 </body>
 </html>
