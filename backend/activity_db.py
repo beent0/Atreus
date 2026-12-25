@@ -37,6 +37,16 @@ def init_db():
             )
         """)
         
+        # 3. The changes devices made offline that have been applied (backend/offline_changes.py)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS applied_changes (
+                change_id TEXT PRIMARY KEY,
+                state TEXT NOT NULL,
+                result TEXT NOT NULL,
+                at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
         # Initialize default settings if not exists
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('obsidian_vault_path', '')")
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ollama_url', 'http://localhost:11434')")
@@ -68,6 +78,18 @@ def set_setting(key: str, value: str):
         cursor = conn.cursor()
         cursor.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)", (key, str(value)))
         conn.commit()
+
+def applied_change(change_id: str):
+    """(state, result) of a change sent before, or None."""
+    with closing(get_db()) as db:
+        row = db.execute("SELECT state, result FROM applied_changes WHERE change_id = ?", (change_id,)).fetchone()
+    return (row["state"], json.loads(row["result"])) if row else None
+
+def record_change(change_id: str, state: str, result: dict):
+    """`started` before the note is written, `done` after."""
+    with closing(get_db()) as db, db:
+        db.execute("INSERT OR REPLACE INTO applied_changes (change_id, state, result) VALUES (?, ?, ?)",
+                   (change_id, state, json.dumps(result)))
 
 def log_action(action: str, task_id: str, task_title: str, project: str, details: dict = None):
     """Logs an action in the database."""

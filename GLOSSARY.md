@@ -20,6 +20,10 @@ _Avoid_: Capacity, budget
 The open tasks as the server last sent them, kept on one device for when the server cannot be reached. It is only shown: nothing is changed from it.
 _Avoid_: Cache, offline data; it is not a backup
 
+**Waiting change**:
+A change made while the server could not be reached, kept on the device until the server has it. So far only an added task.
+_Avoid_: Draft, pending edit; it is already saved, on the device
+
 ## Year planning
 
 **Year**:

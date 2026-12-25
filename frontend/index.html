@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=70">
+    <link rel="stylesheet" href="styles.css?v=71">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -193,6 +193,12 @@
 
             <!-- What an upgrade could not do with task lines from an older version (older-lines.js) -->
             <div class="offline-bar" id="offline-bar" role="status"></div>
+            <!-- Changes made offline that the server does not have yet (offline.js) -->
+            <details class="waiting-changes" id="waiting-changes" hidden>
+                <summary></summary>
+                <p id="waiting-problem" role="status"></p>
+                <ul id="waiting-list"></ul>
+            </details>
             <div class="older-lines" id="older-lines" role="status" hidden></div>
 
             <!-- The focus timer, in the layout so that it covers nothing (focus-timer.js) -->
@@ -1090,17 +1096,30 @@
         </div>
     </div>
 
+    <!-- Before leaving a server with changes it does not have (app.js) -->
+    <dialog class="unsent-dialog" id="unsent-dialog" aria-labelledby="unsent-message">
+        <form method="dialog">
+            <p id="unsent-message"></p>
+            <textarea id="unsent-text" readonly rows="6" aria-label="Changes not sent" hidden></textarea>
+            <div class="unsent-actions">
+                <button type="button" class="btn btn-secondary-sm" id="unsent-copy">Copy as text</button>
+                <button class="btn btn-secondary-sm" value="" autofocus>Cancel</button>
+                <button class="btn btn-primary" value="leave">Delete and continue</button>
+            </div>
+        </form>
+    </dialog>
+
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=3"></script>
-    <script src="offline.js?v=2"></script>
-    <script src="auth.js?v=20"></script>
-    <script src="app.js?v=95"></script>
+    <script src="offline.js?v=3"></script>
+    <script src="auth.js?v=21"></script>
+    <script src="app.js?v=96"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=4"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=9"></script>
     <script src="plan-year.js?v=6"></script>
-    <script src="logbook.js?v=4"></script>
+    <script src="logbook.js?v=5"></script>
     <script src="review.js?v=3"></script>
     <script src="workload.js?v=2"></script>
     <script src="versions.js?v=2"></script>
