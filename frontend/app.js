@@ -139,26 +139,66 @@ function isOverdue(dateStr) {
 }
 
 // ================= SHARED FROM ANOTHER APP =================
-const SHARE_KEY = 'atreus_shared';     // the title waiting for the add form, over a reload too
-const SHARE_LINKS_KEY = 'atreus_share_links'; // the last of the Android app's taken
+// What waits for the add form, oldest first, over a reload too. It leaves when saved or cancelled.
+const SHARE_KEY = 'atreus_shared';
+const SHARE_LINKS_KEY = 'atreus_share_links'; // when the Android app's last ones were shared
 const SHARE_FIELDS = ['title', 'text', 'url'];
-const SHARE_LENGTH = 500;
-let shownShare = null; // the one the add form now holds
-let sharedForm = null; // that form's values as filled in
+const SHARE_LENGTH = 500;       // of the words in a title
+const SHARE_KEPT_LENGTH = 20000; // of a longer text, kept as a comment
+const SHARE_WAITING = 10;
+const SHARE_LINK = /\bhttps?:\/\/\S+/g;
+let shownShare = false; // the add form holds the oldest one
+let shareNote = '';     // its comment
 
-// One line for a new task: what was shared, each part once, with the link last and whole.
-function sharedTitle({ title, text, url }) {
+// The words up to `length`, with no link cut in two
+function cutWords(words, length) {
+    if (words.length <= length) return words;
+    const split = [...words.matchAll(SHARE_LINK)].find(m => m.index < length && m.index + m[0].length > length);
+    return words.slice(0, split ? split.index : length).trim();
+}
+
+// A new task for what was shared: a title of one line, each part once and its link whole, and
+// the full text as a comment where the title could not hold it
+function sharedTask({ title, text, url }) {
     const [name, body, link] = [title, text, url].map(v => (v || '').replace(/\s+/g, ' ').trim());
     let words = body.includes(name) ? body : name.includes(body) ? name : `${name} ${body}`;
-    // Android sends a link as the text
-    const rest = words.includes(link) ? '' : link;
-    if (words.length > SHARE_LENGTH) words = `${words.slice(0, SHARE_LENGTH)}…`;
-    return [words, rest].filter(Boolean).join(' ');
+    if (!words.includes(link)) words = `${words} ${link}`.trim(); // Android sends it as the text
+    if (words.length <= SHARE_LENGTH) return { title: words, note: '', cut: false };
+    let note = cutWords(words, SHARE_KEPT_LENGTH);
+    const cut = note !== words;
+    // Links past what is kept are kept all the same
+    for (const found of words.match(SHARE_LINK) || []) {
+        if (!note.includes(found) && note.length + found.length <= 2 * SHARE_KEPT_LENGTH) note += ` ${found}`;
+    }
+    const head = cutWords(words, SHARE_LENGTH);
+    const first = link || (words.match(SHARE_LINK) || [''])[0];
+    const rest = head.includes(first) || first.length > SHARE_KEPT_LENGTH ? '' : first;
+    return { title: [head && `${head}…`, rest].filter(Boolean).join(' '), note, cut };
+}
+
+function waitingShares() {
+    return JSON.parse(sessionStorage.getItem(SHARE_KEY) || '[]');
+}
+
+function storeShares(shares) {
+    if (shares.length) sessionStorage.setItem(SHARE_KEY, JSON.stringify(shares));
+    else sessionStorage.removeItem(SHARE_KEY);
 }
 
 function takeShare(params) {
-    const title = sharedTitle(Object.fromEntries(SHARE_FIELDS.map(f => [f, params.get(f)])));
-    if (title) sessionStorage.setItem(SHARE_KEY, title);
+    const { title, note, cut } = sharedTask(Object.fromEntries(SHARE_FIELDS.map(f => [f, params.get(f)])));
+    if (!title) return;
+    const waiting = waitingShares();
+    const lost = 'What you shared could not be kept';
+    if (waiting.length >= SHARE_WAITING) return showToast(`Too many shares are waiting. ${lost}.`);
+    try {
+        storeShares([...waiting, { title, note }]);
+    } catch (err) {
+        console.error('Share not stored:', err.name);
+        return showToast(`${lost}: the phone has no room for it.`);
+    }
+    if (cut) showToast('The shared text was too long: its end was cut off');
+    else if (note) showToast('The full text is kept as a comment');
     openShare();
 }
 
@@ -175,28 +215,29 @@ function takeSharedAddress() {
 
 // atreus://shared?…, made by the Android app's MainActivity
 function takeShareLink(url) {
+    if (!url?.startsWith('atreus://shared?')) return;
+    const params = new URL(url).searchParams;
+    // Android gives the launch link again after every reload, newer shares or not.
+    // Only the time is remembered: what was shared is not kept
     const taken = JSON.parse(localStorage.getItem(SHARE_LINKS_KEY) || '[]');
-    if (!url?.startsWith('atreus://shared?') || taken.includes(url)) return;
-    // Android gives the launch link again after every reload, newer shares or not
-    localStorage.setItem(SHARE_LINKS_KEY, JSON.stringify([...taken, url].slice(-20)));
-    takeShare(new URL(url).searchParams);
+    if (taken.includes(params.get('at'))) return;
+    localStorage.setItem(SHARE_LINKS_KEY, JSON.stringify([...taken, params.get('at')].slice(-20)));
+    takeShare(params);
 }
 
-// Fills the add form, for the user to save. A form with something typed is left alone:
-// closing it brings the share up.
+// Fills the add form, for the user to save. Never under or over a dialog: each one that
+// closes asks again (focus.js).
 async function openShare() {
-    const title = sessionStorage.getItem(SHARE_KEY);
-    if (!title || title === shownShare) return;
-    const open = overlays.some(o => o.name === 'task');
-    const untouched = () => [taskFormAsOpened, sharedForm].includes(taskFormValues());
-    if (open && (activeEditingTask || isSaving('task') || !untouched())) return;
-    shownShare = title;
+    if (shownShare || openDialogs.length || !document.getElementById('sign-in').hidden) return;
+    const [next] = waitingShares();
+    if (!next) return;
+    shownShare = true;
     await openAddTaskModal(null, 'Inbox');
     document.getElementById('task-input-due').value = '';
     taskFormAsOpened = taskFormValues(); // so that closing asks before the share is lost
-    document.getElementById('task-input-title').value = title;
+    document.getElementById('task-input-title').value = next.title;
     setQuickAdd(false); // another app's words are not commands
-    sharedForm = taskFormValues();
+    shareNote = next.note;
 }
 
 // ================= INITIALIZATION & WS CONNECTION =================
@@ -3907,9 +3948,9 @@ function closeTaskModal() {
     hideDialog('task-modal');
     activeEditingTask = null;
     closeOverlay('task');
-    if (shownShare && sessionStorage.getItem(SHARE_KEY) === shownShare) sessionStorage.removeItem(SHARE_KEY);
-    shownShare = sharedForm = null;
-    setTimeout(openShare); // one that came while the form was in use
+    if (shownShare) storeShares(waitingShares().slice(1));
+    shownShare = false;
+    shareNote = '';
 }
 
 function closeProjectModal() {
@@ -4181,7 +4222,7 @@ function setupEventListeners() {
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
         
-        const comments = activeEditingTask ? [...draftComments] : [];
+        const comments = activeEditingTask ? [...draftComments] : [shareNote].filter(Boolean);
         const completed = activeEditingTask ? activeEditingTask.completed : false;
         
         const taskPayload = {

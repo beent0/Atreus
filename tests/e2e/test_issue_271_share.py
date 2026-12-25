@@ -97,22 +97,15 @@ def test_the_android_app_takes_a_share_at_launch_and_while_open(browser, server)
         page.goto(server.url)
         expect(title(page)).to_have_value("Cold + start")
 
-        # Nothing typed here: the newer share takes the form
+        save(page)
+
         open_link(page, "atreus://shared?title=Warm&text=https%3A%2F%2Fx.test&at=2")
         expect(title(page)).to_have_value("Warm https://x.test")
-
-        # What is typed is not lost: the share waits for the form to close
-        title(page).fill("Mine")
-        open_link(page, "atreus://shared?text=Third&at=3")
-        expect(title(page)).to_have_value("Mine")
-        page.locator("#task-form [type=submit]").click()
-        expect(title(page)).to_have_value("Third")
         save(page)
-        assert "Mine" in (server.vault / "Inbox.md").read_text()
 
         # Android gives the launch link again after a reload
         page.reload()
-        expect(page.get_by_text("Third").first).to_be_visible()
+        expect(page.get_by_text("Warm https://x.test").first).to_be_visible()
         expect(page.locator("#task-modal")).to_be_hidden()
     finally:
         context.close()
@@ -181,3 +174,90 @@ def test_a_share_opens_offline_and_is_not_sent_to_the_server(browser, server):
         assert not [url for url in kept if "text=" in url]
     finally:
         context.close()
+
+
+@pytest.fixture
+def phone_app(browser, server):
+    """The app as on Android: shares arrive by link while it is open."""
+    context = browser.new_context(service_workers="block")
+    page = context.new_page()
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.add_init_script(f"({PHONE})()")
+    page.goto(server.url)
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    yield page
+    context.close()
+
+
+def share(page, at, text):
+    open_link(page, "atreus://shared?" + urlencode({"text": text, "at": at}))
+
+
+def test_a_share_waits_for_any_open_dialog(phone_app):
+    page = phone_app
+    page.click("#add-project-btn")
+    page.locator("#project-input-name").fill("Garden")
+    share(page, 1, "Held")
+    page.wait_for_timeout(300)
+    expect(page.locator("#task-modal")).to_be_hidden()
+    expect(page.locator("#project-input-name")).to_have_value("Garden")
+    page.keyboard.press("Escape")
+    expect(title(page)).to_have_value("Held")
+
+
+def test_shares_after_an_edited_one_all_come_up(phone_app, server):
+    page = phone_app
+    share(page, 1, "Alpha")
+    expect(title(page)).to_have_value("Alpha")
+    title(page).fill("Alpha edited")
+    share(page, 2, "Bravo")
+    share(page, 3, "Charlie")
+    for now, after in (("Alpha edited", "Bravo"), ("Bravo", "Charlie")):
+        expect(title(page)).to_have_value(now)
+        page.locator("#task-form [type=submit]").click()
+        expect(title(page)).to_have_value(after)
+    save(page)
+    note = (server.vault / "Inbox.md").read_text()
+    assert all(word in note for word in ("Alpha edited", "Bravo", "Charlie"))
+
+
+def test_a_link_far_into_a_long_text_is_kept_whole(phone_app, server):
+    page = phone_app
+    link = "https://x.test/" + "p" * 900 + "?q=1#end"
+    share(page, 1, "word " * 300 + link + " tail " * 10)
+    expect(page.get_by_text("full text is kept as a comment")).to_be_visible()
+    assert link in title(page).input_value() and len(title(page).input_value()) < 1600
+    save(page)
+    note = (server.vault / "Inbox.md").read_text()
+    assert note.count(link) == 2 and "tail tail" in note
+
+
+def test_nothing_shared_stays_stored_after_save_or_cancel(phone_app):
+    page = phone_app
+    stored = "() => JSON.stringify([{...localStorage}, {...sessionStorage}])"
+    share(page, 1, "Secret-one")
+    expect(title(page)).to_have_value("Secret-one")
+    save(page)
+    share(page, 2, "Secret-two")
+    expect(title(page)).to_have_value("Secret-two")
+    page.click("#btn-task-modal-cancel")
+    expect(page.locator("#task-modal")).to_be_hidden()
+    assert "Secret" not in page.evaluate(stored)
+
+
+def test_a_huge_share_is_cut_and_said_so_and_later_ones_still_arrive(phone_app, server):
+    page = phone_app
+    share(page, 1, "big " * 1_500_000 + "https://x.test/last")
+    expect(page.get_by_text("too long").first).to_be_visible()
+    assert "https://x.test/last" in title(page).input_value()
+    assert page.evaluate("JSON.stringify({...sessionStorage}).length") < 100_000
+    share(page, 2, "Next one")
+    page.locator("#task-form [type=submit]").click()
+    expect(title(page)).to_have_value("Next one")
+
+
+def test_too_many_waiting_shares_are_said(phone_app):
+    page = phone_app
+    for n in range(12):
+        share(page, n, f"Share {n}")
+    expect(page.get_by_text("Too many shares are waiting")).to_be_visible()
