@@ -3695,6 +3695,8 @@ body {
 /* One more view in the drawer: the projects keep a row on screen, and the drawer scrolls instead. */
 .sidebar { overflow-y: auto; }
 .sidebar-section:not(.saved-filters) { min-height: 96px; }
+/* With more than a few projects, several stay on screen beside the saved filters (#335) */
+.sidebar-section:not(.saved-filters):has(li:nth-child(4)) { min-height: 240px; }
 
 /* Search */
 .sidebar-actions { display: flex; gap: 8px; margin: 4px 16px 12px; }
