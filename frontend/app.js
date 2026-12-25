@@ -409,6 +409,8 @@ async function sayChange(result, done, failed) {
 
 let lastSync = 0;    // numbers each sync as it starts
 let newestSync = 0;  // answers to syncs up to this one are too old to apply
+let appliedSync = 0; // the last sync whose tasks were taken
+let answeredSync = -1; // the last one asked for before a completion was answered
 let reportedUnsent = false;
 
 // False when the server could not be read.
@@ -422,6 +424,7 @@ async function syncAllData() {
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
         if (sync <= newestSync) return true;
+        appliedSync = sync;
         // A save says which note its task was read from, as two notes may share an ID.
         state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
         state.offline = false;
@@ -1954,10 +1957,11 @@ async function triggerRenameSection(projectName, oldName) {
     }
 }
 
-function triggerDeleteSection(projectName, sectionName) {
+async function triggerDeleteSection(projectName, sectionName) {
+    if (!await completionsSaved(projectName)) return;
     const covers = t => t.project === projectName && (t.section || 'Default') === sectionName;
     const name = `\u201c${sectionName}\u201d`;
-    if (!confirm(`Delete the section ${name}, its ${countOf(state.tasks.filter(covers).length, 'task')} and any other text under its heading?`)) return;
+    if (!confirm(`Delete the section ${name}, its ${countOfTasks(state.tasks.filter(covers), 'task')} and any other text under its heading?`)) return;
     deleteWithUndo({
         url: `/projects/${encodeURIComponent(projectName)}/sections/${encodeURIComponent(sectionName)}`,
         name: `the section ${name}`, covers, project: projectName, section: sectionName,
@@ -3282,6 +3286,7 @@ function commitPending({ keepalive = false } = {}) {
     const entry = takePendingAction();
     if (!entry) return Promise.resolve();
     const sent = entry.url ? sendDeletion(entry, keepalive) : sendCompletion(entry, keepalive);
+    entry.sent = sent;
     committing = Promise.all([committing, sent]);
     return sent;
 }
@@ -3366,6 +3371,7 @@ async function sendCompletion(entry, keepalive) {
     }
     // Kept when nothing answered and the user may never see the message below.
     if (done || answered || !(keepalive || document.visibilityState === 'hidden')) setUnsent(id);
+    answeredSync = lastSync;
     // A sync asked for before now may still list the task.
     if (done) {
         newestSync = lastSync;
@@ -3485,7 +3491,49 @@ async function triggerUnarchiveTask(project, taskId) {
 
 const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function triggerDeleteTask(project, taskId, confirmed = () => {}) {
+function countOfTasks(tasks, word) {
+    const done = tasks.filter(t => t.completed).length;
+    return countOf(tasks.length, word) + (done ? ` (${done} completed)` : '');
+}
+
+const DELETE_WAIT_MS = 5000;
+const askingToDelete = new Set(); // projects whose question is waiting
+
+// Whether a delete in this project can be asked about. A completion not yet on the server decides
+// what will be there to delete: the task may be archived, stay, or leave its next occurrence. The
+// list must also have been read since the last answer.
+async function completionsSaved(project) {
+    const here = () => [...completing].filter(entry => entry.task.project === project);
+    const upToDate = () => appliedSync > answeredSync;
+    if (!here().length && upToDate()) return true;
+    if (askingToDelete.has(project)) return false; // asked twice
+    askingToDelete.add(project);
+    const before = new Set(completing);
+    try {
+        const tooLong = new Promise(done => setTimeout(() => done(false), DELETE_WAIT_MS));
+        while (here().length || !upToDate()) {
+            if (here().includes(pendingAction)) {
+                // Ticked while this waited: it keeps its Undo, and the delete is given up.
+                if (!before.has(pendingAction)) {
+                    showToast(`Completed \u201c${pendingAction.task.title}\u201d. Nothing was deleted: ask again`,
+                        { undo: undoPending, sticky: true });
+                    return false;
+                }
+                commitPending();
+            }
+            const read = Promise.all(here().map(entry => entry.sent)).then(() => upToDate() || syncAllData());
+            if (await Promise.race([read, tooLong])) continue;
+            reportChanges(null, 'Nothing was deleted: the server did not answer');
+            return false;
+        }
+        return true;
+    } finally {
+        askingToDelete.delete(project);
+    }
+}
+
+async function triggerDeleteTask(project, taskId, confirmed = () => {}, stillWanted = () => true) {
+    if (!await completionsSaved(project) || !stillWanted()) return;
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     // Plain IDs within the note: an ID's mark may go or come while the delete waits.
@@ -3497,20 +3545,22 @@ function triggerDeleteTask(project, taskId, confirmed = () => {}) {
         state.tasks.forEach(t => { if (t.project === task.project && ids.has(plainId(t.parent_id))) ids.add(plainId(t.id)); });
     } while (ids.size > size);
     const name = `\u201c${task.title}\u201d`;
-    const under = ids.size > 1 ? ` and its ${countOf(ids.size - 1, 'subtask')}` : '';
+    const covers = t => t.project === task.project && ids.has(plainId(t.id));
+    const subtasks = state.tasks.filter(t => t !== task && covers(t));
+    const under = subtasks.length ? ` and its ${countOfTasks(subtasks, 'subtask')}` : '';
     if (!confirm(`Delete ${name}${under}?`)) return;
     confirmed();
     deleteWithUndo({
-        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name,
-        covers: t => t.project === task.project && ids.has(plainId(t.id)),
+        url: `/tasks/${encodeURIComponent(project)}/${taskId}`, name, covers,
     });
 }
 
 // ----------------- PROJECT ACTIONS -----------------
-function triggerDeleteProject(projectName) {
+async function triggerDeleteProject(projectName) {
+    if (!await completionsSaved(projectName)) return;
     const covers = t => t.project === projectName;
     const name = `\u201c${projectName}\u201d`;
-    if (!confirm(`Delete the project ${name} and its ${countOf(state.tasks.filter(covers).length, 'task')}?`)) return;
+    if (!confirm(`Delete the project ${name} and its ${countOfTasks(state.tasks.filter(covers), 'task')}?`)) return;
     deleteWithUndo({ url: `/projects?name=${encodeURIComponent(projectName)}`, name, covers, project: projectName });
     if (state.activeProject === projectName) switchView('inbox');
 }
@@ -3846,8 +3896,10 @@ async function openEditTaskModal(taskId) {
         if (!activeEditingTask) toggleTaskComplete(now.id);
     });
     // Delete asks its own question, and the form stays until the answer is yes
-    document.getElementById('btn-task-delete').onclick = () => onOpenTask(task, now =>
-        triggerDeleteTask(now.project, now.id, closeTaskModal));
+    document.getElementById('btn-task-delete').onclick = () => onOpenTask(task, now => {
+        const form = activeEditingTask; // another, or none, once this form is left
+        triggerDeleteTask(now.project, now.id, closeTaskModal, () => activeEditingTask === form);
+    });
     // A finger opens a task to look at it: focusing the title would raise the keyboard over it
     const byFinger = window.matchMedia('(pointer: coarse)').matches;
     document.getElementById(byFinger ? 'btn-task-modal-close' : 'task-input-title').focus();
