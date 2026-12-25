@@ -1264,6 +1264,12 @@ body {
 }
 
 .day-number {
+    align-self: flex-start;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-family: inherit;
+    cursor: pointer;
     font-weight: 700;
     font-size: 12px;
     color: var(--text-secondary);
@@ -1285,6 +1291,9 @@ body {
     flex-direction: column;
     gap: 2px;
     overflow-y: auto;
+    /* Room for a chip's focus ring, which the box would cut off. */
+    padding: 4px;
+    margin: -4px;
 }
 
 /* Custom Scrollbar inside Calendar cell */
@@ -1293,6 +1302,10 @@ body {
 
 .cal-task-dot {
     flex-shrink: 0;
+    border: none;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
@@ -2948,7 +2961,10 @@ body {
         padding: 4px 0;
         align-items: center;
     }
-    .calendar-day[aria-selected="true"] {
+    .day-number {
+        align-self: center;
+    }
+    .calendar-day.selected {
         border: 2px solid var(--accent);
     }
     .day-tasks {

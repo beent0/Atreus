@@ -40,7 +40,7 @@ def test_today_is_listed_first_and_a_tap_selects_another_day(calendar):
     expect(titles).to_have_text(["Water the plants", "Feed the cat"])
     day(calendar, "2026-03-10").tap()
     expect(titles).to_have_text(["Ship it"])
-    expect(day(calendar, "2026-03-10")).to_have_attribute("aria-selected", "true")
+    expect(day(calendar, "2026-03-10").locator(".day-number")).to_have_attribute("aria-pressed", "true")
     expect(calendar.locator("#task-modal")).to_be_hidden()
 
 
@@ -52,7 +52,7 @@ def test_add_task_on_the_selected_day(calendar):
 
 def test_another_month_selects_its_first_day(calendar):
     calendar.locator("#cal-next-month").tap()
-    expect(day(calendar, "2026-04-01")).to_have_attribute("aria-selected", "true")
+    expect(day(calendar, "2026-04-01").locator(".day-number")).to_have_attribute("aria-pressed", "true")
 
 
 def test_desktop_calendar_is_unchanged(page, server):
