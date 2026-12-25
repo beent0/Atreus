@@ -3539,7 +3539,8 @@ function saveInTurn(task, change, entry = { task, change }) {
         // Completed or deleted by then: saving it would add it back.
         if (!before) return { error: 'it is no longer there', gone: true };
         const changed = entry.change(before);
-        const result = await sendChange('/tasks', changed);
+        // `before` may be out of date: the server writes only what differs from it.
+        const result = await sendChange('/tasks', { ...changed, loaded: before });
         if (!result.error) applySaved(before, changed, result.task);
         return { ...result, before };
     }).finally(() => unsaved.delete(entry));
@@ -4204,6 +4205,7 @@ function isSaving(name) {
 
 function newForm(name) {
     forms[name].opened++;
+    forms[name].newId = null;
     document.querySelector(`#${name}-form [type="submit"]`).disabled = false;
 }
 
@@ -4337,26 +4339,27 @@ function setupDialogDismissal() {
 }
 
 // Whether the edited task may be written: asks first when it was changed or removed after the
-// form opened, by Obsidian or another device. With no answer from the server, the save itself fails.
+// form opened, by Obsidian or another device. False to not save. Else the copy to send as the one
+// the edits were made on, or null when the user chose to write the whole form over what is there.
 async function mayOverwrite(opened) {
     let current;
     try {
         const res = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
-        if (!res.ok) return true;
+        if (!res.ok) return opened;
         current = (await res.json()).find(t => sameTask(t, opened));
     } catch (err) {
         console.error("Error checking the task:", err);
-        return true;
+        return opened;
     }
     if (!current) {
-        return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?');
+        return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?') && null;
     }
     // An ID's mark comes and goes with other notes: that is no change to this task.
     const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id,
         loaded_from: opened.loaded_from, loaded_recurring: opened.loaded_recurring };
-    return (plainId(current.parent_id) === plainId(opened.parent_id)
-            && JSON.stringify(asOpened) === JSON.stringify(opened))
-        || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
+    if (plainId(current.parent_id) === plainId(opened.parent_id)
+            && JSON.stringify(asOpened) === JSON.stringify(opened)) return opened;
+    return confirm('This task was changed somewhere else since you opened it. Save over those changes?') && null;
 }
 
 function closeTaskModal() {
@@ -4612,7 +4615,10 @@ function setupEventListeners() {
         if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+@\s*$/, ''); // the @ chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
         
-        const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
+        // A new task keeps its ID while the form is open: the server may have saved it though
+        // no answer came, and saving again must then update that one.
+        const id = document.getElementById('task-input-id').value
+            || (forms.task.newId ||= '^' + Math.random().toString(36).substring(2, 8));
         const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
@@ -4687,12 +4693,14 @@ function setupEventListeners() {
             }
         }
         
-        if (opened && !await mayOverwrite(opened)) {
+        const loaded = opened ? await mayOverwrite(opened) : null;
+        if (loaded === false) {
             finishSaving();
             return;
         }
         const sent = sendChange(parent
-            ? `/tasks/${encodeURIComponent(parent.project)}/${parent.id}/subtasks` : '/tasks', taskPayload);
+            ? `/tasks/${encodeURIComponent(parent.project)}/${parent.id}/subtasks` : '/tasks',
+            parent ? taskPayload : { ...taskPayload, loaded });
         saving = sent;
         const result = await sent;
         if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);

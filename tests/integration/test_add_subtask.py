@@ -102,3 +102,11 @@ def test_its_comments_go_under_it(client, vault, make_task):
     text = written(client, vault, make_task, "- [ ] Top ^parent", comments=["why"])
     assert tasks(client)["new001"]["comments"] == ["why"]
     assert text.endswith("    - [ ] New ^new001\n      - why\n"), text
+
+
+def test_sending_it_again_after_a_lost_answer_adds_no_second_one(client, vault, make_task):
+    """#304, for subtasks: the form keeps its ID, and what was changed since is saved."""
+    put(vault, "- [ ] Top ^parent")
+    ok(add(client, "parent", make_task))
+    ok(client.post("/api/tasks/Inbox/parent/subtasks", json=make_task(id="new001", title="New, reworded")))
+    assert (vault / "Inbox.md").read_text() == "## Tasks\n- [ ] Top ^parent\n    - [ ] New, reworded ^new001\n"
