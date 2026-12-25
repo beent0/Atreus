@@ -355,6 +355,9 @@ class Note:
     subtasks and code. The other lines are only moved over, never rewritten."""
 
     def __init__(self, text: str):
+        # A byte order mark belongs to the file, not to its first line
+        self.mark = text[:1] if text.startswith("\ufeff") else ""
+        text = text[len(self.mark):]
         # Only a line ending ends a line; str.splitlines also splits at such as U+2028.
         self.lines = [Line(line, end) for line, end in re.findall(r"([^\r\n]*)(\r\n|\r|\n|$)", text)
                       if line or end]
@@ -367,7 +370,7 @@ class Note:
         for line, own in zip(self.lines, ends):
             end = own or end
             written += [line, end]
-        return "".join(written) or end
+        return self.mark + ("".join(written) or end)
 
     # ---- Reading
 

@@ -118,6 +118,8 @@ def _task_text(line: str):
 
 def convert_text(content: str, converted=frozenset()) -> str:
     """The note with its task lines converted, except those whose text is in `converted`."""
+    mark = content[:1] if content.startswith("\ufeff") else ""
+    content = content[len(mark):]
     lines = content.splitlines(keepends=True)
     fenced = fenced_lines(content.splitlines())
     result = []
@@ -125,7 +127,7 @@ def convert_text(content: str, converted=frozenset()) -> str:
         body = line.rstrip("\r\n")
         keep = i in fenced or _task_text(body) in converted
         result.append(line if keep else convert_line(body) + line[len(body):])
-    return "".join(result)
+    return mark + "".join(result)
 
 
 def _notes(path: str):
@@ -186,8 +188,8 @@ def converted_lines(path: str, name: str) -> set:
     read what it left in the title, such as the second of two priorities."""
     texts = set()
     for copy in _copies(path, name):
-        old = copy.decode("utf-8").splitlines()
-        new = convert_text(copy.decode("utf-8")).splitlines()
+        old = copy.decode("utf-8-sig").splitlines()
+        new = convert_text(copy.decode("utf-8-sig")).splitlines()
         texts |= {_task_text(n) for o, n in zip(old, new) if o != n}
     return texts
 
@@ -334,7 +336,7 @@ def _older_lines(path: str, waiting: list) -> list:
         if name in waiting:
             continue
         try:
-            old = _read(os.path.join(path, name)).decode("utf-8")
+            old = _read(os.path.join(path, name)).decode("utf-8-sig")
             new = convert_text(old, converted_lines(path, name))
         except (OSError, ValueError):
             continue
