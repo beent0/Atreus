@@ -552,6 +552,7 @@ async function submitSpanForm(e) {
         quarter: form.kind === 'oath' ? Number(form.quarter) : null,
     };
     const stillOpen = startSaving('span');
+    if (body.kind === 'deed') await finishDeletions(); // one waiting for Undo still holds the place
     const { error } = await sendChange('/year/items', body);
     const open = stillOpen();
     if (error && open) showFormError('span-form-error', `Could not save: ${error}`);
