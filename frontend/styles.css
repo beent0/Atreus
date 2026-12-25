@@ -989,17 +989,7 @@ body {
     justify-content: center;
 }
 
-/* The same diamond, small, beside a task in the workload tooltip. */
-.prio-mark {
-    flex-shrink: 0;
-    position: relative;
-    width: 14px;
-    height: 14px;
-    margin-top: 2px;
-}
-
-.task-checkbox::before,
-.prio-mark::before {
+.task-checkbox::before {
     content: '';
     position: absolute;
     inset: 4px;
@@ -1009,22 +999,14 @@ body {
     transition: var(--transition-fast);
 }
 
-/* A 14px mark has less room than a 24px checkbox. */
-.prio-mark::before {
-    inset: 2px;
-}
-
 /* Priority 1 is filled, 2 holds a smaller diamond, 3 is crossed by a bar. */
-[data-priority="1"] .task-checkbox::before,
-.prio-mark[data-priority="1"]::before { border-color: var(--war-text); background: var(--war); }
-[data-priority="2"] .task-checkbox::before,
-.prio-mark[data-priority="2"]::before {
+[data-priority="1"] .task-checkbox::before { border-color: var(--war-text); background: var(--war); }
+[data-priority="2"] .task-checkbox::before {
     border-color: var(--prio-2);
     background: var(--prio-2);
     box-shadow: inset 0 0 0 2px var(--bg-app);
 }
-[data-priority="3"] .task-checkbox::before,
-.prio-mark[data-priority="3"]::before {
+[data-priority="3"] .task-checkbox::before {
     border-color: var(--prio-3);
     background: linear-gradient(315deg, transparent 41%, var(--prio-3) 41% 59%, transparent 59%);
 }
@@ -3726,3 +3708,45 @@ body {
 .logbook-done h4 { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
 .logbook-done ul { padding-left: 18px; overflow-wrap: anywhere; }
 #logbook-form .modal-footer .btn { min-height: 44px; }
+
+/* ----------------- Workload ----------------- */
+.wl-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.wl-summary { color: var(--text-secondary); font-size: 14px; }
+.wl-limits { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--text-secondary); font-size: 13px; }
+.wl-limits label { display: inline-flex; align-items: center; gap: 6px; }
+.wl-limits select { width: auto; min-height: 44px; padding: 4px 8px; }
+.wl-chart { flex-shrink: 0; overflow-x: auto; padding: 12px 8px 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); }
+.wl-bars { display: grid; grid-template-columns: repeat(14, minmax(44px, 1fr)); gap: 4px; }
+.wl-day { display: flex; flex-direction: column; min-width: 0; padding: 0 0 6px; font: inherit; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: var(--border-radius-md); cursor: pointer; }
+.wl-day:hover { background: var(--bg-card-hover); }
+.wl-day[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.wl-flag { height: 16px; font-size: 12px; font-weight: 700; color: var(--war-text); }
+.wl-plot { display: flex; flex-direction: column; height: 180px; padding: 0 5px; }
+.wl-hours { min-height: 17px; font-size: 12px; color: var(--text-secondary); }
+.wl-stack { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: flex-end; }
+.wl-over, .wl-bar { display: block; flex-shrink: 0; }
+.wl-bar { background: var(--text-muted); border-radius: 4px 4px 0 0; }
+.wl-over { background: repeating-linear-gradient(135deg, var(--war) 0 5px, var(--war-text) 5px 10px); border-radius: 4px 4px 0 0; }
+.wl-over + .wl-bar { border-radius: 0; }
+.wl-limit { position: absolute; left: -5px; right: -5px; border-top: 1px dashed var(--text-secondary); }
+.wl-label { border-top: 1px solid var(--border-color); padding-top: 4px; font-size: 12px; }
+.wl-label strong { display: block; font-size: 14px; color: var(--text-primary); }
+.wl-day.weekend .wl-label strong { color: var(--text-muted); }
+.wl-legend { margin: 8px 4px 0; font-size: 12px; color: var(--text-muted); }
+.wl-day-title { margin: 20px 0 4px; font-family: var(--font-heading); font-weight: 400; font-size: 19px; }
+.wl-note { font-size: 13px; color: var(--text-muted); }
+.wl-list { list-style: none; flex-shrink: 0; }
+.wl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 60px; padding: 8px 4px; border-bottom: 1px solid var(--border-color); }
+.wl-task { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.wl-title { display: block; width: 100%; min-height: 28px; padding: 0; text-align: left; font: 600 16px/1.35 var(--font-body); color: var(--text-primary); background: none; border: 0; cursor: pointer; }
+.wl-meta { font-size: 13px; color: var(--text-muted); }
+.wl-meta em { font-style: normal; font-weight: 700; color: var(--war-text); }
+.wl-est { white-space: nowrap; color: var(--text-secondary); }
+.wl-est.guess { color: var(--text-muted); }
+.wl-actions, .quick-estimates { display: flex; flex-wrap: wrap; gap: 6px; }
+.wl-chip, .wl-move, .wl-pick { min-width: 44px; min-height: 44px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--text-primary); background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); cursor: pointer; }
+.wl-chip:hover, .wl-move:hover, .wl-pick:hover { background: var(--bg-card-hover); }
+@media (max-width: 576px) {
+    .wl-actions { flex-basis: 100%; }
+    .wl-list { padding-bottom: 72px; } /* clear of the Add button */
+}

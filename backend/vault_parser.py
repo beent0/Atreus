@@ -11,8 +11,8 @@ import zlib
 from datetime import date, timedelta
 from typing import List, Dict, Any
 from backend.activity_db import get_setting, set_setting
-from backend.note import (Note, comment_line, fenced_children, fenced_lines, generate_block_id, indent_of,
-                          is_checkbox, one_line, prefix_of, section_name, task_line)
+from backend.note import (Note, comment_line, estimate_minutes, fenced_children, fenced_lines, generate_block_id, format_estimate,
+                          indent_of, is_checkbox, one_line, prefix_of, section_name, task_line, time_under)
 
 # The server answers requests in parallel threads, and each write reads a note and
 # writes it back, so writes take turns. Reentrant: some writes call others.
@@ -488,7 +488,7 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
             copied.append(re.sub(r"\^[\w-]+\s*$", lambda _: f"^{generate_block_id()}", line))
             continue
         again = {**task, "id": generate_block_id(), "completed": False, "completion_date": None,
-                 "repeated": False, "indent_level": 0,
+                 "repeated": False, "indent_level": 0, "spent": None,
                  "section": None if i or task["parent_id"] else task["section"],
                  "due_date": _moved(task["due_date"], move),
                  "deadline": _moved(task["deadline"], move)}
@@ -542,6 +542,7 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
         # The file knows a past occurrence; a client's copy of the task does not.
         task["repeated"] = saved["repeated"]
     task.setdefault("duration", saved["duration"])
+    task["spent"] = saved["spent"]  # only archiving a subtask changes it
 
     old = note.block(task_id)
     note.set_comments(task_id, task.get("comments", []))
@@ -693,9 +694,13 @@ def archive_task(project: str, task_id: str):
     if not task:
         return False
 
+    parent = _task(tasks, task["parent_id"])
+    under = time_under(parent, tasks) if parent else 0
     plan = None if task["completed"] else plan_repeat(task)
     successor = next_occurrence_lines(note.block(task_id), tasks, plan) if plan else []
     children = note.take(task_id, successor)
+    if parent:
+        _keep_time(note, project, parent["id"], under)
     if plan:
         task["recurring"], task["repeated"] = None, True
         children = drop_rules(children)
@@ -709,6 +714,20 @@ def archive_task(project: str, task_id: str):
     archive.put([build_markdown_line(task)] + children)
     _write_move(filepath, note, archive_filepath, archive)
     return {"next_due": plan[0].isoformat() if plan else None}
+
+def _keep_time(note: Note, project: str, parent_id: str, before: int) -> None:
+    """Adds to a parent's `spent` what an archived subtask took with it, so that archiving
+    never raises what is left of the parent's estimate (#278)."""
+    tasks = note.tasks(project)
+    parent = _task(tasks, parent_id)
+    lost = before - time_under(parent, tasks)
+    if lost <= 0:
+        return
+    block = note.block(parent_id)
+    total = format_estimate(estimate_minutes(parent["spent"]) + lost)
+    line = re.sub(r"\s*\[spent::[^\]]*\]", "", block[0]) if parent["spent"] else str(block[0])
+    block[0] = re.sub(r"\s*(\^\S+\s*)$", lambda m: f" [spent:: {total}] {m[1]}", line)
+    note.replace(parent_id, block)
 
 def get_archived_tasks() -> List[Dict[str, Any]]:
     """Scans all Markdown files in the Archive/ subdirectory of the vault and aggregates completed tasks."""

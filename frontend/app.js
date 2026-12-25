@@ -1298,7 +1298,10 @@ function renderDayStatus() {
     // Runes spell something true: without the server the day's state is unknown.
     const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
-    const length = totalDuration(state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today));
+    const time = timeOfTasks(tasksForTime());
+    const minutes = state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today)
+        .reduce((sum, task) => sum + time.left(task), 0); // a parent and its subtasks count once
+    const length = minutes ? formatDuration(minutes) : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
     // Beside the title, not in the subtitle, which a phone would wrap over the ridge.
     document.getElementById('day-planned').textContent = !state.offline && length ? `${length} planned` : '';
@@ -1372,7 +1375,7 @@ function drawActiveView() {
             renderReview();
             break;
         case 'workload':
-            renderWorkloadMap();
+            renderWorkload();
             break;
         default:
             // Render specific project
@@ -1876,10 +1879,11 @@ function dateTags(task, impliedDate = null) {
 }
 
 function durationTag(task) {
-    if (!task.duration) return '';
+    const duration = rowDuration(task);
+    if (!duration) return '';
     return `
         <span class="task-tag duration-tag">
-            <i class="fa-solid fa-hourglass-half" role="img" aria-label="Time estimate" title="Time estimate"></i> ${escapeHtml(task.duration)}
+            <i class="fa-solid fa-hourglass-half" role="img" aria-label="Time estimate" title="Time estimate"></i> ${escapeHtml(duration)}
         </span>
     `;
 }
@@ -4342,6 +4346,7 @@ function setupEventListeners() {
     setupDrawerSwipe();
     setupSearch();
     setupRescheduleSheet();
+    setupQuickEstimates();
     setupMatrixBoxes();
     setupTouchDragCancels();
     setupReview();
@@ -5445,404 +5450,6 @@ function setupContextMenu() {
             hideContextMenu();
         }
     });
-}
-
-// ================= WORKLOAD HEATMAP ENGINE =================
-
-function renderWorkloadMap() {
-    const container = document.getElementById('view-workload');
-    if (!container) return;
-    
-    // Re-populate projects filter dropdown
-    const filterSelect = document.getElementById('workload-project-filter');
-    const selectedProj = filterSelect ? filterSelect.value : 'all';
-    const wholeYear = document.getElementById('workload-range')?.value === 'year';
-    
-    // Fill container view skeleton
-    container.innerHTML = `
-        <div class="workload-container" style="padding: 4px;">
-            <div class="workload-header-row" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 24px; gap:16px; flex-wrap: wrap;">
-                <div class="workload-info">
-                    <h3 style="font-family:var(--font-heading); font-size:18px; margin:0 0 4px 0; color:var(--text-primary);">Overlapping Task Commitments</h3>
-                    <p style="color:var(--text-secondary); font-size:13px; margin:0;">Identify calendar bottlenecks and dates with overlapping due dates/deadlines.</p>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <label for="workload-range" style="font-size:13px; color:var(--text-secondary); margin:0;">Show:</label>
-                    <select id="workload-range" class="form-control" style="width:150px; height:34px; padding: 4px 8px; cursor:pointer;">
-                        <option value="weeks">Next 8 weeks</option>
-                        <option value="year" ${wholeYear ? 'selected' : ''}>This year</option>
-                    </select>
-                    <label for="workload-project-filter" style="font-size:13px; color:var(--text-secondary); margin:0; white-space:nowrap;">Filter by Project:</label>
-                    <select id="workload-project-filter" class="form-control" style="width:180px; height:34px; padding: 4px 8px; border-radius: var(--border-radius-sm); border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); cursor:pointer;">
-                        <option value="all">All Projects</option>
-                        ${state.projects.map(p => `<option value="${escapeHtml(p.name)}" ${selectedProj === p.name ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
-                    </select>
-                </div>
-            </div>
-            
-            <!-- Heatmap Card -->
-            <div class="workload-heatmap-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px; margin-bottom:24px; overflow-x:auto;">
-                <div class="heatmap-wrapper" style="display:flex; gap:10px; position:relative; padding-top: 22px; height:185px;">
-                    <!-- Weekday labels -->
-                    <div class="heatmap-weekdays" style="display:grid; grid-template-rows: repeat(7, 16px); gap:6px; font-size:12px; color:var(--text-muted); padding-top: 2px; text-align:right; width: 36px; line-height: 16px;">
-                        ${(state.settings && state.settings.week_start) === 'monday' ?
-                            '<div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>' :
-                            '<div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>'}
-                    </div>
-                    <!-- Heatmap grid column container -->
-                    <div style="display:flex; flex-direction:column; gap:6px; flex-grow:1;">
-                        <!-- Month labels row -->
-                        <div id="heatmap-months" style="display:flex; font-size:12px; color:var(--text-muted); height: 16px; position:absolute; top:0; left:0; width:100%;">
-                            <!-- Dynamically populated monthly headers -->
-                        </div>
-                        <!-- Days Grid columns -->
-                        <div id="heatmap-grid" style="display:flex; gap:6px; margin-top: 4px;">
-                            <!-- Dynamically populated columns of weeks -->
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Legend -->
-                <div class="heatmap-legend" style="display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:12px; color:var(--text-secondary); margin-top:16px;">
-                    <span>Less</span>
-                    <div style="width:10px; height:10px; background:rgba(255, 255, 255, 0.04); border:1px solid var(--border-color); border-radius:2px;"></div>
-                    <div style="width:10px; height:10px; background:var(--accent); opacity:0.25; border-radius:2px;"></div>
-                    <div style="width:10px; height:10px; background:var(--accent); opacity:0.5; border-radius:2px;"></div>
-                    <div style="width:10px; height:10px; background:var(--accent); opacity:0.75; border-radius:2px;"></div>
-                    <div style="width:10px; height:10px; background:var(--accent); opacity:1.0; border-radius:2px;"></div>
-                    <span>More</span>
-                </div>
-            </div>
-            
-            <!-- Overlapping bottlenecks list -->
-            <div class="workload-bottlenecks-card" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--border-radius-lg); padding:24px;">
-                <h4 style="font-family:var(--font-heading); font-size:15px; margin:0 0 16px 0; color:var(--text-primary); display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-triangle-exclamation" style="color: var(--war-text);"></i> Detailed Bottlenecks (Overlapping Commitments)
-                </h4>
-                <div id="workload-bottlenecks-list" style="display:flex; flex-direction:column; gap:12px;">
-                    <!-- Dynamically populated bottleneck item cards -->
-                </div>
-            </div>
-        </div>
-    `;
-    
-    // Bind the selects
-    for (const id of ['workload-range', 'workload-project-filter']) {
-        document.getElementById(id).onchange = () => renderWorkloadMap();
-    }
-    
-    // Filter active tasks
-    const activeProjectName = document.getElementById('workload-project-filter').value;
-    const filteredTasks = state.tasks.filter(t => {
-        if (t.completed) return false;
-        if (activeProjectName !== 'all') {
-            return t.project === activeProjectName;
-        }
-        return true;
-    });
-    // Helper to calculate difference in days
-    function getDaysDiff(dateStr1, dateStr2) {
-        const d1 = new Date(dateStr1);
-        const d2 = new Date(dateStr2);
-        d1.setHours(0,0,0,0);
-        d2.setHours(0,0,0,0);
-        return Math.round((d1 - d2) / (1000 * 60 * 60 * 24));
-    }
-
-    // Heatmap grid calculations: from the start of the current week to eight weeks past today,
-    // or the calendar year, which late on reaches into the next one for those weeks.
-    const today = new Date(`${getTodayISO()}T00:00`);
-    const year = today.getFullYear();
-    const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
-    const from = wholeYear ? new Date(year, 0, 1) : today;
-    const startDayOffset = isMondayStart ? (from.getDay() + 6) % 7 : from.getDay();
-    const startDate = new Date(from.getFullYear(), from.getMonth(), from.getDate() - startDayOffset);
-    const firstDay = toLocalISO(wholeYear ? from : startDate);
-    const lastDay = wholeYear ? [`${year}-12-31`, addDaysISO(56)].sort()[1] : addDaysISO(56);
-    const columns = Math.ceil((getDaysDiff(lastDay, toLocalISO(startDate)) + 1) / 7);
-    document.querySelector('.heatmap-wrapper').style.minWidth = `${columns * 22 + 54}px`;
-    
-    const gridEl = document.getElementById('heatmap-grid');
-    const monthsEl = document.getElementById('heatmap-months');
-    gridEl.innerHTML = '';
-    monthsEl.innerHTML = '';
-    
-    let lastMonth = -1;
-    const bottlenecks = {};
-    
-    for (let col = 0; col < columns; col++) {
-        const colDiv = document.createElement('div');
-        colDiv.className = 'heatmap-column';
-        colDiv.style.display = 'flex';
-        colDiv.style.flexDirection = 'column';
-        colDiv.style.gap = '6px';
-        colDiv.style.flexShrink = '0';
-        
-        for (let row = 0; row < 7; row++) {
-            const currDate = new Date(startDate.getTime());
-            currDate.setDate(startDate.getDate() + col * 7 + row);
-            
-            const iso = toLocalISO(currDate);
-            const isShown = iso >= firstDay && iso <= lastDay;
-            
-            const square = document.createElement('div');
-            square.className = 'heatmap-day';
-            square.style.width = '16px';
-            square.style.height = '16px';
-            square.style.borderRadius = '3px';
-            square.style.transition = 'var(--transition-fast)';
-            square.style.flexShrink = '0';
-            
-            if (!isShown) {
-                square.style.opacity = '0';
-                square.style.pointerEvents = 'none';
-            } else {
-                // Month Label placement (first week of the month)
-                // The first month shown is named too, unless the next name would run into it.
-                const startsMonth = currDate.getDate() <= (lastMonth === -1 ? 17 : 7);
-                if (startsMonth && currDate.getMonth() !== lastMonth) {
-                    lastMonth = currDate.getMonth();
-                    const monthSpan = document.createElement('span');
-                    monthSpan.style.position = 'absolute';
-                    monthSpan.style.left = `${col * 22 + 46}px`; // 22px is colWidth, 46px is padding for weekday labels
-                    monthSpan.style.fontWeight = '600';
-                    monthSpan.textContent = currDate.toLocaleDateString('en-US', { month: 'short' });
-                    monthsEl.appendChild(monthSpan);
-                }
-                
-                // Fetch tasks actually due on this day
-                const dueTasks = filteredTasks.filter(t => {
-                    const isDueToday = t.due_date === iso || (t.deadline && t.deadline.startsWith(iso));
-                    const isOverdueCarry = iso === getTodayISO() && t.due_date < getTodayISO() && (state.settings && state.settings.carry_over_overdue !== false);
-                    return isDueToday || isOverdueCarry;
-                });
-                const count = dueTasks.length;
-                
-                // Calculate workload weight ramping up urgency multiplied by importance
-                let dayWeight = 0;
-                const contributingTasks = [];
-                
-                filteredTasks.forEach(task => {
-                    if (!task.due_date) return;
-                    const diffDays = getDaysDiff(task.due_date, iso);
-                    if (diffDays >= 0 && diffDays < 5) {
-                        const priority = task.priority || 4;
-                        const importance = 5 - priority; // p1 -> 4, p2 -> 3, p3 -> 2, p4 -> 1
-                        const urgency = 1.0 - (diffDays * 0.2); // diffDays=0 -> 1.0, diffDays=4 -> 0.2
-                        dayWeight += importance * urgency;
-                        contributingTasks.push(task);
-                    } else if (iso === getTodayISO() && task.due_date < getTodayISO() && (state.settings && state.settings.carry_over_overdue !== false)) {
-                        const priority = task.priority || 4;
-                        const importance = 5 - priority;
-                        const urgency = 1.2; // higher urgency for overdue tasks to show bottleneck
-                        dayWeight += importance * urgency;
-                        contributingTasks.push(task);
-                    }
-                });
-                
-                // Flag bottlenecks (2 or more tasks due on same day). A past day's tasks are
-                // already under today when overdue ones carry over.
-                const carried = iso < getTodayISO() && state.settings?.carry_over_overdue !== false;
-                if (count >= 2 && !carried) {
-                    bottlenecks[iso] = dueTasks;
-                }
-                
-                // Color level mapping based on dynamic workload weight
-                let levelBg = 'rgba(255, 255, 255, 0.04)';
-                let borderStyle = '1px solid var(--border-color)';
-                let opacity = '1';
-                
-                if (dayWeight > 0) {
-                    levelBg = 'var(--accent)';
-                    borderStyle = 'none';
-                    opacity = Math.min(1.0, 0.15 + (dayWeight / 8.0) * 0.85);
-                }
-                
-                square.style.background = levelBg;
-                if (borderStyle !== 'none') {
-                    square.style.border = borderStyle;
-                } else {
-                    square.style.border = 'none';
-                }
-                square.style.opacity = opacity.toString();
-                square.style.cursor = 'pointer';
-                const length = totalDuration(dueTasks);
-                square.title = `${formatDateDMY(iso)}: Workload Index ${dayWeight.toFixed(1)}${length ? ` · ${length} planned` : ''}`;
-                
-                // Premium animations & Dynamic floating tooltip triggers
-                square.onmouseenter = (e) => {
-                    square.style.transform = 'scale(1.3)';
-                    square.style.opacity = '1';
-                    square.style.boxShadow = '0 0 8px var(--accent-glow, rgba(232, 180, 74, 0.4))';
-                    square.style.zIndex = '10';
-                    showFloatingTooltip(e, iso, dueTasks, dayWeight, contributingTasks);
-                };
-                square.onmouseleave = () => {
-                    square.style.transform = 'scale(1)';
-                    square.style.opacity = opacity.toString();
-                    square.style.boxShadow = 'none';
-                    square.style.zIndex = '1';
-                    hideFloatingTooltip();
-                };
-            }
-            
-            colDiv.appendChild(square);
-        }
-        
-        gridEl.appendChild(colDiv);
-    }
-    
-    // Populate bottlenecks list
-    const bottlenecksListEl = document.getElementById('workload-bottlenecks-list');
-    bottlenecksListEl.innerHTML = '';
-    
-    const sortedDates = Object.keys(bottlenecks).sort((a, b) => a.localeCompare(b));
-    
-    if (sortedDates.length === 0) {
-        bottlenecksListEl.innerHTML = `
-            <div style="text-align:center; padding:24px; color:var(--text-muted); font-size:13px; font-style:italic;">
-                <i class="fa-solid fa-circle-check" style="color: var(--accent); font-size:24px; margin-bottom:8px; display:block;"></i>
-                No workload bottlenecks detected! Your tasks are beautifully distributed.
-            </div>
-        `;
-        return;
-    }
-    
-    sortedDates.forEach(date => {
-        const tasks = bottlenecks[date];
-        const dateBlock = document.createElement('div');
-        dateBlock.className = 'bottleneck-item-card';
-        dateBlock.style.background = 'rgba(255, 255, 255, 0.02)';
-        dateBlock.style.border = '1px solid var(--border-color)';
-        dateBlock.style.borderRadius = 'var(--border-radius-md)';
-        dateBlock.style.padding = '14px 18px';
-        dateBlock.style.display = 'flex';
-        dateBlock.style.flexDirection = 'column';
-        dateBlock.style.gap = '10px';
-        
-        dateBlock.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <span class="badge" style="background:transparent; color:var(--war-text); border:1px solid var(--war); font-weight:800; font-size:12px; padding:4px 10px; border-radius: 6px;">
-                    <i class="fa-regular fa-calendar"></i> ${escapeHtml(formatDateDMY(date))}
-                </span>
-                <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:var(--accent-soft); border:1px solid var(--border-color); padding:3px 10px; border-radius:12px;">
-                    ${tasks.length} Overlapping Tasks${totalDuration(tasks) ? ` · ${escapeHtml(totalDuration(tasks))} planned` : ''}
-                </span>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:8px;">
-                ${tasks.map(t => {
-                    const prioColor = t.priority === 1 ? 'var(--prio-1)' : 
-                                     t.priority === 2 ? 'var(--prio-2)' : 
-                                     t.priority === 3 ? 'var(--prio-3)' : 'var(--prio-4)';
-                    const deadlineHtml = t.deadline ? `<span style="font-size:12px; color: var(--war-text); background:transparent; padding:2px 6px; border-radius:4px; border:1px solid var(--war);"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(formatDeadlineDMY(t.deadline))}</span>` : '';
-                    return `
-                        <div style="display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--text-primary); padding: 6px 0; border-bottom:1px solid rgba(255,255,255,0.03);">
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <i class="fa-solid fa-flag" style="color:${prioColor}; font-size:12px;"></i>
-                                <span>${escapeHtml(t.title)}</span>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                ${deadlineHtml}
-                                <span class="task-tag project-tag" style="margin:0;"><i class="fa-solid fa-folder-open"></i> ${escapeHtml(t.project)}</span>
-                            </div>
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        `;
-        bottlenecksListEl.appendChild(dateBlock);
-    });
-}
-
-function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks) {
-    let tooltip = document.getElementById('heatmap-tooltip');
-    if (!tooltip) {
-        tooltip = document.createElement('div');
-        tooltip.id = 'heatmap-tooltip';
-        tooltip.style.position = 'fixed';
-        tooltip.style.background = 'var(--bg-card)';
-        tooltip.style.border = '1px solid var(--border-color)';
-        tooltip.style.borderRadius = 'var(--border-radius-md)';
-        tooltip.style.padding = '12px 16px';
-        tooltip.style.boxShadow = 'var(--shadow-premium)';
-        tooltip.style.zIndex = '99999';
-        tooltip.style.pointerEvents = 'none';
-        tooltip.style.fontSize = '12px';
-        tooltip.style.maxWidth = '280px';
-        tooltip.style.fontFamily = 'var(--font-body)';
-        tooltip.style.color = 'var(--text-primary)';
-        document.body.appendChild(tooltip);
-    }
-    
-    let dueTasksHtml = '';
-    if (tasks.length === 0) {
-        dueTasksHtml = '<div style="color:var(--text-muted); font-style:italic;">No tasks due</div>';
-    } else {
-        dueTasksHtml = tasks.map(t => {
-            return `<div style="margin-top: 4px; display:flex; align-items:flex-start; gap:6px;">
-                <span class="prio-mark" data-priority="${escapeHtml(t.priority)}"></span>
-                <span>${escapeHtml(t.title)}</span>
-            </div>`;
-        }).join('');
-    }
-
-    let contributingHtml = '';
-    if (contributingTasks && contributingTasks.length > 0) {
-        const upcomingTasks = contributingTasks.filter(t => t.due_date !== dateStr);
-        if (upcomingTasks.length > 0) {
-            contributingHtml = `
-                <div style="font-weight:600; color:var(--text-secondary); margin-top: 8px; margin-bottom: 4px; border-top: 1px solid var(--border-color); padding-top: 6px;">
-                    Upcoming prep tasks:
-                </div>
-                <div style="max-height: 80px; overflow-y: auto; color: var(--text-muted); font-size: 11px;">
-                    ${upcomingTasks.map(t => `<div>• ${escapeHtml(t.title)}</div>`).join('')}
-                </div>
-            `;
-        }
-    }
-    
-    const length = totalDuration(tasks);
-    tooltip.innerHTML = `
-        <div style="font-weight:800; border-bottom:1px solid var(--border-color); padding-bottom:6px; margin-bottom:6px; color:var(--accent); font-family:var(--font-heading);">
-            ${escapeHtml(formatDateDMY(dateStr))}${length ? ` · ${escapeHtml(length)} planned` : ''}
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-weight:600;">
-            <span style="color:var(--text-secondary);">Workload Index:</span>
-            <span style="color:var(--accent); font-weight:700;">${workloadScore.toFixed(1)}</span>
-        </div>
-        <div style="font-weight:600; color:var(--text-secondary); margin-bottom: 4px;">
-            Tasks due this day:
-        </div>
-        <div style="max-height: 120px; overflow-y: auto;">
-            ${dueTasksHtml}
-        </div>
-        ${contributingHtml}
-    `;
-    
-    tooltip.style.display = 'block';
-    
-    const tooltipWidth = tooltip.offsetWidth || 220;
-    const tooltipHeight = tooltip.offsetHeight || 120;
-    
-    let posX = e.clientX + 12;
-    let posY = e.clientY + 12;
-    
-    if (posX + tooltipWidth > window.innerWidth) {
-        posX = e.clientX - tooltipWidth - 12;
-    }
-    if (posY + tooltipHeight > window.innerHeight) {
-        posY = e.clientY - tooltipHeight - 12;
-    }
-    
-    tooltip.style.left = posX + 'px';
-    tooltip.style.top = posY + 'px';
-}
-
-function hideFloatingTooltip() {
-    const tooltip = document.getElementById('heatmap-tooltip');
-    if (tooltip) {
-        tooltip.style.display = 'none';
-    }
 }
 
 

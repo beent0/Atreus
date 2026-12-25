@@ -3,7 +3,7 @@ import os
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, conint
 
 from backend import auth, upgrade
 from backend.activity_db import get_setting, set_setting
@@ -23,6 +23,12 @@ class SettingsModel(BaseModel):
     task_sort_order: Optional[str] = "priority_then_due"
     ai_custom_instructions: Optional[str] = ""
 
+class DailyLimits(BaseModel):
+    """The minutes Workload counts as a full day."""
+    weekday_limit: conint(ge=0, le=1440)
+    weekend_limit: conint(ge=0, le=1440)
+
+DEFAULT_LIMIT = "240"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 def ollama_address():
@@ -48,6 +54,8 @@ def fetch_settings():
         "ollama_model": ollama_model,
         "week_start": get_setting("week_start", "monday"),
         "carry_over_overdue": get_setting("carry_over_overdue", "true") == "true",
+        "weekday_limit": int(get_setting("weekday_limit", DEFAULT_LIMIT)),
+        "weekend_limit": int(get_setting("weekend_limit", DEFAULT_LIMIT)),
         "auto_archive_completed": get_setting("auto_archive_completed", "true") == "true",
         "task_sort_order": get_setting("task_sort_order", "priority_then_due"),
         "ai_custom_instructions": get_setting("ai_custom_instructions", "")
@@ -89,3 +97,11 @@ def save_settings(settings: SettingsModel):
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# On its own route, so that setting one touches nothing else.
+@router.post("/api/settings/daily-limits")
+def save_daily_limits(limits: DailyLimits):
+    set_setting("weekday_limit", str(limits.weekday_limit))
+    set_setting("weekend_limit", str(limits.weekend_limit))
+    trigger_broadcast_sync()
+    return {"status": "success"}

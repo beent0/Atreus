@@ -111,9 +111,36 @@ def section_tag(name: str) -> str:
 # The values of a duration field that Atreus reads: 30m, 2h, 1h30m, 1.5 hours.
 ESTIMATE = re.compile(r"(?=\d)(?:\d+(?:\.\d+)?(?:h|\s*(?:hrs?|hours?)))?\s*(?:\d+(?:m|\s*(?:mins?|minutes?)))?", re.I)
 DURATION_FIELD = re.compile(r"\[duration::([^\]]*)\]")
+SPENT_FIELD = re.compile(r"\[spent::([^\]]*)\]")
 
 def is_estimate(value: str) -> bool:
     return bool(ESTIMATE.fullmatch(value) and re.search(r"[1-9]", value))
+
+GUESS = 30  # minutes a task without an estimate counts as (#278)
+
+def estimate_minutes(value: str) -> int:
+    """The minutes an estimate says, or 0 for anything else."""
+    value = (value or "").strip()
+    if not is_estimate(value):
+        return 0
+    hours = re.search(r"(\d+(?:\.\d+)?)\s*h", value, re.I)
+    minutes = re.search(r"(\d+)\s*m", value, re.I)
+    return round(float(hours[1] if hours else 0) * 60 + int(minutes[1] if minutes else 0))
+
+def format_estimate(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    return (f"{hours}h" if hours else "") + (f"{rest}m" if rest or not hours else "")
+
+def time_under(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> int:
+    """The time of a task's subtasks, the archived ones (`spent`) included."""
+    return estimate_minutes(task.get("spent")) + sum(
+        counted_time(t, tasks) for t in tasks if t["parent_id"] == task["id"])
+
+def counted_time(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> int:
+    """What a task takes from its parent's estimate. One with subtasks takes the larger of its
+    estimate and theirs."""
+    own, under = estimate_minutes(task["duration"]), time_under(task, tasks)
+    return max(own, under) if under else own or GUESS
 
 def task_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
@@ -155,6 +182,10 @@ def task_line(task: Dict[str, Any]) -> str:
     # Time estimate
     length = (task.get("duration") or "").strip()
     length = f" [duration:: {length}]" if is_estimate(length) else ""
+    # Time of its archived subtasks
+    spent = (task.get("spent") or "").strip()
+    if is_estimate(spent):
+        length += f" [spent:: {spent}]"
 
     # Completion
     comp = ""
@@ -221,12 +252,16 @@ def read_task_line(line: str) -> Dict[str, Any]:
         pass
     recurring = take("repeat") or None
     # Read only when one field is an estimate. Any other was written by hand and stays in the title.
-    duration = None
-    estimates = [m for m in DURATION_FIELD.finditer(text) if is_estimate(m[1].strip())]
-    if len(estimates) == 1:
-        match = estimates[0]
-        duration = match[1].strip()
-        text = text[:match.start()].strip() + " " + text[match.end():].strip()
+    def take_estimate(field):
+        nonlocal text
+        found = [m for m in field.finditer(text) if is_estimate(m[1].strip())]
+        if len(found) != 1:
+            return None
+        text = text[:found[0].start()].strip() + " " + text[found[0].end():].strip()
+        return found[0][1].strip()
+
+    duration = take_estimate(DURATION_FIELD)
+    spent = take_estimate(SPENT_FIELD)
 
     labels, title = [], []
     for word in text.split():
@@ -238,7 +273,7 @@ def read_task_line(line: str) -> Dict[str, Any]:
     return {"id": task_id, "title": " ".join(title), "completed": completed, "priority": priority,
             "due_date": due_date, "due_time": due_time, "deadline": deadline,
             "is_deadline": bool(deadline), "recurring": recurring, "repeated": repeated,
-            "completion_date": completion_date, "duration": duration, "labels": labels, "project": None, "section": section}
+            "completion_date": completion_date, "duration": duration, "spent": spent, "labels": labels, "project": None, "section": section}
 
 def comment_text(line: str) -> str:
     """A comment without its indentation and bullet."""

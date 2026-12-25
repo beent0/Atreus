@@ -12,6 +12,10 @@ _Avoid_: Triage, check-in; it is not the yearly review
 How long a task is expected to take. It is optional, and reserves no time of day.
 _Avoid_: Time block, duration slot
 
+**Daily limit**:
+The estimated time a day can hold before Workload shows it as too full. Weekdays and weekends have one each.
+_Avoid_: Capacity, budget
+
 ## Year planning
 
 **Year**:
