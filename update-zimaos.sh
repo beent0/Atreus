@@ -24,8 +24,14 @@ if [ ! -d ".git" ]; then
     exit 1
 fi
 
+# Left behind while a pulled update is not running yet, so that the next run builds it
+PENDING=".git/atreus-rebuild"
+
 echo "Fetching remote updates..."
-git fetch origin main > /dev/null 2>&1
+if ! git fetch origin main > /dev/null; then
+    echo "Error: Could not fetch from the Git remote. Nothing was changed."
+    exit 1
+fi
 
 # Get the current local and remote commit hashes
 LOCAL=$(git rev-parse HEAD)
@@ -36,14 +42,22 @@ if [ -z "$REMOTE" ]; then
     exit 1
 fi
 
-if [ "$LOCAL" != "$REMOTE" ]; then
+if [ "$LOCAL" != "$REMOTE" ] || [ -e "$PENDING" ]; then
     echo "--------------------------------------------------------"
     echo "New updates found! Pulling latest changes..."
     echo "--------------------------------------------------------"
-    git pull origin main
+    if ! git pull origin main; then
+        echo "Error: Could not pull the update, so nothing was rebuilt. See the message from git above."
+        exit 1
+    fi
+    touch "$PENDING"
     
     echo "Rebuilding and restarting Docker containers..."
-    docker compose up -d --build
+    if ! docker compose up -d --build; then
+        echo "Error: The update was pulled but not rebuilt. The next run tries again."
+        exit 1
+    fi
+    rm -f "$PENDING"
     
     echo "Cleaning up dangling images..."
     docker image prune -f
