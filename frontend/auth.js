@@ -139,7 +139,7 @@ function hideSignIn() {
 
 // The app's way out of a server whose password is not known: its own settings are covered
 async function useAnotherServer() {
-    if (!mayForgetLogbookDrafts()) return;
+    if (!await mayLeaveServer()) return;
     // Without a token there was never a session here: what was shared is no server's yet
     if (sessionToken()) storeShares([]);
     localStorage.removeItem(TOKEN_KEY);
@@ -147,7 +147,7 @@ async function useAnotherServer() {
     localStorage.removeItem('atreus_server_url');
     writeFocusTimer(null); // its task is the other server's
     forgetLogbookDrafts();
-    await forgetCopies();
+    await forgetOffline();
     location.reload();
 }
 
@@ -182,9 +182,12 @@ async function signIn(event) {
 const FINISH_MS = 5000;
 
 async function signOut() {
-    if (!mayForgetLogbookDrafts()) return;
     const button = document.getElementById('btn-sign-out');
     button.disabled = true;
+    if (!await mayLeaveServer()) {
+        button.disabled = false;
+        return;
+    }
     button.textContent = 'Signing out…';
     try {
         // What still waits for Undo is sent while there is a session to send it with
@@ -212,7 +215,7 @@ async function endSession() {
     writeFocusTimer(null); // it names a task
     forgetLogbookDrafts();
     storeShares([]);
-    await forgetCopies();
+    await forgetOffline();
     location.reload();
 }
 

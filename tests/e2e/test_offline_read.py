@@ -49,16 +49,18 @@ def test_nothing_is_sent_from_the_stored_copy(open_page, server):
     expect(page.locator("#offline-bar")).to_contain_text("tasks as of")
     before = (server.vault / "Inbox.md").read_text()
 
-    page.locator("#sidebar-quick-add-btn").click()
-    page.locator("#task-input-title").fill("Typed while away")
-    page.locator("#task-form button[type=submit]").click()
-    expect(page.locator("#task-form-error")).to_contain_text("was not saved")
-    page.evaluate("closeTaskModal()")
-
     page.evaluate("toggleTaskComplete('plant1'); commitPending()")
     expect(page.locator("#undo-toast")).to_contain_text("Water the plants")
     expect(page.locator("#tasks-list-content")).to_contain_text("Water the plants")
     assert (server.vault / "Inbox.md").read_text() == before
+    # A new task is nothing from the copy: it goes by its own route (test_offline_add.py)
+    page.locator("#sidebar-quick-add-btn").click()
+    page.locator("#task-input-title").fill("Typed while away")
+    page.locator("#task-form button[type=submit]").click()
+    expect(page.locator("#task-modal")).to_be_hidden()
+    page.wait_for_function("readWaiting().then(changes => !changes.length)")
+    note = (server.vault / "Inbox.md").read_text()
+    assert note.count("Typed while away") == 1 and "- [ ] Water the plants ^plant1\n" in note
     # What the copy does not hold can still be saved, such as a corrected vault path.
     saved = page.evaluate("fetch(`${API_BASE}/settings/daily-limits`, {method: 'POST', body: JSON.stringify("
                           "{weekday_limit: 60, weekend_limit: 60}), headers: {'Content-Type': 'application/json'}})"
