@@ -14,8 +14,9 @@ def app(server, open_page):
 
 
 def open_still(open_page):
-    """A page without live updates: a redraw just as Playwright presses a row loses the drag (#8)."""
-    page = open_page(now="2026-03-09T12:00:00Z")
+    """A page without live updates: a redraw just as Playwright presses a row loses the drag (#8).
+    Without motion either: a view still rising under the pointer at the release loses the drop."""
+    page = open_page(now="2026-03-09T12:00:00Z", reduced_motion="reduce")
     page.route_web_socket("**/ws", lambda socket: None)
     page.reload()
     expect(row(page, "Water the plants")).to_be_visible()
