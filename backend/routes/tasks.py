@@ -1,6 +1,6 @@
 """Tasks and the archive."""
 import os
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -37,6 +37,7 @@ class TaskModel(BaseModel):
     indent_level: int = 0
     loaded_from: Optional[str] = None  # the note the app read the task from
     loaded_recurring: Optional[str] = None  # the rule it had then
+    loaded: Optional[Dict[str, Any]] = None  # the copy the app made its change on
 
 @router.get("/api/tasks", response_model=List[TaskModel])
 def list_tasks():
@@ -57,11 +58,12 @@ def upsert_task(task: TaskModel):
         require_visible_name(task.project)
     try:
         sent = task.dict()
+        loaded = sent.pop("loaded")
         if "duration" not in task.__fields_set__:  # an older app: the file's own stays
             del sent["duration"]
         # Sent back unchanged, so not given on purpose. An older app does not say.
         old_rule = "loaded_recurring" in task.__fields_set__ and task.loaded_recurring == task.recurring
-        saved, next_due = task_service.save(sent, task.loaded_from, old_rule)
+        saved, next_due = task_service.save(sent, task.loaded_from, old_rule, loaded)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()
