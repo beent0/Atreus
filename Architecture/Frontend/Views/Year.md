@@ -16,7 +16,7 @@ All twelve months of one year on one screen, for planning life before work. The 
 `renderYear` draws what is known (`drawYear`) and asks the server again (`refreshYear`), at every sync. `drawYear` does nothing when what it would show has not changed, and otherwise keeps the focus where it was ([[Frontend#Keyboard and screen readers]]). Only the answer to the last question is used (`yearAsked`), and `refreshYear` is done when that one is in. How days fall into rows, weeks and lanes is worked out in `js/year-layout.js`, without the page.
 
 ## On screen
-- **The strip** (`drawYearFeats`): the Great Deed, a Raid for each pair of months and an Oath for each quarter, with an empty place until one is named. A dated Raid counts for the pair its first day is in, and a pair can hold more than one.
+- **The strip** (`drawYearFeats`): the Great Deed, a Raid for each pair of months and an Oath for each quarter, with an empty place until one is named. A name is shown whole, under its months or quarter. A dated Raid counts for the pair its first day is in, and a pair can hold more than one.
 - **Grid** (wider screens): one row for each month, days under their weekdays (`monthRow`, 37 columns). It follows `week_start`.
 - **Phone**: an overview of twelve small months, colours only, with the strip under it. A tap opens a month as weeks, with Back on a line above the month and its arrows. Bars there are 34px high, less than the usual 44px, so that a month with overlaps still fits. The open month is an overlay, so Back returns to the overview ([[Views#Routes and Back]]).
 - **Lanes** (`layoutRow`): spans that share days stack, three at most. The rest are counted as "+2", which opens a sheet with everything in those days.
