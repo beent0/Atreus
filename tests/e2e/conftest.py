@@ -69,7 +69,8 @@ def server(tmp_path, server_socket):
             except OSError:
                 assert process.poll() is None and time.monotonic() < deadline, "server did not start"
                 time.sleep(0.05)
-        yield SimpleNamespace(url=f"http://127.0.0.1:{port}", vault=vault, data=tmp_path)
+        yield SimpleNamespace(url=f"http://127.0.0.1:{port}", vault=vault, data=tmp_path,
+                              process=process)
     finally:
         process.terminate()
         process.wait(timeout=10)
