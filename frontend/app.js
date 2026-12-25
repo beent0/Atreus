@@ -2207,10 +2207,10 @@ function renderCalendar() {
         }
         
         cell.dataset.date = dateStr;
-        cell.setAttribute('aria-selected', String(dateStr === calendarSelectedDate));
+        cell.classList.toggle('selected', dateStr === calendarSelectedDate);
         
         cell.innerHTML = `
-            <div class="day-number">${day}</div>
+            <button type="button" class="day-number">${day}</button>
             <div class="day-tasks"></div>
         `;
         
@@ -2218,10 +2218,17 @@ function renderCalendar() {
         const dayTasks = state.tasks.filter(t => t.due_date === dateStr);
         const tasksBox = cell.querySelector('.day-tasks');
         
+        // The keyboard's way to the day: its press reaches the cell's click below.
+        const dayButton = cell.querySelector('.day-number');
+        const date = new Date(year, month, day).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        dayButton.setAttribute('aria-label', `${date}, ${dayTasks.length || 'no'} ${dayTasks.length === 1 ? 'task' : 'tasks'}`);
+        if (isPhone()) dayButton.setAttribute('aria-pressed', String(dateStr === calendarSelectedDate));
+        
         if (dayTasks.length > 0) {
             const count = document.createElement('span');
             count.className = 'cal-day-count';
             count.textContent = dayTasks.length;
+            count.setAttribute('aria-hidden', 'true'); // the day's button says it
             cell.appendChild(count);
         }
         if (state.tasks.some(t => !t.completed && deadlineDay(t) === dateStr)) {
@@ -2238,7 +2245,8 @@ function renderCalendar() {
         const shown = [...dayTasks].sort((a, b) => a.completed - b.completed)
             .slice(0, capped ? CAL_CHIPS - 1 : undefined);
         shown.forEach(task => {
-            const dot = document.createElement('div');
+            const dot = document.createElement('button');
+            dot.type = 'button';
             dot.className = `cal-task-dot ${task.completed ? 'completed' : ''}`;
             dot.dataset.priority = task.priority;
             dot.dataset.taskId = task.id;
@@ -2305,7 +2313,7 @@ function renderCalendar() {
                 return;
             }
             calendarSelectedDate = dateStr;
-            renderCalendar();
+            keepFocus(renderCalendar);
         };
         
         gridEl.appendChild(cell);
