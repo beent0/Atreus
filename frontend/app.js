@@ -419,8 +419,8 @@ let reportedUnsent = false;
 // False when the server could not be read.
 async function syncAllData() {
     const sync = ++lastSync;
-    // Asked for until they come, as the phone may have started away from the server.
-    const settings = state.settingsLoaded ? null : fetchSettings();
+    // Asked for every time, as another device may have changed them.
+    const settings = fetchSettings();
     try {
         const tasksRes = await read('/tasks');
         if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
@@ -487,10 +487,18 @@ async function fetchSections(project) {
 }
 
 let settingsRequest = null;
+let settingsAskedAgain = false;
 
-// One request at a time, so that no late answer replaces newer settings.
+// One request at a time, so that no late answer replaces newer settings. Asked for while one is
+// out, they are read once more, as its answer may be from before a change.
 function fetchSettings() {
-    settingsRequest ||= readSettings().finally(() => { settingsRequest = null; });
+    if (settingsRequest) settingsAskedAgain = true;
+    settingsRequest ||= (async () => {
+        do {
+            settingsAskedAgain = false;
+            await readSettings();
+        } while (settingsAskedAgain);
+    })().finally(() => { settingsRequest = null; });
     return settingsRequest;
 }
 
@@ -499,9 +507,8 @@ async function readSettings() {
         const res = await read('/settings');
         if (!res.ok) return;
         state.settings = await res.json();
-        const first = !state.settingsLoaded;
         state.settingsLoaded = true;
-        if (first && state.activeView === 'settings') populateServerSettings();
+        if (state.activeView === 'settings') populateServerSettings();
     } catch (err) {
         console.error("Error fetching settings:", err);
     }
@@ -950,7 +957,21 @@ function evaluateTaskQuery(task, queryStr) {
 
 function populateSettingsForm() {
     document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
+    forgetSettingsEdits();
     populateServerSettings();
+}
+
+// The form then takes the server's values, over what was typed into it.
+function forgetSettingsEdits() {
+    for (const field of document.querySelectorAll('#settings-form .form-control')) delete field.dataset.read;
+}
+
+// Settings are read while the form is open too: a field the user has changed is left as it is.
+function fillSetting(id, value) {
+    const field = document.getElementById(id);
+    if (field.dataset.read !== undefined && field.value !== field.dataset.read) return;
+    field.value = value;
+    field.dataset.read = field.value; // as the field holds it
 }
 
 // Those kept on the server; its address is this device's own.
@@ -961,9 +982,9 @@ function populateServerSettings() {
         field.disabled = !state.settingsLoaded;
     }
     if (state.settings) {
-        document.getElementById('setting-vault-path').value = state.settings.obsidian_vault_path || '';
+        fillSetting('setting-vault-path', state.settings.obsidian_vault_path || '');
         const ollamaUrl = document.getElementById('setting-ollama-url');
-        ollamaUrl.value = state.settings.ollama_url || 'http://localhost:11434';
+        fillSetting('setting-ollama-url', state.settings.ollama_url || 'http://localhost:11434');
         ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
         document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
             ? 'Set on the server. To change it here, require signing in and leave OLLAMA_URL unset.'
@@ -972,12 +993,12 @@ function populateServerSettings() {
         document.getElementById('setting-vault-path-tip').textContent = state.settings.vault_path_locked
             ? 'Set on the server by OBSIDIAN_VAULT_PATH. In Docker, this is ./data/vault beside docker-compose.yml.'
             : 'The folder that holds your project .md files. Leave empty for ObsidianVault in the app\'s own folder.';
-        document.getElementById('setting-ollama-model').value = state.settings.ollama_model || 'llama3';
-        document.getElementById('setting-week-start').value = state.settings.week_start || 'monday';
-        document.getElementById('setting-task-sort').value = state.settings.task_sort_order || 'priority_then_due';
-        document.getElementById('setting-carry-over').value = state.settings.carry_over_overdue !== undefined ? String(state.settings.carry_over_overdue) : 'true';
-        document.getElementById('setting-archive-behavior').value = state.settings.auto_archive_completed !== undefined ? String(state.settings.auto_archive_completed) : 'true';
-        document.getElementById('setting-ai-instructions').value = state.settings.ai_custom_instructions || '';
+        fillSetting('setting-ollama-model', state.settings.ollama_model || 'llama3');
+        fillSetting('setting-week-start', state.settings.week_start || 'monday');
+        fillSetting('setting-task-sort', state.settings.task_sort_order || 'priority_then_due');
+        fillSetting('setting-carry-over', state.settings.carry_over_overdue !== undefined ? String(state.settings.carry_over_overdue) : 'true');
+        fillSetting('setting-archive-behavior', state.settings.auto_archive_completed !== undefined ? String(state.settings.auto_archive_completed) : 'true');
+        fillSetting('setting-ai-instructions', state.settings.ai_custom_instructions || '');
     }
 }
 
@@ -1161,6 +1182,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     
     if (viewName === 'settings') {
         populateSettingsForm();
+        fetchSettings(); // a change may have been missed
         loadCalendarFeed();
     }
     
@@ -4822,6 +4844,7 @@ function setupEventListeners() {
                     auto_archive_completed,
                     ai_custom_instructions
                 };
+                forgetSettingsEdits(); // what was typed is now what the server has
                 alert("Settings saved.");
                 await syncAllData();
             } else {
