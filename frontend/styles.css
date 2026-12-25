@@ -3093,10 +3093,8 @@ body {
 
 /* ================= APP VERSIONS ================= */
 #versions-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-#versions-choice { width: 100%; }
-#versions-choice[hidden], #versions-status:empty { display: none; }
 #versions-card .btn { min-height: 44px; }
-#versions-download { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+#versions-releases { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 
 /* ================= MOTION ================= */
 /* motion.js sets data-motion from the setting and the system, and plays what CSS cannot. */

@@ -47,9 +47,9 @@ Each release ([[Docker]]) attaches `atreus-vX.Y.Z.apk`, signed with the same key
 A build from `build-apk.sh` is signed with a debug key, so Android will not install one kind over the other: uninstall first, then set the server address again.
 
 ## Choosing a version
-The App Version card in Settings (`versions.js`) lists the releases that have an APK, testing ones included, and links to the chosen one. The list is read from GitHub's public API, only when Show versions is pressed. Capacitor hands a link to another host to the phone's browser, which downloads the file; the user opens it to install. `@capacitor/app` tells the installed version, and `versionCode` repeats the sum in `scripts/release_version.py`, so an older version is marked: Android refuses it until Atreus is uninstalled, which also forgets the server address. An installed app whose version is not a release tag came from `build-apk.sh`, and gets the same advice for every version.
+The App Version card in Settings has one link, to the releases page on GitHub, where every APK is listed, testing ones included. Capacitor hands a link to another host to the phone's browser, which downloads the file; the user opens it to install. Android refuses a version older than the installed one until Atreus is uninstalled, which also forgets the server address; the same goes between a released APK and one from `build-apk.sh`.
 
-The server's version is not changed by this.
+In the Android app the card says the installed version, which `@capacitor/app` tells (`versions.js`). The server's version is not changed by this.
 
 ## Signing key
 Create it once and keep a backup outside the repository. Without it, a new APK cannot update an installed one.
