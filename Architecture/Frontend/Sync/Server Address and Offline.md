@@ -22,7 +22,7 @@ Every read at the start and in a sync has 8 s to answer. The settings and the ta
 `backend/frontend_files.py` sends every file of `frontend/` with `Cache-Control: no-cache`: the browser keeps its copy but asks before using it, and an unchanged file costs a 304 (by `ETag`). `.js` files are always `text/javascript`, whatever the host's MIME table says, as a browser refuses a module of another type.
 
 ## Service worker (`sw.js`)
-- `/api` and `/ws` are never cached.
+- `/api` and `/ws` are never cached, nor is the calendar feed under `/calendar/`, whose address is a secret ([[Calendar Feed#Access]]).
 - Requests to other hosts are left alone.
 - Everything else is network-first, falling back to the cache offline. A navigation carrying a share is answered with the page without it ([[Share to Atreus]]).
 - Changes made offline are not queued. A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
