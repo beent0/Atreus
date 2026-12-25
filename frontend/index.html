@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=63">
+    <link rel="stylesheet" href="styles.css?v=64">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -582,17 +582,7 @@
                     <div class="card settings-card" id="versions-card">
                         <h3><i class="fa-brands fa-android"></i> App Version</h3>
                         <p class="card-desc" id="versions-installed">This is the web app, which is always your server's version. The Android app can be downloaded here.</p>
-                        <button type="button" class="btn btn-secondary" id="versions-check"><i class="fa-solid fa-rotate"></i> Show versions</button>
-                        <p class="input-tip" id="versions-status" role="status"></p>
-                        <div id="versions-choice" hidden>
-                            <div class="form-group-col">
-                                <label for="versions-select">Version</label>
-                                <select id="versions-select" class="form-control"></select>
-                                <span class="input-tip" id="versions-advice"></span>
-                            </div>
-                            <a class="btn btn-primary" id="versions-download"><i class="fa-solid fa-download"></i> Download</a>
-                        </div>
-                        <span class="input-tip">The list comes from GitHub. This changes the app only: your server keeps its version, and a new view can need a newer server.</span>
+                        <a class="btn btn-secondary" id="versions-releases" href="https://github.com/beent0/Atreus/releases" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Open releases on GitHub</a>
                     </div>
 
                     <!-- Client App Installation Guide (Linux & Android integration) -->
@@ -1040,7 +1030,7 @@
                 <div class="ai-suggestions">
                     <button class="ai-suggest-chip" data-prompt="Am I overloaded today? Optimize my schedule by rescheduling low priority tasks.">Am I overloaded? Reschedule low priority tasks.</button>
                     <button class="ai-suggest-chip" data-prompt="Create a step-by-step checklist to learn Rust basics in a new 'Rust basics' project.">Create a checklist to learn Rust basics.</button>
-                    <button class="ai-suggest-chip" data-prompt="Analyze my historical activity. How is my productivity timeline looking?">How is my productivity looking?</button>
+                    <button class="ai-suggest-chip" data-prompt="Which of my tasks are overdue or due today, and which should I do first? Do not change anything.">What is overdue, and what should I do first?</button>
                 </div>
             </div>
         </div>
@@ -1061,7 +1051,7 @@
     <script src="plan-year.js?v=5"></script>
     <script src="review.js?v=2"></script>
     <script src="workload.js?v=1"></script>
-    <script src="versions.js?v=1"></script>
+    <script src="versions.js?v=2"></script>
     <script src="older-lines.js?v=1"></script>
     <script src="calendar-feed.js?v=1"></script>
 </body>
