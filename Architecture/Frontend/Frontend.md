@@ -48,7 +48,7 @@ Plain HTML, CSS and JavaScript with no build step.
 
 One global `state` object holds tasks, projects, settings and the active view. Rendering rebuilds the active view from `state`.
 
-Nothing loads from another host by itself: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know. The list of app versions comes from GitHub, when asked for.
+Nothing loads from another host by itself: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know. The releases page on GitHub opens only when its link is pressed.
 
 ## Task form
 Date and time fields read `dd/mm/yyyy` and a 24-hour clock in any browser language (`datefields.js`). The native input stays, hidden, and holds the ISO value the rest of the app reads and sets (its `value` property is wrapped so the text follows); the button beside the text box opens its picker. What is typed reaches the native input at once but announces itself only on change. A value that is no date, or outside `min` and `max`, blocks the form with what to type. Fields made later, such as the planner's, are passed to `enhanceDateField`.
