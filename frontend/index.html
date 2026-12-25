@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=68">
+    <link rel="stylesheet" href="styles.css?v=69">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -683,6 +683,8 @@
                 <!-- Task ID (hidden for new tasks) -->
                 <input type="hidden" id="task-input-id">
                 
+                <p class="input-tip" id="task-form-parent" hidden></p>
+
                 <div class="form-group-col">
                     <label for="task-input-title">Task Content</label>
                     <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries" required>
@@ -772,6 +774,13 @@
                         <input type="text" id="task-input-labels" class="form-control" placeholder="e.g. work, urgent">
                     </div>
                 </details>
+
+                <!-- The open task's subtasks (only when editing) -->
+                <div class="form-group-col" id="modal-subtasks-block" hidden>
+                    <label id="modal-subtasks-label">Subtasks</label>
+                    <ul class="modal-subtasks-list" id="modal-subtasks-list" aria-labelledby="modal-subtasks-label"></ul>
+                    <button type="button" class="btn btn-secondary-sm" id="btn-add-subtask">Add subtask</button>
+                </div>
 
                 <!-- Comments Block (Only visible when editing an existing task) -->
                 <div class="form-group-col" id="modal-comments-block" style="display: none;">

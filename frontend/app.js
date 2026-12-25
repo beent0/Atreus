@@ -3852,6 +3852,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Hide comment editor block for new tasks
     document.getElementById('modal-comments-block').style.display = 'none';
+    document.getElementById('modal-subtasks-block').hidden = true;
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
@@ -3861,11 +3862,65 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
     updateSectionsDropdownForProject(currentProj, section); // the form does not wait for the answer
     
+    setSubtaskParent(null);
     setMoreOptions();
     showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
+}
+
+// The task the add form makes a child of, or null. It then has its parent's project and section.
+let subtaskParent = null;
+
+function setSubtaskParent(task) {
+    subtaskParent = task;
+    const line = document.getElementById('task-form-parent');
+    line.hidden = !task;
+    line.textContent = task ? `Under \u201c${task.title}\u201d` : '';
+    for (const id of ['task-input-project', 'task-input-section']) document.getElementById(id).disabled = Boolean(task);
+    if (!task) return;
+    document.getElementById('task-modal-title').textContent = 'Add Subtask';
+    quickAddKept.add('project').add('section'); // words for them stay in the title
+    document.getElementById('task-form').scrollTop = 0; // the open task may have been scrolled down
+}
+
+function openAddSubtaskModal(parent) {
+    openAddTaskModal(null, parent.project, parent.section || 'Default');
+    setSubtaskParent(parent);
+}
+
+// Its subtasks, ticked ones too, each under its parent. One is opened by pressing it.
+function renderModalSubtasks(task) {
+    const under = idsWithSubtasks(task, state.tasks);
+    const rows = nestSubtasks(state.tasks.filter(t =>
+        t.project === task.project && !sameTask(t, task) && under.has(plainId(t.id))));
+    const list = document.getElementById('modal-subtasks-list');
+    list.replaceChildren(...rows.map(({ task: child, depth }) => {
+        const item = document.createElement('li');
+        item.style.paddingLeft = `${depth * 20}px`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'subtask-item' + (child.completed ? ' completed' : '');
+        button.textContent = child.title;
+        if (child.completed) button.setAttribute('aria-label', `${child.title}, completed`);
+        button.onclick = () => leaveOpenTask(child, now => openEditTaskModal(now.id));
+        item.appendChild(button);
+        return item;
+    }));
+    list.hidden = !rows.length;
+    const add = document.getElementById('btn-add-subtask');
+    add.hidden = task.completed;
+    add.onclick = () => leaveOpenTask(task, openAddSubtaskModal);
+    document.getElementById('modal-subtasks-block').hidden = task.completed && !rows.length;
+}
+
+// Closes the open task, asking first if it would lose changes, then acts on `task`.
+function leaveOpenTask(task, act) {
+    onOpenTask(task, now => {
+        dismissTaskModal();
+        if (!activeEditingTask) act(now);
+    });
 }
 
 let activeEditingTask = null; // as it was when the form opened
@@ -4061,6 +4116,8 @@ async function openEditTaskModal(taskId) {
     // Fetch and populate sections dropdown based on the task's project
     updateSectionsDropdownForProject(task.project, task.section || 'Default'); // not waited for either
     
+    setSubtaskParent(null);
+    renderModalSubtasks(task);
     setMoreOptions(task);
     showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
@@ -4580,6 +4637,7 @@ function setupEventListeners() {
         }
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
+        if (subtaskParent) section = subtaskParent.section || 'Default'; // the list may not be loaded yet
         
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
@@ -4609,13 +4667,14 @@ function setupEventListeners() {
         
         // Everything is read from the form by now: it may be gone after a wait.
         const opened = activeEditingTask;
+        const parent = subtaskParent;
         const added = !opened;
         const finishSaving = startSaving('task');
         
         await finishDeletions();
         await saving;
         // Ensure section exists in the project Markdown file
-        if (section !== 'Default') {
+        if (section !== 'Default' && !parent) { // a subtask's parent is in it already
             try {
                 await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
                     method: 'POST',
@@ -4632,7 +4691,8 @@ function setupEventListeners() {
             finishSaving();
             return;
         }
-        const sent = sendChange('/tasks', taskPayload);
+        const sent = sendChange(parent
+            ? `/tasks/${encodeURIComponent(parent.project)}/${parent.id}/subtasks` : '/tasks', taskPayload);
         saving = sent;
         const result = await sent;
         if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);
@@ -5407,6 +5467,13 @@ function showTaskContextMenu(e, taskId) {
         
         <div class="context-menu-divider"></div>
         
+        ${task.completed ? '' : `
+        <li class="context-menu-item" data-action="subtask">
+            <span class="menu-label">
+                <i class="fa-solid fa-plus"></i> Add subtask
+            </span>
+        </li>`}
+
         <li class="context-menu-item" data-action="duplicate">
             <span class="menu-label">
                 <i class="fa-regular fa-copy"></i> Duplicate
@@ -5427,6 +5494,7 @@ function showTaskContextMenu(e, taskId) {
         'focus': () => startFocusTimer(task),
         'custom-date': () => openRescheduleSheet(taskId),
         'duplicate': () => duplicateTask(taskId),
+        'subtask': () => openAddSubtaskModal(task),
         'delete': () => triggerDeleteTask(task.project, taskId),
     };
     [1, 2, 3, 4].forEach(priority => {

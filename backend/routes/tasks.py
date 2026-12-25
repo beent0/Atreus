@@ -10,7 +10,7 @@ from backend.activity_db import log_action
 from backend.checks import IN_VAULT, require_project_name, require_visible_name
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
-    StaleTask, block_id, delete_task, duplicate_task, find_task, get_all_tasks, get_archived_tasks,
+    NoParent, StaleTask, block_id, delete_task, duplicate_task, find_task, get_all_tasks, get_archived_tasks,
     parse_markdown_file, project_file, unarchive_task, vault_lock
 )
 
@@ -116,6 +116,19 @@ def duplicate_task_endpoint(project: str, task_id: str):
             log_action("created", copy_id, copy["title"], project, {"priority": copy["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", "id": copy_id}
+    except (HTTPException, StaleTask):
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/api/tasks/{project:path}/{parent_id}/subtasks", dependencies=IN_VAULT)
+def add_subtask_endpoint(project: str, parent_id: str, task: TaskModel):
+    try:
+        added = task_service.add_subtask(project, parent_id, task.dict())
+        trigger_broadcast_sync()
+        return {"status": "success", "task": added}
+    except NoParent as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
     except (HTTPException, StaleTask):
         raise
     except Exception as e:

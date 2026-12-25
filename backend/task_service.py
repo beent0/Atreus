@@ -45,6 +45,14 @@ def archive(project: str, task_id: str):
 
 
 @one_writer
+def add_subtask(project: str, parent_id: str, task: Dict[str, Any]):
+    """Creates a task under another. Returns it as saved."""
+    added = vault_parser.add_subtask(project, parent_id, task)
+    _log("created", added)
+    return added
+
+
+@one_writer
 def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from,
     and `old_rule` says that the repeat rule sent is the one it read.
