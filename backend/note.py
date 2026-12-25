@@ -210,6 +210,15 @@ def id_on(line: str) -> Optional[str]:
     word = (line.split() or [""])[-1]
     return word[1:] if word.startswith("^") and len(word) > 1 else None
 
+def is_readable(name: str, value: str) -> bool:
+    """Whether a field's value is one Atreus can read and write back. Any other stays in the title."""
+    value = value.strip()
+    if "[" in value:  # such as a linked date, which the match would cut short
+        return False
+    if name == "priority":
+        return value in ("", "1", "2", "3", "4")
+    return name != "due" or len(value.split()) <= 2  # a date and a time
+
 def read_task_line(line: str) -> Dict[str, Any]:
     """The fields of a checkbox line. `section` is its own tag's, or None; the note says the project."""
     marker = line.find("- [")
@@ -223,9 +232,9 @@ def read_task_line(line: str) -> Dict[str, Any]:
         text = text[:-len(task_id) - 1].strip()
 
     def take(name):
-        """The value of the first `[name:: value]`, which leaves the text."""
+        """The value of the first readable `[name:: value]`, which leaves the text."""
         nonlocal text
-        match = re.search(rf"\[{name}::([^\]]*)\]", text)
+        match = next((m for m in re.finditer(rf"\[{name}::([^\]]*)\]", text) if is_readable(name, m[1])), None)
         if not match:
             return None
         text = text[:match.start()].strip() + " " + text[match.end():].strip()
@@ -247,11 +256,7 @@ def read_task_line(line: str) -> Dict[str, Any]:
         text = re.sub(r"\s*\[repeated::[^\]]*\]", "", text).strip()
 
     deadline = take("deadline") or None  # a date, a time or both
-    priority = 4  # none; else 1 to 3
-    try:
-        priority = int(take("priority") or 4)
-    except ValueError:
-        pass
+    priority = int(take("priority") or 4)  # 4 is none
     recurring = take("repeat") or None
     # Read only when one field is an estimate. Any other was written by hand and stays in the title.
     def take_estimate(field):

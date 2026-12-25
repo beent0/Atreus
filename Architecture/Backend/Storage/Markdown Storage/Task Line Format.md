@@ -31,6 +31,8 @@ No emoji does functional work; one in a title is text.
 | `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read. A `]` in the name is written `\]`; older versions wrote it bare, and a bracketed pair such as `[x]` is still read whole | |
 | `^id` | task ID, last on the line | |
 
+A field whose value the app cannot read stays in the title as written, and a readable field of the same name beside it is the one read (`is_readable`): a priority that is not 1 to 4 (`[priority:: high]`), a `due` of more than a date and a time (`May 5, 2026`), and any value holding `[`, such as a linked date.
+
 An older version does not know `[duration::]`: it shows it in the title and writes it back there, and this version reads it as the field again, wherever it is on the line.
 
 ## Older lines
