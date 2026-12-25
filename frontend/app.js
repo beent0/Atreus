@@ -4754,6 +4754,7 @@ function setupEventListeners() {
             localStorage.setItem('atreus_server_url', newServerUrl);
             writeFocusTimer(null); // its task is the old server's
             forgetLogbookDrafts();
+            storeShares([]);
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;

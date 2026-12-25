@@ -3,6 +3,7 @@ level: 4
 tags: [architecture]
 sources:
   - frontend/app.js
+  - frontend/auth.js
   - frontend/focus.js
   - capacitor.config.json
   - frontend/manifest.json
@@ -20,6 +21,8 @@ Sharing a link or text from another phone app opens the add form filled in, for 
 
 ## Waiting
 Shares wait in `sessionStorage`, oldest first, at most 10, so a reload or a sign-in does not lose them. Each leaves when its form is saved or cancelled; closing asks first. A share never opens while a dialog or the sign-in screen is up, or while a task form is still waiting for its sections: it comes up when the last dialog closes (`hideDialog` in `focus.js`). One that cannot be kept (10 waiting, or no room) is said in a toast.
+
+Signing out and changing server drop every waiting share, as they drop logbook drafts ([[Logbook]]), so none is saved by the next sign-in or to another server. The sign-in screen's way to another server keeps them when the app holds no token: a share from before the first sign-in belongs to no server.
 
 ## Installed web app
 `manifest.json` has a `share_target` (`GET`), so the app is opened with `?title=&text=&url=`. `takeSharedAddress` takes them off the address. `sw.js` answers such a navigation with the page asked for without them, from the server or the cache, so the shared words are not sent to the server with the page, nor kept in the cache, and sharing works offline (saving does not: [[Server Address and Offline]]). A browser offers to install only from HTTPS or `localhost`, so a server reached by plain `http` gets no share target: use the Android app.

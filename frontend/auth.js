@@ -133,6 +133,8 @@ function hideSignIn() {
 
 // The app's way out of a server whose password is not known: its own settings are covered
 function useAnotherServer() {
+    // Without a token there was never a session here: what was shared is no server's yet
+    if (sessionToken()) storeShares([]);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(VERIFIER_KEY);
     localStorage.removeItem('atreus_server_url');
@@ -200,6 +202,7 @@ async function endSession() {
     localStorage.removeItem(TOKEN_KEY);
     writeFocusTimer(null); // it names a task
     forgetLogbookDrafts();
+    storeShares([]);
     location.reload();
 }
 
