@@ -3786,6 +3786,12 @@ body {
     .wl-list { padding-bottom: 72px; } /* clear of the Add button */
 }
 
+/* Above phone width the AI button floats over the viewport: room to scroll the last row clear of it.
+   The matrix, the calendar and a project's columns fill the viewport instead (#336). */
+@media (min-width: 577px) {
+    .view-content.active:not(#view-matrix, #view-calendar, :has(.board-layout)) { height: auto; padding-bottom: 72px; }
+}
+
 /* Phone targets of section actions and dialogs (#255) */
 @media (max-width: 576px) {
     .section-actions { gap: 4px; }
