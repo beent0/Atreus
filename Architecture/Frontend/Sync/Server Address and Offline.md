@@ -3,6 +3,8 @@ level: 4
 tags: [architecture]
 sources:
   - frontend/app.js
+  - frontend/offline.js
+  - frontend/auth.js
   - frontend/sw.js
   - frontend/index.html
   - backend/frontend_files.py
@@ -14,7 +16,34 @@ sources:
 `localStorage.atreus_server_url`, set in Settings. Empty means same origin. An address with no scheme gets `http://`, a trailing `/` or `/api` is dropped, and so is anything from `?` or `#`, or `/index.html`, as in an address copied from the browser. One with a user name or password does not work, and the message does not repeat it. Settings keeps the old address when the new one does not answer. A task that could not be saved says so in the form, which stays open ([[Frontend#Saving]]). The Android wrapper needs it set. It determines both the API base and the WebSocket URL. A web page pointed at a server other than its own needs its origin in `ATREUS_ALLOWED_ORIGINS`; the Android app does not ([[API#Origins]]).
 
 ## Not connected
-When the tasks cannot be fetched (no answer within 8 s, an error status, or a reply that is not JSON, as the Android app gets with no address set), `state.offline` is set. An empty list then says "Not connected" with a button to Settings, and the Today header spells the same ([[Views]]). The next fetch that works clears it. Tasks already loaded stay on screen. The calendar, matrix, upcoming and workload views do not say it.
+When the tasks cannot be fetched (no answer within 8 s, an error status, or a reply that is not JSON, as the Android app gets with no address set), `state.offline` is set. An empty list then says "Not connected" with a button to Settings, and the Today header spells the same ([[Views]]). The next fetch that works clears it. Tasks already loaded stay on screen. While tasks read earlier are on screen, a bar above every view says "Not connected · tasks as of 14:05" (`#offline-bar`), with the date too when they were read on another day. With no tasks read at all, the calendar, matrix, upcoming and workload views do not say it.
+
+## Stored copy
+`frontend/offline.js` keeps one copy for each server address in IndexedDB (`atreus-offline`): the open tasks as the server sent them, the projects with their sections, and the kinds of change that server takes. Settings are not kept, so a start without the server shows the tasks as the default settings order them. `syncAllData` writes it after each fetch of the tasks that no newer one has replaced, once the other reads have answered or given up.
+
+It is shown when the first fetch of a start fails, but not when the server answers 401. While it is on screen (`state.showsCopy`), `auth.js` fails every request but a `GET` to the task and project routes, as if the server had not answered: the server may be back before the tasks have been read again, and nothing is to be changed from an old copy. Each change then says it was not made, as with no server. The next fetch that works ends this.
+
+Signing out, "Use another server" and a new address in Settings delete every copy and every waiting change (`forgetOffline`). A session that expired deletes nothing. A device that cannot store the copy works as before, without it. The design behind this and the changes still to come: `docs/adr/0004-offline-changes-note-wins.md`.
+
+## Changes made offline
+Only adding a task works without the server, and not a subtask. Edits, completions and the rest refuse as before.
+
+**Kept.** While `state.offline` is set, the add form's Save keeps the task in the `changes` store (`keepForLater`), if this server has said that it takes adds: each start asks `GET /api/changes` ([[Offline Change Routes]]), and the answer is in the stored copy, so a server without the routes leaves the device read-only. The form closes and the toast says "Saved on this device" only once the IndexedDB transaction is complete; if it fails, the form stays and says that the task was not saved. Text shared from another app is kept the same way, still literal ([[Share to Atreus]]). The task and change IDs are random (`randomId`).
+
+**Shown.** `overlay` puts the waiting tasks over the server's, marked "Not sent yet". They cannot be edited, completed, moved or deleted until sent (`notSentYet`). A list above every view says "1 change waiting", each one Waiting or why it was not sent.
+
+**Sent.** Each sync first sends what waits for this address (`sendWaiting`), one at a time and in order, then reads the tasks. It asks `GET /api/changes` before posting anything:
+
+| Answer | What happens |
+| --- | --- |
+| No such route (404, 405), or another version | Nothing is sent; the list says the server needs updating |
+| No answer, 5xx | Everything waits for the next sync |
+| 401 | Everything waits; signing in sends it |
+| 400, 409, 422 for one change | It stays with the reason and a Discard button, and the ones after it are sent |
+
+A change leaves the store only when the server has answered that it has it. One whose answer was lost is sent again with the same ID, and written once. Nothing is sent while the app is closed.
+
+**Leaving.** Signing out, "Use another server" and a new server address first try to send (5 s at most). What is left is asked about in one dialog, with the logbook's warning: "1 change has not been sent and will be lost", with "Copy as text", Cancel and "Delete and continue" (`mayLeaveServer`). Without waiting changes the logbook's question is as before ([[Logbook]]).
 
 Every read at the start and in a sync has 8 s to answer. The settings and the tasks are asked for together, then the projects, filters, sections and stats, also together; if one of those fails, the tasks are still shown. The socket and the periodic sync do not wait for any of them. The task form can be used before the projects have come: it then offers Inbox and the projects of the tasks already read. The menu and Back work meanwhile, and a view opened in that time stays. The settings are read with every sync and when Settings opens, as another device may have changed them; one asked for while another is out is read once more after it. An open Settings form takes the new values, except in a field changed there and not yet saved. Until they have come once `state.settingsLoaded` is false, and the Settings form says that it shows defaults and lets only the address be changed. A completion that gets no answer in 20 s comes back to the list with a message, though the server may have done it: the next sync tells ([[View Rules#Completing and Undo]]).
 
@@ -25,7 +54,8 @@ Every read at the start and in a sync has 8 s to answer. The settings and the ta
 - `/api` and `/ws` are never cached, nor is the calendar feed under `/calendar/`, whose address is a secret ([[Calendar Feed#Access]]).
 - Requests to other hosts are left alone.
 - Everything else is network-first, falling back to the cache offline, or when the server has not answered in 3 s (`NETWORK_WAIT_MS`), so a hung server still leaves a page that says [[#Not connected]]. A late answer still refreshes the cache; a file with no cached copy is waited for. A navigation carrying a share is answered with the page without it ([[Share to Atreus]]).
-- Changes made offline are not queued. A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
+- It keeps the app's files only; the tasks shown offline are the [[#Stored copy]].
+- Only added tasks are queued offline ([[#Changes made offline]]). A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
 - When changing assets, bump `CACHE_NAME` and the `?v=` query in both `sw.js` and `index.html`.
 
 Up: [[Sync]]

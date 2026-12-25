@@ -16,6 +16,11 @@ sources:
 
 No emoji does functional work; one in a title is text.
 
+## Literal words
+A title shared from another app ([[Share to Atreus]]) holds a word joiner (U+2060) where a word would be read back: `⁠#news` is no label, `[due⁠:: …]` no field and `⁠^abc` no ID, here and in Obsidian, and a conversion of older lines skips a marked emoji. The joiner is part of the title and travels with it. A word retyped without it is read as usual.
+
+## Fields
+
 | Marker | Field | Also read |
 | --- | --- | --- |
 | `[x]` | completed | `[v]` |

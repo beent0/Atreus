@@ -16,6 +16,12 @@ function socketProtocols() {
 // Every request to the app's own API carries the token, and a refusal asks who this is
 window.fetch = async (input, options = {}) => {
     const ours = String(input).startsWith(`${API_BASE}/`);
+    // While the screen shows the stored copy, a change to tasks or projects is refused like one
+    // the server never got, though the server may be back already (#333)
+    if (ours && state.showsCopy && (options.method || 'GET') !== 'GET'
+        && /^\/(tasks|projects)\b/.test(String(input).slice(API_BASE.length))) {
+        throw new TypeError('Not sent: the tasks on screen are the stored copy');
+    }
     if (ours && sessionToken()) {
         options = { ...options, headers: { ...options.headers, Authorization: `Bearer ${sessionToken()}` } };
     }
@@ -132,8 +138,8 @@ function hideSignIn() {
 }
 
 // The app's way out of a server whose password is not known: its own settings are covered
-function useAnotherServer() {
-    if (!mayForgetLogbookDrafts()) return;
+async function useAnotherServer() {
+    if (!await mayLeaveServer()) return;
     // Without a token there was never a session here: what was shared is no server's yet
     if (sessionToken()) storeShares([]);
     localStorage.removeItem(TOKEN_KEY);
@@ -141,6 +147,7 @@ function useAnotherServer() {
     localStorage.removeItem('atreus_server_url');
     writeFocusTimer(null); // its task is the other server's
     forgetLogbookDrafts();
+    await forgetOffline();
     location.reload();
 }
 
@@ -175,9 +182,12 @@ async function signIn(event) {
 const FINISH_MS = 5000;
 
 async function signOut() {
-    if (!mayForgetLogbookDrafts()) return;
     const button = document.getElementById('btn-sign-out');
     button.disabled = true;
+    if (!await mayLeaveServer()) {
+        button.disabled = false;
+        return;
+    }
     button.textContent = 'Signing out…';
     try {
         // What still waits for Undo is sent while there is a session to send it with
@@ -205,6 +215,7 @@ async function endSession() {
     writeFocusTimer(null); // it names a task
     forgetLogbookDrafts();
     storeShares([]);
+    await forgetOffline();
     location.reload();
 }
 

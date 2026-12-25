@@ -108,22 +108,23 @@ function planRow(box, slot, item, dated) {
         first.min = `${planning.year}-01-01`;
         first.max = `${planning.year}-12-31`;
         first.value = item?.first || '';
+        first.dataset.year = planning.year;
         enhanceDateField(first);
         const needName = () => { name.required = Boolean(first.value) && !item; };
         first.oninput = needName;
         first.onchange = needName;
     }
-    return { slot, item, name, first };
+    return { slot, item, name, first, newId: newItemId() };
 }
 
 // What to send for a row, or null when there is nothing new in it.
-function planChange({ slot, item, name, first }) {
+function planChange({ slot, item, name, first, newId }) {
     const title = name.value.trim() || item?.title;
     if (!title) return null;
     const day = first ? first.value || null : item?.first ?? null;
     if (item && title === item.title && day === item.first) return null;
     const base = item || {
-        id: null, year: planning.year, kind: PLAN_STEPS[planning.step].kind, first: null, last: null, category: null,
+        id: null, new_id: newId, year: planning.year, kind: PLAN_STEPS[planning.step].kind, first: null, last: null, category: null,
         pencilled: false, months: slot.months ?? null, quarter: slot.quarter ?? null,
     };
     if (day === base.first) return { ...base, title };

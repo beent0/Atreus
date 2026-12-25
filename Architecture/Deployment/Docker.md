@@ -32,7 +32,7 @@ Pushing a tag `vMAJOR.MINOR.PATCH` runs `.github/workflows/release.yml`:
 
 A tag `vMAJOR.MINOR.0-testing.N` (MINOR from 1, N from 1 to 99) is for trying a branch on a phone before it is merged. It may be on any branch and publishes only the signed APK, as a GitHub prerelease: no image, and `latest` stays. Its `versionCode` is just under that of the version it leads to ([[Android#Release]]).
 
-`latest` is the tag released last, so do not tag an older version line. Merging to `main` publishes nothing. Each user updates their own machine with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main`, released or not, and rebuilds on the server. Setup guide: `ZIMAOS_SETUP.md`.
+`latest` is the tag released last, so do not tag an older version line. Merging to `main` publishes nothing. Each user updates their own machine with `docker compose pull && docker compose up -d`; `update-zimaos.sh` instead pulls `main`, released or not, and rebuilds on the server. It exits with an error when the fetch, pull or build fails; `.git/atreus-rebuild` stays until a pulled update has been built, so the next run tries again. Setup guide: `ZIMAOS_SETUP.md`.
 
 ## Watch out
 - The app has no login unless `ATREUS_PASSWORD` is set (see [[API#Sign-in]]). Compose passes it through from the shell or a `.env` file.

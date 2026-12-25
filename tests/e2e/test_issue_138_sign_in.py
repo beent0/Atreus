@@ -91,7 +91,9 @@ def test_an_app_can_leave_a_server_whose_password_it_lacks(visit, locked):
     page = visit(other)
     page.evaluate("url => localStorage.setItem('atreus_server_url', url)", locked.url)
     page.reload()
-    page.get_by_role("button", name="Use another server").click()
+    # The reload follows the deletion of what is stored, and the screen looks the same before it
+    with page.expect_event("load"):
+        page.get_by_role("button", name="Use another server").click()
     expect(page.locator("#sign-in")).to_be_visible()  # the page's own server, which asks too
     assert page.evaluate("localStorage.getItem('atreus_server_url')") is None
 
@@ -176,7 +178,7 @@ def test_a_browser_started_offline_gets_the_button_once_connected(visit):
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.route("**/api/**", lambda route: route.abort())
     page.reload()
-    expect(page.locator("#tasks-list-content")).to_contain_text("Not connected")
+    expect(page.locator("#offline-bar")).to_contain_text("Not connected")
     page.unroute("**/api/**")
     page.evaluate("void syncAllData(); switchView('settings')")
     expect(page.locator("#btn-sign-out")).to_be_visible()

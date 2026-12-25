@@ -215,7 +215,10 @@ def _put(lines: List[str], block: List[str], item: Dict[str, Any]) -> None:
 @one_writer
 def save_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Adds an item, or changes the one with its `id` in the note of `year`. None if that one
-    is gone. A span is kept in the note of the year it starts in."""
+    is gone. A span is kept in the note of the year it starts in.
+
+    A new one may bring `new_id`: if the note already holds it, the item was saved and only the
+    answer was lost, so that one is changed."""
     home = item["year"]
     check_year(home)
     item = {**item, "title": " ".join(item["title"].split()), "category": (item["category"] or "").strip() or None}
@@ -223,6 +226,9 @@ def save_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if item["kind"] == "span" and first:
         item["year"] = first.year
         check_year(first.year)
+    new_id = item.pop("new_id", None)
+    if not item["id"] and new_id and any(i["id"] == new_id for i in _load(home)):
+        item["id"] = new_id
     item = checked(item)
     known = _load(home) if item["id"] else []
     old = next((i for i in known if i["id"] == item["id"]), None)
@@ -236,6 +242,7 @@ def save_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         raise InvalidItem(f"{item['year']} already has its Great Deed")
     if not old or moved:
         taken = {i["id"] for i in there}
+        item["id"] = item["id"] or new_id
         while not item["id"] or item["id"] in taken:
             item["id"] = generate_block_id()
     line = build_line(item)
