@@ -14,6 +14,7 @@ const ASSETS = [
   './review.js?v=1',
   './versions.js?v=1',
   './older-lines.js?v=1',
+  './calendar-feed.js?v=1',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -66,6 +67,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(event.request));
     return;
   }
+
+  // The feed's address is a secret, and its answer is not part of the app.
+  if (url.pathname.startsWith('/calendar/')) return;
 
   // Network-First for static assets so user gets latest updates immediately
   event.respondWith(
