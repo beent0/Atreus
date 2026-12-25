@@ -61,7 +61,7 @@ def export_template(data: Dict[str, str]):
             # Strip block references
             cleaned = re.sub(r"\s*\^[a-zA-Z0-9]+$", "", line)
             # Reset checks from - [x] to - [ ]
-            cleaned = re.sub(r"-\s*\[[xX]\]", "- [ ]", cleaned)
+            cleaned = re.sub(r"-\s*\[[xXvV]\](?=\s|$)", "- [ ]", cleaned)
             cleaned = re.sub(r"\s*\[repeated::[^\]]*\]", "", cleaned)
             # The new project's subtasks have taken no time yet
             cleaned = SPENT_FIELD_AND_SPACE.sub("", cleaned)
