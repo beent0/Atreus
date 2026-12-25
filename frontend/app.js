@@ -426,7 +426,7 @@ async function syncAllData() {
         if (sync <= newestSync) return true;
         appliedSync = sync;
         // A save says which note its task was read from, as two notes may share an ID.
-        state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project })));
+        state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project, loaded_recurring: t.recurring })));
         state.offline = false;
         newestSync = sync;
         learnSignIn(); // not known yet if the server was away at the start
@@ -3489,7 +3489,9 @@ function saveInTurn(task, change, entry = { task, change }) {
 // it a new ID, and takes its subtasks along.
 function applySaved(from, changed, saved) {
     const place = section => ['', 'Tasks'].includes(section || '') ? 'Default' : section;
-    const to = { ...changed, id: saved?.id || changed.id, section: place(changed.section), loaded_from: changed.project };
+    const rule = saved ? saved.recurring : changed.recurring; // the server may have left it off
+    const to = { ...changed, id: saved?.id || changed.id, section: place(changed.section),
+        loaded_from: changed.project, recurring: rule, loaded_recurring: rule };
     // A subtask that is moved leaves its parent.
     if (to.project !== from.project || to.section !== place(from.section)) Object.assign(to, { parent_id: null, indent_level: 0 });
     const under = idsWithSubtasks(from, [...state.tasks, ...hiddenTasks()]);
@@ -4225,7 +4227,8 @@ async function mayOverwrite(opened) {
         return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?');
     }
     // An ID's mark comes and goes with other notes: that is no change to this task.
-    const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id, loaded_from: opened.loaded_from };
+    const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id,
+        loaded_from: opened.loaded_from, loaded_recurring: opened.loaded_recurring };
     return (plainId(current.parent_id) === plainId(opened.parent_id)
             && JSON.stringify(asOpened) === JSON.stringify(opened))
         || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
@@ -4524,7 +4527,8 @@ function setupEventListeners() {
             section,
             comments,
             indent_level: activeEditingTask ? activeEditingTask.indent_level : 0,
-            loaded_from: activeEditingTask?.loaded_from
+            loaded_from: activeEditingTask?.loaded_from,
+            loaded_recurring: activeEditingTask?.loaded_recurring
         };
         
         // Everything is read from the form by now: it may be gone after a wait.
