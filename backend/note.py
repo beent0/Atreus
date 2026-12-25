@@ -147,7 +147,7 @@ def counted_time(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> int:
 def task_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
-    checkbox = "- [x]" if task.get("completed") else "- [ ]"
+    checkbox = "- [x]" if task.get("completed") else f"- [{task.get('mark') or ' '}]"
     
     # Title & tags
     title = task.get("title", "")

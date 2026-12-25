@@ -19,6 +19,7 @@ No emoji does functional work; one in a title is text.
 | Marker | Field | Also read |
 | --- | --- | --- |
 | `[x]` | completed | `[v]` |
+| `[/]`, `[-]` and other marks | open; kept by a save (not by a next occurrence) | |
 | `#tag` | label (all-digit tags stay in the title) | |
 | `[due:: date [time]]` | due | |
 | `[deadline:: date or time]` | hard deadline | |
