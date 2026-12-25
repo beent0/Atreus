@@ -24,7 +24,7 @@ Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchi
 ## Settings
 `obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
-`year_categories` is stored beside them but has its own route ([[Year Note#Categories]]).
+`year_categories` and `calendar_feed_token` are stored beside them but have their own routes ([[Year Note#Categories]], [[Calendar Feed]]).
 
 The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored values.
 

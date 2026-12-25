@@ -11,7 +11,7 @@ from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
 from backend.paths import templates_folder
 from backend.routes import (
-    activity, assistant, backups, filters, projects, settings, sign_in, tasks, templates, year
+    activity, assistant, backups, calendar, filters, projects, settings, sign_in, tasks, templates, year
 )
 from backend.vault_parser import StaleTask
 
@@ -61,7 +61,7 @@ async def startup_event():
 
 # Matched in this order. The web files come last, as they answer every other path.
 for module in (sync, tasks, projects, year, activity, sign_in, settings, filters, backups, templates, assistant,
-               upgrade):
+               calendar, upgrade):
     app.include_router(module.router)
 
 # Slim images have no system MIME table, so name the font type here.

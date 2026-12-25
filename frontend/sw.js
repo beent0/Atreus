@@ -1,12 +1,12 @@
-const CACHE_NAME = 'atreus-cache-v87';
+const CACHE_NAME = 'atreus-cache-v88';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=57',
+  './styles.css?v=58',
   './focus.js?v=1',
-  './auth.js?v=12',
-  './app.js?v=74',
-  './focus-timer.js?v=1',
+  './auth.js?v=13',
+  './app.js?v=75',
+  './focus-timer.js?v=2',
   './datefields.js?v=3',
   './js/year-layout.js?v=1',
   './year.js?v=7',
@@ -14,6 +14,7 @@ const ASSETS = [
   './motion.js?v=4',
   './versions.js?v=1',
   './older-lines.js?v=1',
+  './calendar-feed.js?v=1',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -66,6 +67,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(event.request));
     return;
   }
+
+  // The feed's address is a secret, and its answer is not part of the app.
+  if (url.pathname.startsWith('/calendar/')) return;
 
   // Network-First for static assets so user gets latest updates immediately
   event.respondWith(
