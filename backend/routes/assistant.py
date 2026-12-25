@@ -411,7 +411,9 @@ def run_assistant_action(action_type: str, params: Dict[str, str]):
         if "title" in params: task["title"] = params["title"]
         if "due_date" in params: move_due_date(task, action_date(params["due_date"]))
         if "priority" in params: task["priority"] = action_priority(params["priority"])
-        if "project" in params: task["project"] = params["project"]
+        if params.get("project", old_project) != old_project:
+            # To the top level of the new project, as the app's own moves go
+            task["project"], task["section"] = params["project"], "Default"
         if not save_task(task, old_project=old_project):
             raise ActionFailed("the task could not be saved")
         log_action("edited", task["id"], task["title"], task["project"])
