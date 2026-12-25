@@ -40,6 +40,26 @@ def test_a_copy_from_another_day_is_shown_with_its_date(open_page):
     expect(page.locator("#offline-bar")).to_have_text("Not connected · tasks as of 04/03/26 14:05")
 
 
+def test_nothing_is_sent_from_the_stored_copy(open_page, server):
+    """The server may be back before the screen has been read from it again."""
+    page = open_page()
+    stored(page)
+    cold_start(page, "**/api/tasks")
+    expect(page.locator("#offline-bar")).to_contain_text("tasks as of")
+    before = (server.vault / "Inbox.md").read_text()
+
+    page.locator("#sidebar-quick-add-btn").click()
+    page.locator("#task-input-title").fill("Typed while away")
+    page.locator("#task-form button[type=submit]").click()
+    expect(page.locator("#task-form-error")).to_contain_text("was not saved")
+    page.evaluate("closeTaskModal()")
+
+    page.evaluate("toggleTaskComplete('plant1'); commitPending()")
+    expect(page.locator("#undo-toast")).to_contain_text("Water the plants")
+    expect(page.locator("#tasks-list-content")).to_contain_text("Water the plants")
+    assert (server.vault / "Inbox.md").read_text() == before
+
+
 def test_a_refused_session_keeps_the_copy_and_does_not_show_it(open_page):
     page = open_page()
     stored(page)

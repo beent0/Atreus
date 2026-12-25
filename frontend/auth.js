@@ -16,6 +16,11 @@ function socketProtocols() {
 // Every request to the app's own API carries the token, and a refusal asks who this is
 window.fetch = async (input, options = {}) => {
     const ours = String(input).startsWith(`${API_BASE}/`);
+    // While the screen shows the stored copy, a change made on it is refused like one the
+    // server never got, though the server may be back already (#333)
+    if (ours && state.showsCopy && (options.method || 'GET') !== 'GET' && !String(input).startsWith(`${API_BASE}/auth/`)) {
+        throw new TypeError('Not sent: the tasks on screen are the stored copy');
+    }
     if (ours && sessionToken()) {
         options = { ...options, headers: { ...options.headers, Authorization: `Bearer ${sessionToken()}` } };
     }
