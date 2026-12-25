@@ -28,6 +28,7 @@ All twelve months of one year on one screen, for planning life before work. The 
 - A mouse drags over days to add a span; a click is one day. A finger scrolls, so it taps the first day, then the last, also across months (`yearPick`).
 - A day typed without a year is in the year on screen, or in the year of the day the field already holds; the last day follows the first's year (`data-year`, [[Frontend]]).
 - The form (`openSpanForm`) is shared by all four kinds. A span can become a Raid or the Great Deed; an Oath stays one. A second Great Deed is not offered, and the server refuses it; saving a Great Deed first sends a deletion still waiting for Undo.
+- A new item is sent with an ID of its own (`new_id`), kept while the form or the plan's row is there. If the server saved it and the answer was lost, saving again changes it (`save_item`).
 - Deleting does not ask first, but waits for Undo like a task's (`deleteWithUndo` with `yearItem`, [[View Rules#Deleting and Undo]]). Saving does not check whether the item was changed elsewhere meanwhile.
 - "Make it a repeating task" fills the task form from an Oath. The two are not linked.
 
