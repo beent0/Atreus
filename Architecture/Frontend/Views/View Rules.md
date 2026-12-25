@@ -56,6 +56,8 @@ Deleting a task, section or project asks first, naming it and how many subtasks 
 `applyTaskChanges` saves at once and then offers Undo for 6 s in the same toast. Undo restores only the fields still holding what was set. Saves go one at a time (`saveInTurn`), and completions, deletes and saves each wait for what was sent before (`committing`, `saving`), so a task archived meanwhile is skipped rather than written back. There is one toast and one Undo: a change first commits a waiting completion or delete, and a later completion takes the toast over, even from a change still being saved.
 
 ## Completing and Undo
+The time to press Undo does not run while the toast has the focus, or a mouse is over it (`timeToast`), for completions, deletes and changes alike; it starts again in full when both have left. A touch does not hold it. `z` presses Undo ([[Keyboard Shortcuts]]).
+
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
 The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
 - The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only ticks it in its note if `auto_archive_completed` is off or the settings could not be read. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
