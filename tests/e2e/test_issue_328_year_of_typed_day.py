@@ -23,7 +23,7 @@ def test_a_span_typed_without_a_year_lands_in_the_year_shown(desk, server):  # n
     save(desk)
 
     path = server.vault / "Year/2028.md"
-    eventually(lambda: path.exists() and "2028-03-14 → 2028-03-16 Easter trip" in path.read_text())
+    eventually(desk, lambda: path.exists() and "2028-03-14 → 2028-03-16 Easter trip" in path.read_text())
 
 
 def test_the_plan_takes_a_day_without_a_year(desk, server):  # noqa: F811
@@ -35,4 +35,4 @@ def test_the_plan_takes_a_day_without_a_year(desk, server):  # noqa: F811
     desk.click("#plan-form [type=submit]")
 
     path = server.vault / "Year/2028.md"
-    eventually(lambda: path.exists() and "2028-03-14 Marathon" in path.read_text())
+    eventually(desk, lambda: path.exists() and "2028-03-14 Marathon" in path.read_text())

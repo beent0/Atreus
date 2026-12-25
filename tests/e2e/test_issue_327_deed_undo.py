@@ -16,6 +16,6 @@ def test_a_new_deed_can_replace_one_just_deleted(desk, note):  # noqa: F811
     desk.fill("#span-input-title", "New deed")
     save(desk)
 
-    eventually(lambda: "New deed" in note.read_text())
+    eventually(desk, lambda: "New deed" in note.read_text())
     assert "Old deed" not in note.read_text()
     expect(desk.locator(".deed .year-feat")).to_contain_text(["New deed"])

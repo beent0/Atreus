@@ -26,7 +26,7 @@ def test_saving_a_span_again_changes_the_one_already_saved(desk, note):  # noqa:
     desk.fill("#span-input-title", "Climbing week")
     save(desk)
 
-    eventually(lambda: "Climbing week" in note.read_text())
+    eventually(desk, lambda: "Climbing week" in note.read_text())
     assert note.read_text().count("Climbing") == 1
 
 
