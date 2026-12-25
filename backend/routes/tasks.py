@@ -36,6 +36,7 @@ class TaskModel(BaseModel):
     comments: List[str] = []
     indent_level: int = 0
     loaded_from: Optional[str] = None  # the note the app read the task from
+    loaded_recurring: Optional[str] = None  # the rule it had then
 
 @router.get("/api/tasks", response_model=List[TaskModel])
 def list_tasks():
@@ -58,7 +59,9 @@ def upsert_task(task: TaskModel):
         sent = task.dict()
         if "duration" not in task.__fields_set__:  # an older app: the file's own stays
             del sent["duration"]
-        saved, next_due = task_service.save(sent, task.loaded_from)
+        # Sent back unchanged, so not given on purpose. An older app does not say.
+        old_rule = "loaded_recurring" in task.__fields_set__ and task.loaded_recurring == task.recurring
+        saved, next_due = task_service.save(sent, task.loaded_from, old_rule)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()

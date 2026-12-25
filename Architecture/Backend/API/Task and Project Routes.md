@@ -30,7 +30,7 @@ sources:
 
 Project names (a project in a subfolder has `/` in its name) and section names may contain `/`, so clients URL-encode them. A project name from a path, query or request body is rejected with 400 if it could leave the vault ([[Markdown Storage#Project names]]). Creating a project, also from a template, is refused with 400 if a part of its name starts with a dot or it is in a folder named `Archive`, as it would not be listed. `POST /api/tasks` refuses the same for a task, unless that note already holds it.
 
-A task route answers 409 when the ID no longer says which task is meant ([[Markdown Storage]]). `POST /api/tasks` takes `loaded_from`, and toggle `?project=`: the note the app read the task from. The app says the task changed, and the edit form stays open.
+A task route answers 409 when the ID no longer says which task is meant ([[Markdown Storage]]). `POST /api/tasks` takes `loaded_from`, and toggle `?project=`: the note the app read the task from. It also takes `loaded_recurring`, the rule the task had when the app read it. The app says the task changed, and the edit form stays open.
 
 ## Task fields (`TaskModel`)
 `id`, `title`, `completed`, `priority` (1 high to 4 none), `due_date`, `due_time`, `deadline`, `is_deadline`, `recurring`, `duration`, `completion_date`, `labels`, `project`, `section`, `parent_id`, `comments`, `indent_level`. A `POST` that does not name `duration` keeps the file's ([[Task Line Format]]); `null` removes it.
@@ -42,7 +42,7 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 
 - Open to completed: it is ticked and logged first, as toggle does, then the other edits are saved, so the log has the title and project from before them. The next occurrence is made from the task as it was in the vault, without those edits.
 - Completed to completed: the completion date is the one sent, else the saved one, else today.
-- A past occurrence that is completed in the vault stays without its rule, also when it is reopened: an old copy of it still has the rule. So does a completed subtask without a rule under one, at any depth, as the next occurrence has its rule too (`_is_past`). Once open, it can be given a new one. A rule its own line has, added by hand, is kept.
+- A past occurrence that is completed in the vault stays without its rule, also when it is reopened: an old copy of it still has the rule. So does a completed subtask without a rule under one, at any depth, as the next occurrence has its rule too (`_is_past`). Once open, it can be given a new one: a rule that is the same as `loaded_recurring` was not given on purpose, and is left off. An older app does not send that, so its old copy of an open one still brings the rule back. A rule its own line has, added by hand, is kept.
 - An ID no note has, sent with a rule, is looked up in the project's archive. If it is a past occurrence there, or a subtask without a rule under one, the task is added back without the rule.
 
 ## Recurring tasks

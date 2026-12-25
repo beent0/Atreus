@@ -45,8 +45,9 @@ def archive(project: str, task_id: str):
 
 
 @one_writer
-def save(task: Dict[str, Any], loaded_from: str = None):
-    """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from.
+def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False):
+    """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from,
+    and `old_rule` says that the repeat rule sent is the one it read.
     Returns (the task as saved, with the ID it has now, or None, the next occurrence's date or None)."""
     task, next_due = dict(task), None
     tasks = vault_parser.get_all_tasks()
@@ -62,7 +63,8 @@ def save(task: Dict[str, Any], loaded_from: str = None):
     if saved and task["completed"]:
         task["completion_date"] = task.get("completion_date") or saved["completion_date"]
     # A past occurrence stays without its rule, which an old copy sent by a client may still have.
-    if task.get("recurring") and (not saved or saved["completed"]):
+    # One that is open may be given a new rule, so there the client must have sent an old one.
+    if task.get("recurring") and (not saved or saved["completed"] or old_rule):
         known = saved
         if not saved:
             tasks, project = vault_parser.get_archived_tasks(), loaded_from or task["project"]
