@@ -4915,6 +4915,7 @@ function setupEventListeners() {
             writeFocusTimer(null); // its task is the old server's
             forgetLogbookDrafts();
             storeShares([]);
+            await forgetCopies();
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;

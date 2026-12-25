@@ -1,4 +1,5 @@
 """The open tasks are kept on the device and shown when the server is away (#333, slice 1)."""
+import pytest
 from playwright.sync_api import expect
 
 STORED = "readCopy(SERVER_URL).then(copy => copy?.tasks.map(t => t.title).sort() ?? null)"
@@ -78,3 +79,22 @@ def test_another_servers_copy_is_not_shown(open_page):
     page.reload()
     expect(page.locator("#tasks-list-content")).to_contain_text("Not connected")
     expect(page.locator("#tasks-list-content")).not_to_contain_text("Water the plants")
+
+
+@pytest.mark.parametrize("leave", ["endSession()", "useAnotherServer()", "settings"])
+def test_leaving_the_server_deletes_the_copy(open_page, server, leave):
+    page = open_page()
+    stored(page)
+    # No new copy can be made after the reload.
+    page.route("**/api/tasks", lambda route: route.abort())
+    page.evaluate("switchView('settings')")
+    with page.expect_event("load"):
+        if leave == "settings":
+            page.evaluate("url => document.getElementById('setting-server-url').value = url", server.url)
+            page.evaluate("document.getElementById('settings-form').requestSubmit()")
+        else:
+            page.evaluate(f"void {leave}")
+    page.wait_for_function("state.offline")
+    assert page.evaluate("new Promise(done => { const open = indexedDB.open('atreus-offline');"
+                         " open.onsuccess = () => { const all = open.result.transaction('copy')"
+                         ".objectStore('copy').count(); all.onsuccess = () => done(all.result); }; })") == 0
