@@ -3460,6 +3460,8 @@ body {
     .year-feats { order: 1; }
     .month-open .year-feats, .month-open #year-add { display: none; }
     .month-open .year-month-tip { display: block; }
+    /* Back has a line to itself, so that the arrows stay on either side of the month. */
+    .month-open #year-back { margin-right: 100%; }
     .year-toolbar .btn-icon, .year-category { min-width: 44px; min-height: 44px; }
     .year-categories { order: 1; width: 100%; margin: 0; }
     #year-categories { flex: 1; }
