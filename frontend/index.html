@@ -101,7 +101,7 @@
             <div class="sidebar-section">
                 <div class="section-title">
                     <span>Projects</span>
-                    <button class="btn-action-sm" id="add-project-btn" title="Add Project">
+                    <button class="btn-action-sm" id="add-project-btn" title="Add Project" aria-label="Add Project">
                         <i class="fa-solid fa-plus"></i>
                     </button>
                 </div>
@@ -672,7 +672,7 @@
 
     <!-- 1. ADD / EDIT TASK MODAL -->
     <div class="modal-overlay" id="task-modal" style="display: none;">
-        <div class="modal-card">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
             <header class="modal-header">
                 <h3 id="task-modal-title">Add Task</h3>
                 <button class="btn-icon btn-modal-close" id="btn-task-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
@@ -798,9 +798,9 @@
 
     <!-- 2. ADD PROJECT MODAL -->
     <div class="modal-overlay" id="project-modal" style="display: none;">
-        <div class="modal-card modal-card-sm">
+        <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="project-modal-title">
             <header class="modal-header">
-                <h3>Add Project</h3>
+                <h3 id="project-modal-title">Add Project</h3>
                 <button class="btn-icon btn-modal-close" id="btn-project-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="project-form">
@@ -839,9 +839,9 @@
 
     <!-- 3. TEMPLATE IMPORT/EXPORT SELECTOR MODAL -->
     <div class="modal-overlay" id="template-modal" style="display: none;">
-        <div class="modal-card modal-card-sm">
+        <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="template-modal-title">
             <header class="modal-header">
-                <h3>Add Project from Template</h3>
+                <h3 id="template-modal-title">Add Project from Template</h3>
                 <button class="btn-icon btn-modal-close" id="btn-template-modal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <form id="template-form">
@@ -1058,7 +1058,7 @@
                 <i class="fa-solid fa-wand-magic-sparkles"></i>
                 <span>Private AI Assistant</span>
             </div>
-            <button class="btn-icon" id="ai-chat-close" title="Close Chat"><i class="fa-solid fa-xmark"></i></button>
+            <button class="btn-icon" id="ai-chat-close" title="Close Chat" aria-label="Close Chat"><i class="fa-solid fa-xmark"></i></button>
         </header>
         <div class="ai-chat-messages" id="ai-chat-messages-container" role="log" aria-label="Conversation">
             <div class="ai-msg ai-msg-system">

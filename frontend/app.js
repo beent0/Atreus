@@ -1497,7 +1497,7 @@ function bindTaskItem(item, task) {
     item.dataset.priority = task.priority;
     const name = PRIORITY_NAMES[task.priority];
     item.querySelector('.task-checkbox').setAttribute('aria-label',
-        `Complete ${task.title}` + (name ? `, priority ${task.priority} (${name})` : ''));
+        `${task.completed ? 'Reopen' : 'Complete'} ${task.title}` + (name ? `, priority ${task.priority} (${name})` : ''));
     addRowActions(item, task);
     onClickOnly(item.querySelector('.task-checkbox'), () => toggleTaskComplete(task.id));
     item.querySelector('.task-details').onclick = () => openEditTaskModal(task.id);
@@ -1647,6 +1647,7 @@ function renderTasksList(taskList, completed = []) {
             const btnAddTask = document.createElement('button');
             btnAddTask.className = 'btn-section-action';
             btnAddTask.title = "Add Task to this Section";
+            btnAddTask.setAttribute('aria-label', btnAddTask.title);
             btnAddTask.innerHTML = '<i class="fa-solid fa-plus"></i>';
             btnAddTask.onclick = (e) => {
                 e.stopPropagation();
@@ -1659,6 +1660,7 @@ function renderTasksList(taskList, completed = []) {
                 const btnRename = document.createElement('button');
                 btnRename.className = 'btn-section-action';
                 btnRename.title = "Rename Section";
+                btnRename.setAttribute('aria-label', btnRename.title);
                 btnRename.innerHTML = '<i class="fa-regular fa-edit"></i>';
                 btnRename.onclick = (e) => {
                     e.stopPropagation();
@@ -1670,6 +1672,7 @@ function renderTasksList(taskList, completed = []) {
                 const btnDelete = document.createElement('button');
                 btnDelete.className = 'btn-section-action btn-section-delete';
                 btnDelete.title = "Delete Section and Tasks";
+                btnDelete.setAttribute('aria-label', btnDelete.title);
                 btnDelete.innerHTML = '<i class="fa-regular fa-trash-can"></i>';
                 btnDelete.onclick = (e) => {
                     e.stopPropagation();
@@ -2365,7 +2368,8 @@ function renderLabelsCloud() {
     }
     
     sortedTags.forEach(t => {
-        const btn = document.createElement('span');
+        const btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'cloud-tag';
         btn.innerHTML = `<i class="fa-solid fa-at"></i> ${escapeHtml(t)} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
         btn.onclick = () => {
@@ -2646,7 +2650,7 @@ function archiveRow(task) {
             ${commentsHtml}
         </div>
         <div class="task-actions" style="margin-left:12px; display:flex; gap:8px;">
-            <button class="btn-icon" title="Unarchive Task">
+            <button class="btn-icon" title="Unarchive Task" aria-label="Unarchive ${escapeHtml(task.title)}">
                 <i class="fa-solid fa-rotate-left"></i>
             </button>
         </div>
