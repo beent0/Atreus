@@ -2750,7 +2750,8 @@ body {
     z-index: 10001;
 }
 
-.context-menu-item:hover > .context-menu-submenu {
+.context-menu-item:hover > .context-menu-submenu,
+.context-menu-item.open > .context-menu-submenu {
     display: block;
     animation: fadeInFast 0.15s ease;
 }

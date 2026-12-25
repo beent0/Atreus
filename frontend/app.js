@@ -3447,13 +3447,48 @@ function showToast(message, { undo = null, sticky = false } = {}) {
     document.getElementById('undo-toast-text').textContent = message;
     document.getElementById('undo-toast-btn').hidden = !undo;
     document.getElementById('undo-toast').classList.add('show');
-    if (!sticky) toastTimer = setTimeout(hideToast, UNDO_MS);
+    toastSticky = sticky;
+    timeToast();
+}
+
+// The time to press Undo does not run while the mouse or the focus is on the toast.
+let toastSticky = false;
+let mouseOnToast = false;
+
+function timeToast() {
+    const toast = document.getElementById('undo-toast');
+    const held = mouseOnToast || toast.matches(':focus-within');
+    clearTimeout(toastTimer);
+    if (pendingAction) {
+        clearTimeout(pendingAction.timer);
+        if (!held) pendingAction.timer = setTimeout(commitPending, UNDO_MS);
+    }
+    if (!held && !toastSticky && toast.classList.contains('show')) toastTimer = setTimeout(hideToast, UNDO_MS);
+}
+
+function setupToastHold() {
+    const toast = document.getElementById('undo-toast');
+    const mouse = over => e => {
+        if (e.pointerType !== 'mouse' || mouseOnToast === over) return; // a finger leaves no hover to end
+        mouseOnToast = over;
+        timeToast();
+    };
+    // A move, so that a toast that appears under a still mouse is not held by it
+    toast.addEventListener('pointermove', mouse(true));
+    toast.addEventListener('pointerleave', mouse(false));
+    toast.addEventListener('focusin', timeToast);
+    // The focus has not moved on yet when this is told
+    toast.addEventListener('focusout', () => setTimeout(timeToast));
 }
 
 function hideToast() {
     clearTimeout(toastTimer);
     toastUndo = null;
-    document.getElementById('undo-toast').classList.remove('show');
+    mouseOnToast = false;
+    // A hidden toast holds nothing, so neither does its button
+    const toast = document.getElementById('undo-toast');
+    if (toast.contains(document.activeElement)) document.activeElement.blur();
+    toast.classList.remove('show');
     document.getElementById('undo-toast-text').textContent = '';
 }
 
@@ -4292,9 +4327,16 @@ const GO_WAIT_MS = 1500;
 let goPressedAt = 0;
 
 async function handleShortcut(e) {
-    // Not while typing or under a dialog, and never over the browser's own keys.
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || overlays.length
+    // Not while typing, and never over the browser's own keys.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat
             || e.target.closest('input, textarea, select, [contenteditable]')) return;
+    // Undo also answers over a menu or a matrix box, but not from under a dialog.
+    if (e.key === 'z') {
+        const undo = document.getElementById('undo-toast-btn');
+        if (!undo.hidden && !undo.closest('[inert]')) undo.click();
+        return;
+    }
+    if (overlays.length) return;
     const going = Date.now() - goPressedAt < GO_WAIT_MS;
     goPressedAt = 0;
     if (going && GO_KEYS[e.key]) {
@@ -4379,6 +4421,7 @@ function setupEventListeners() {
     
     // A completion still waiting is sent before the page can be closed or suspended.
     document.getElementById('undo-toast-btn').onclick = () => toastUndo?.();
+    setupToastHold();
     window.addEventListener('pagehide', () => commitPending({ keepalive: true }));
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') commitPending({ keepalive: true });
@@ -5369,9 +5412,23 @@ function showTaskContextMenu(e, taskId) {
     bindMenuActions(menuEl, actions);
     menuEl.querySelectorAll('.context-menu-submenu').forEach(submenu => {
         const entry = submenu.parentElement;
+        entry.tabIndex = 0;
+        entry.setAttribute('role', 'button');
+        entry.setAttribute('aria-expanded', 'false');
+        entry.addEventListener('keydown', (e) => {
+            if (e.target !== entry || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            entry.click();
+        });
         entry.addEventListener('click', (click) => {
             if (submenu.contains(click.target)) return;
-            entry.classList.toggle('open');
+            entry.setAttribute('aria-expanded', String(entry.classList.toggle('open')));
+            // One that flies out beside the menu is brought up from under the window's edge.
+            submenu.style.top = '';
+            if (getComputedStyle(submenu).position === 'absolute') {
+                const under = submenu.getBoundingClientRect().bottom - window.innerHeight + 10;
+                if (under > 0) submenu.style.top = `${submenu.offsetTop - under}px`;
+            }
             // The opened entries may have pushed the menu off the screen.
             const overflow = menuEl.getBoundingClientRect().bottom - window.innerHeight + 10;
             if (overflow > 0) menuEl.style.top = `${Math.max(10, menuEl.offsetTop - overflow)}px`;
