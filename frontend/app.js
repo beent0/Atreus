@@ -3290,6 +3290,7 @@ function renderTasksChanged(completedId = null) {
 
 function restoreTask(entry) {
     completing.delete(entry);
+    forgetReviewed([entry.task]);
     if (!state.tasks.some(t => sameTask(t, entry.task))) state.tasks.push(entry.task);
     renderTasksChanged();
 }
@@ -3371,6 +3372,7 @@ function deleteWithUndo({ url, name, covers, project = null, section = null, yea
 function restoreDeleted(entry) {
     const { project, section, removed } = entry;
     deleting.delete(entry);
+    forgetReviewed(removed.tasks);
     state.tasks.push(...removed.tasks.filter(task => !state.tasks.some(t => sameTask(t, task))));
     if (project && !section) state.projects = removed.projects;
     if (section && state.activeProject === project) state.activeProjectSections = removed.sections;
