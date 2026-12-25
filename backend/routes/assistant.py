@@ -353,7 +353,7 @@ def action_date(value: str) -> Optional[str]:
         raise ActionFailed(f"the date must be YYYY-MM-DD, not “{value}”")
 
 # A field in the title would be read back as the task's own, whatever the action says.
-TITLE_FIELD = re.compile(r"\[(?:due|deadline|priority|repeat|repeated|completion|section)::")
+TITLE_FIELD = re.compile(r"\[(?:due|deadline|duration|spent|priority|repeat|repeated|completion|section)::")
 
 def action_task(params: Dict[str, str]):
     task = find_task(get_all_tasks(), params["id"]) if params.get("id") else None
