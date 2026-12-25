@@ -1332,6 +1332,7 @@ function renderActiveView(completedId = null) {
 }
 
 function drawActiveView() {
+    drawLogbook();
     switch (state.activeView) {
         case 'search':
             renderSearch();
@@ -4055,7 +4056,7 @@ function showFormError(id, message) {
 
 // Each opening of a form is a new instance. A save closes only the one it was sent from, and
 // that one cannot be dismissed until the server has answered.
-const forms = Object.fromEntries(['task', 'project', 'span', 'categories', 'plan', 'template']
+const forms = Object.fromEntries(['task', 'project', 'span', 'categories', 'plan', 'template', 'logbook']
     .map(name => [name, { opened: 0, saving: null }]));
 
 function isSaving(name) {
@@ -4181,6 +4182,7 @@ function setupDialogDismissal() {
         task: ['task-modal', dismissTaskModal], project: ['project-modal', dismissProjectModal],
         span: ['span-modal', dismissSpanForm], categories: ['categories-modal', dismissCategories],
         plan: ['plan-modal', dismissYearPlan], template: ['template-modal', dismissTemplateModal],
+        logbook: ['logbook-modal', dismissLogbook],
     };
     Object.values(dialogs).forEach(([id, dismissIt]) => {
         const modal = document.getElementById(id);
@@ -4344,6 +4346,7 @@ function setupEventListeners() {
     setupTouchDragCancels();
     setupReview();
     setupYear();
+    setupLogbook();
     document.addEventListener('keydown', handleShortcut);
     
     // Capacitor's App plugin swallows Android's Back where there is no history, unless the app

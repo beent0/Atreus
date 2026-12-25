@@ -3693,3 +3693,36 @@ body {
 #search-archive { margin-top: 24px; }
 #search-results .task-details,
 #search-archive-results .task-details { min-width: 0; overflow-wrap: anywhere; }
+
+/* The logbook: one quiet line under Today, and the sheet of a day */
+.logbook-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 24px;
+    padding: 8px 6px;
+    background: none;
+    border: 0;
+    color: var(--text-muted);
+    font: 400 14px var(--font-body);
+    text-align: left;
+    cursor: pointer;
+}
+.logbook-line[hidden], #logbook-form [hidden] { display: none; }
+.logbook-line.asking { color: var(--text-secondary); font: 400 17px var(--font-heading); }
+.logbook-line:hover { color: var(--text-primary); background: var(--bg-card-hover); }
+#logbook-line-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logbook-days { display: flex; flex: none; }
+.logbook-days .btn-icon { width: 44px; height: 44px; }
+.logbook-days .btn-icon:disabled { opacity: 0.35; cursor: default; }
+#logbook-modal .modal-header { padding: 12px 12px 12px 24px; gap: 8px; }
+#logbook-modal .modal-header h3 { font-size: 20px; }
+@media (max-width: 576px) { #logbook-modal .modal-header h3 { font-size: 18px; } }
+#logbook-input-text { field-sizing: content; min-height: 84px; max-height: 40vh; resize: vertical; line-height: 1.5; }
+#logbook-form .form-control::placeholder { color: var(--text-muted); opacity: 1; }
+.logbook-done { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.logbook-done h4 { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.logbook-done ul { padding-left: 18px; overflow-wrap: anywhere; }
+#logbook-form .modal-footer .btn { min-height: 44px; }

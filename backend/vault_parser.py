@@ -117,6 +117,12 @@ def get_vault_path() -> str:
 # Year/2027.md is the plan of a year (backend/year_plan.py), not a project.
 YEAR_FOLDER = "Year"
 YEAR_NOTE = re.compile(rf"{YEAR_FOLDER}/[1-9]\d{{3}}")
+# Logbook/2027.md holds the entries of a year (backend/logbook.py), also not a project.
+LOGBOOK_FOLDER = "Logbook"
+LOGBOOK_NOTE = re.compile(rf"{LOGBOOK_FOLDER}/[1-9]\d{{3}}")
+
+def is_project_note(name: str) -> bool:
+    return not (YEAR_NOTE.fullmatch(name) or LOGBOOK_NOTE.fullmatch(name))
 
 def is_hidden(name: str) -> bool:
     return name.startswith(".")
@@ -192,6 +198,8 @@ def check_project_name(name: str) -> None:
         raise InvalidProjectName("Invalid project name")
     if YEAR_NOTE.fullmatch(name):
         raise InvalidProjectName(f"{name} is the plan of a year, not a project")
+    if LOGBOOK_NOTE.fullmatch(name):
+        raise InvalidProjectName(f"{name} is the logbook of a year, not a project")
 
 def project_file(name: str, base: str = None) -> str:
     """Path of a project's Markdown file in the vault, or in `base`."""
@@ -306,7 +314,7 @@ def get_all_tasks() -> List[Dict[str, Any]]:
                     filepath = os.path.join(root, f)
                     # Compute project name relative to vault path
                     project_name = os.path.splitext(os.path.relpath(filepath, vault_path))[0]
-                    if YEAR_NOTE.fullmatch(project_name):
+                    if not is_project_note(project_name):
                         continue
                     try:
                         all_tasks.extend(parse_markdown_file(filepath, project_name))
@@ -331,7 +339,7 @@ def get_projects() -> List[Dict[str, Any]]:
                 filepath = os.path.join(root, f)
                 rel_path = os.path.relpath(filepath, vault_path)
                 project_name = os.path.splitext(rel_path)[0]
-                if YEAR_NOTE.fullmatch(project_name):
+                if not is_project_note(project_name):
                     continue
                 
                 # Check how many tasks are in this project
