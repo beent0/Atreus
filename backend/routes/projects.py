@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from backend.activity_db import log_action
 from backend.checks import IN_VAULT, require_visible_name
+from backend.note import SectionExists
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
     StaleTask, create_project, create_section, delete_project, delete_section, get_project_sections,
@@ -81,6 +82,8 @@ def edit_section(project_name: str, payload: RenameSectionModel):
         log_action("section_renamed", "", f"{payload.old_name} -> {payload.new_name}", project_name)
         trigger_broadcast_sync()
         return {"status": "success"}
+    except SectionExists as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except (HTTPException, StaleTask):
         raise
     except Exception as e:
