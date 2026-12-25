@@ -75,7 +75,7 @@ let rowsHeldUntil = 0; // the others wait for a completed row to go, also throug
 
 function moveRows(draw, completedId = null) {
     if (!motionOn()) {
-        draw();
+        keepFocus(draw);
         return;
     }
     const before = rowsById();
@@ -83,7 +83,7 @@ function moveRows(draw, completedId = null) {
     const paddings = new Map([...before].filter(([id]) => inWindow(boxes.get(id))).map(([id, row]) => [id, getComputedStyle(row).padding]));
     // A sync can redraw the list while a row is still arriving; it carries on in the new one.
     const arriving = new Map([...before].map(([id, row]) => [id, row.getAnimations().find(a => a.id === 'arrive')?.currentTime]));
-    draw();
+    keepFocus(draw);
     const after = rowsById();
     const listed = new Set([...after.values()].map(row => row.dataset.taskId));
     // Undone before its copy had gone.

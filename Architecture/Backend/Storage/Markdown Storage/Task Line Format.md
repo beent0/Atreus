@@ -11,7 +11,7 @@ sources:
 # Task line format
 
 ```text
-- [ ] Title #tag [due:: 2026-06-01 14:30] [priority:: 1] [repeat:: every week] ^a1b2c3
+- [ ] Title #tag [due:: 2026-06-01 14:30] [duration:: 1h30m] [priority:: 1] [repeat:: every week] ^a1b2c3
 ```
 
 No emoji does functional work; one in a title is text.
@@ -22,12 +22,15 @@ No emoji does functional work; one in a title is text.
 | `#tag` | label (all-digit tags stay in the title) | |
 | `[due:: date [time]]` | due | |
 | `[deadline:: date or time]` | hard deadline | |
+| `[duration:: 1h30m]` | time estimate, kept as written. Read only if exactly one such field on the line is hours and minutes (`is_estimate`); any other stays in the title as written. The server writes only an estimate, and keeps the file's when a save does not name the field (an app older than it) | |
 | `[priority:: n]` | priority 1, 2, 3 (none = 4) | |
 | `[repeat:: rule]` | recurrence | |
 | `[completion:: date]` | completion date | |
 | `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if an open one is given a new rule, and removed from exported templates | |
 | `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read. A `]` in the name is written `\]`; older versions wrote it bare, and a bracketed pair such as `[x]` is still read whole | |
 | `^id` | task ID, last on the line | |
+
+An older version does not know `[duration::]`: it shows it in the title and writes it back there, and this version reads it as the field again, wherever it is on the line.
 
 ## Older lines
 Atreus once wrote these fields as emoji. `backend/field_markers.py` converts them, once for each folder ([ADR 3](../../../../docs/adr/0003-bracket-task-fields.md)):
@@ -68,7 +71,7 @@ An older version that logged nothing is not noticed. Its lines then stay text.
 The answer covers every line listed. `POST` sends the lines that were shown; if they differ now, nothing changes and they are shown again, and without an open question it is refused with 409. Before either answer the vault is zipped as `pre_answer_backup_…`, whose record holds `?`, so restoring it asks again. Templates are not in it; a converted one is copied to `templates/.atreus-before-fields/`.
 
 ### When the vault cannot be written
-The server starts, but only reads, also when the stored vault folder is missing: `WriteGuard` answers 503 with the reason to every change except settings, backups and sign-in. A change saved around emoji that are still fields would be overruled by them later. The app shows the reason and a "Try again" button.
+The server starts, but only reads, also when the stored vault folder is missing: `WriteGuard` answers 503 with the reason to every change except settings, backups, sign-in and the calendar feed, which only keeps a token. A change saved around emoji that are still fields would be overruled by them later. The app shows the reason and a "Try again" button.
 
 | Route | Does |
 | --- | --- |

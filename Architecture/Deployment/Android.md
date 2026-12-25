@@ -12,12 +12,15 @@ sources:
   - .github/workflows/release.yml
   - scripts/android-release.gradle
   - scripts/android_deep_link.py
+  - scripts/android_no_backup.py
+  - scripts/android_share.py
+  - scripts/MainActivity.java
   - scripts/release_version.py
 ---
 
 # Android
 
-Capacitor wrapper (`com.bento.atreus`) around `frontend/`. `build-apk.sh` creates the `android/` project (not committed) and syncs the assets and plugins (`npx cap sync`); Gradle or Android Studio builds the APK.
+Capacitor wrapper (`com.bento.atreus`) around `frontend/`. `build-apk.sh` creates the `android/` project (not committed) and syncs the assets and plugins (`npx cap sync`); Gradle or Android Studio builds the APK. The script stops at the first step that fails. It needs JDK 21 (from `JAVA_HOME`, else the `PATH`), as the release workflow uses: Capacitor compiles for 21, and its Gradle cannot run on the newest Java. It refuses any other, and a Java without `javac`. Both builds install the versions in `package-lock.json` with `npm ci`. Building with Gradle also needs the Android SDK, with `ANDROID_HOME` set.
 
 It includes `@capacitor/app`, so the system Back button steps back through the app's history and, from the first screen, sends the app to the background: [[Views]].
 
@@ -26,6 +29,11 @@ The app bundles the frontend, so set the server address in Settings ([[Server Ad
 The server is usually plain `http` on the LAN or tailnet, so `capacitor.config.json` allows cleartext traffic and serves the app from `http://localhost` (an `https` page could not call an `http` server).
 
 `scripts/android_deep_link.py`, run after the sync by the release workflow and `build-apk.sh`, adds the intent filter for `atreus://signed-in`, where Google sign-in ends ([[API#Google]]).
+
+`scripts/android_share.py`, run by the same two builds, lets other apps share a link or text to the app, with `scripts/MainActivity.java` in place of the generated activity ([[Share to Atreus]]). `.gitignore` ignores every folder named `android`, so build sources cannot go in one.
+
+## Backup
+Capacitor's template allows Android to back the app up, which would copy the sign-in token to the cloud or to another phone. `scripts/android_no_backup.py`, run by the same two builds, turns that off: `allowBackup="false"`, and `res/xml/data_extraction_rules.xml` for the move to a new phone, which Android 12 and later decide separately. The rules have no `<cross-platform-transfer>` section (Android 16 QPR2, API 36.1; the build uses 36): it must name an iOS app to hand the data to, and there is none. Everything the app keeps is left behind, so on a new phone set the server address, sign in, and choose the motion setting and what the Year hides again. The tasks and the other settings are on the server. Updating the app over itself keeps everything.
 
 ## Status bar and camera cutout
 The app draws edge to edge. `index.html` sets `viewport-fit=cover`, so Capacitor's SystemBars plugin stops padding the webview and passes the real insets as `--safe-area-inset-*` variables (older WebViews report `env(safe-area-inset-*)` as 0, so those are the fallback). The end of `styles.css` turns them into `--inset-*` variables: the header gradient runs up under the status bar, and the drawer, floating buttons and toast stay clear of the cutout and gesture bar. `capacitor.config.json` keeps the bar icons light (`style: DARK`) for the dark app. The phone header rules in `styles.css` use `!important`, so the inset rules for phones do too. `tests/e2e/test_issue_157_status_bar.py` fakes a status bar the way Capacitor does and measures the header. The insets are 0 on the web, so nothing changes there.

@@ -24,6 +24,9 @@ def _is_past(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> bool:
 def set_completed(task_id: str, completed: bool = None, project: str = None):
     """Ticks or unticks a task, or flips it.
     Returns (the task or None, the next occurrence's date or None)."""
+    saved = vault_parser.find_saved(vault_parser.get_all_tasks(), task_id, project, project)
+    if saved and saved["completed"] == completed:  # sent twice, as after a lost answer
+        return saved, None
     task, next_due = vault_parser.set_completed(task_id, completed, project)
     if task:
         _log("completed" if task["completed"] else "uncompleted", task)
@@ -44,10 +47,11 @@ def archive(project: str, task_id: str):
 @one_writer
 def save(task: Dict[str, Any], loaded_from: str = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from.
-    Returns (the task as saved or None, the next occurrence's date or None)."""
+    Returns (the task as saved, with the ID it has now, or None, the next occurrence's date or None)."""
     task, next_due = dict(task), None
     tasks = vault_parser.get_all_tasks()
     saved = vault_parser.find_saved(tasks, task["id"], task["project"], loaded_from)
+    old_ids = {vault_parser.block_id(t["id"]) for t in tasks if t["project"] == task["project"]}
     action = "edited" if saved else "created"
     if saved and saved["completed"] != task["completed"]:
         action = "completed" if task["completed"] else "uncompleted"
@@ -69,4 +73,10 @@ def save(task: Dict[str, Any], loaded_from: str = None):
         return None, None
     if action != "completed":
         _log(action, task)
+    if saved and saved["project"] != task["project"]:
+        # The note it went to may have used its ID, and then it has a new one.
+        arrived = [t for t in vault_parser.get_all_tasks() if t["project"] == task["project"]
+                   and not t["parent_id"] and vault_parser.block_id(t["id"]) not in old_ids]
+        if len(arrived) == 1:
+            task["id"] = arrived[0]["id"]
     return task, next_due
