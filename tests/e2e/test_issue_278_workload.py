@@ -21,7 +21,7 @@ def opened(open_page, server, view, text=PARENT, **options):
 
 def test_rows_show_a_parents_total_and_today_counts_it_once(open_page, server):
     page = opened(open_page, server, "today")
-    expect(page.locator("#day-planned")).to_have_text("4h planned")  # 1h and 2h30m of its own, not 5h
+    expect(page.locator("#day-planned")).to_have_text("3h30m planned")  # 1h, and 2h30m left on the parent, not 5h
     page.evaluate("switchView('inbox')")
     expect(row(page, "Report").locator(".duration-tag").first).to_contain_text("4h")
     expect(row(page, "Errands").locator(".duration-tag").first).to_contain_text("45m")
