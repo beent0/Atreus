@@ -149,7 +149,8 @@ def test_a_failed_first_load_keeps_the_project_address(page, server):
 def test_a_slow_project_load_does_not_draw_over_the_view_back_opened(page):
     held = []
     page.route("**/sections", lambda route: held.append(route))
-    page.evaluate("switchView('project', 'Areas/Health'); null")
+    # The view waits for the server only while the project's sections are not known.
+    page.evaluate("state.projects.forEach(p => delete p.sections); switchView('project', 'Areas/Health'); null")
     eventually(page, lambda: held)
     page.go_back()
     expect(page.locator("#current-view-title")).to_have_text("Inbox")

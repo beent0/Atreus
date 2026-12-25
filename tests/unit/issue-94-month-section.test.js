@@ -102,7 +102,7 @@ test('a relative day beats a month date, which beats a weekday', () => reads([
 
 test('a section ending in punctuation can be typed', () => {
     for (const [text, section, title] of [
-        ['Pay /done!', 'Done!', 'Pay'], ['Pay /done', 'Done', 'Pay'], ['Pay /done, now', 'Done', 'Pay , now'],
-        ['Pay /phase-1-(old)', 'Phase 1 (old)', 'Pay'], ['Pay /a.b.', 'A.B.', 'Pay'], ['Pay /a.b.!', 'A.B.', 'Pay !'],
+        ['Pay /done!', 'Done!', 'Pay'], ['Pay /done', 'Done', 'Pay'], ['Pay /done, now', 'Done', 'Pay, now'],
+        ['Pay /phase-1-(old)', 'Phase 1 (old)', 'Pay'], ['Pay /a.b.', 'A.B.', 'Pay'], ['Pay /a.b.!', 'A.B.', 'Pay!'],
     ]) assert.deepStrictEqual([parse(text, 'Work').section, parse(text, 'Work').title], [section, title], text);
 });
