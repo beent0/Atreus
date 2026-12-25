@@ -26,6 +26,7 @@ sources:
 | `## Oaths` | `oath` | none; `[quarter:: 1]` to `4` |
 | `## Spans` | `span` | needed |
 
+- A byte order mark is skipped, and is gone once the app writes the note.
 - One day is written once. `->` is read as `→`. A span lasts at most 366 days.
 - A span is in the note of the year it starts in. `get_year` also reads the year before, for what runs over New Year.
 - A line it cannot read, a day that does not exist included, is left alone and not shown. So are checkboxes, other headings and lines indented under an item, which move and are deleted with it.
