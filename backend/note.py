@@ -108,6 +108,13 @@ def section_tag(name: str) -> str:
     escaped = name.replace("]", "\\]")
     return f"[section:: {escaped}]"
 
+# The values of a duration field that Atreus reads: 30m, 2h, 1h30m, 1.5 hours.
+ESTIMATE = re.compile(r"(?=\d)(?:\d+(?:\.\d+)?(?:h|\s*(?:hrs?|hours?)))?\s*(?:\d+(?:m|\s*(?:mins?|minutes?)))?", re.I)
+DURATION_FIELD = re.compile(r"\[duration::([^\]]*)\]")
+
+def is_estimate(value: str) -> bool:
+    return bool(ESTIMATE.fullmatch(value) and re.search(r"[1-9]", value))
+
 def task_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
@@ -145,6 +152,10 @@ def task_line(task: Dict[str, Any]) -> str:
             value += f" {time}"
         due = f" [due:: {value}]"
         
+    # Time estimate
+    length = (task.get("duration") or "").strip()
+    length = f" [duration:: {length}]" if is_estimate(length) else ""
+
     # Completion
     comp = ""
     if task.get("completed") and task.get("completion_date"):
@@ -159,7 +170,7 @@ def task_line(task: Dict[str, Any]) -> str:
     if section not in ("Default", "Tasks"):
         sec = f" {section_tag(section)}"
         
-    return one_line(f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{prio}{rec}{comp}{past}{sec} ^{task['id']}")
+    return one_line(f"{indent}{checkbox} {title}{tag_suffix}{due}{dead}{length}{prio}{rec}{comp}{past}{sec} ^{task['id']}")
 
 def id_on(line: str) -> Optional[str]:
     """The block ID a line ends with, or None."""
@@ -209,6 +220,13 @@ def read_task_line(line: str) -> Dict[str, Any]:
     except ValueError:
         pass
     recurring = take("repeat") or None
+    # Read only when one field is an estimate. Any other was written by hand and stays in the title.
+    duration = None
+    estimates = [m for m in DURATION_FIELD.finditer(text) if is_estimate(m[1].strip())]
+    if len(estimates) == 1:
+        match = estimates[0]
+        duration = match[1].strip()
+        text = text[:match.start()].strip() + " " + text[match.end():].strip()
 
     labels, title = [], []
     for word in text.split():
@@ -220,7 +238,7 @@ def read_task_line(line: str) -> Dict[str, Any]:
     return {"id": task_id, "title": " ".join(title), "completed": completed, "priority": priority,
             "due_date": due_date, "due_time": due_time, "deadline": deadline,
             "is_deadline": bool(deadline), "recurring": recurring, "repeated": repeated,
-            "completion_date": completion_date, "labels": labels, "project": None, "section": section}
+            "completion_date": completion_date, "duration": duration, "labels": labels, "project": None, "section": section}
 
 def comment_text(line: str) -> str:
     """A comment without its indentation and bullet."""
