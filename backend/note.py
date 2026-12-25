@@ -112,6 +112,8 @@ def section_tag(name: str) -> str:
 ESTIMATE = re.compile(r"(?=\d)(?:\d+(?:\.\d+)?(?:h|\s*(?:hrs?|hours?)))?\s*(?:\d+(?:m|\s*(?:mins?|minutes?)))?", re.I)
 DURATION_FIELD = re.compile(r"\[duration::([^\]]*)\]")
 SPENT_FIELD = re.compile(r"\[spent::([^\]]*)\]")
+# The field with the space before it, to take it off a line that is copied.
+SPENT_FIELD_AND_SPACE = re.compile(r"\s*" + SPENT_FIELD.pattern)
 
 def is_estimate(value: str) -> bool:
     return bool(ESTIMATE.fullmatch(value) and re.search(r"[1-9]", value))
@@ -525,13 +527,14 @@ class Note:
                 for i, line in enumerate(children)]
 
     def duplicate(self, task_id: str) -> Optional[str]:
-        """Copies a task's block below it under new IDs. Returns the copy's ID, or None."""
+        """Copies a task's block below it under new IDs, without the time of its archived
+        subtasks. Returns the copy's ID, or None."""
         found = self._find(task_id)
         if not found:
             return None
         block = self.lines[slice(*found)]
         fenced = fenced_lines(block)
-        copy = [re.sub(r"\^\S+\s*$", lambda _: f"^{generate_block_id()}", line)
+        copy = [re.sub(r"\^\S+\s*$", lambda _: f"^{generate_block_id()}", SPENT_FIELD_AND_SPACE.sub("", line))
                 if i not in fenced and is_checkbox(line) else line for i, line in enumerate(block)]
         self.lines[found[1]:found[1]] = copy
         return id_on(copy[0])

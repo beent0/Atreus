@@ -1296,8 +1296,10 @@ function renderDayStatus() {
     // Runes spell something true: without the server the day's state is unknown.
     const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
-    const time = timeOfTasks(tasksForTime());
-    const minutes = state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today)
+    const tasks = tasksForTime();
+    const time = timeOfTasks(tasks);
+    // Each task on the day Workload counts it on.
+    const minutes = tasks.filter(t => !t.completed && (plannedDay(t, tasks) || '9999') <= today)
         .reduce((sum, task) => sum + time.left(task), 0); // a parent and its subtasks count once
     const length = minutes ? formatDuration(minutes) : '';
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
@@ -3810,9 +3812,12 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
 }
 
 // The form can be opened before the projects have come: then it offers those that are known of.
+// The Inbox is offered without an Inbox.md too: saving a task there makes the note.
 function fillProjectSelect(chosen) {
-    const names = state.projects.length ? state.projects.map(p => p.name)
-        : [...new Set(['Inbox', ...state.tasks.map(t => t.project), ...(chosen ? [chosen] : [])])];
+    const listed = state.projects.map(p => p.name);
+    const names = listed.includes('Inbox') ? listed
+        : [...new Set(['Inbox', ...(listed.length ? listed
+            : [...state.tasks.map(t => t.project), ...(chosen ? [chosen] : [])])])];
     document.getElementById('task-input-project').replaceChildren(
         ...names.map(name => new Option(name, name, false, name === chosen)));
 }

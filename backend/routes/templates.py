@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.activity_db import log_action
 from backend.checks import require_visible_name
+from backend.note import SPENT_FIELD_AND_SPACE
 from backend.paths import templates_folder
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import _walk_visible, fenced_lines, one_writer, project_file, write_atomic
@@ -49,6 +50,8 @@ def export_template(data: Dict[str, str]):
             # Reset checks from - [x] to - [ ]
             cleaned = re.sub(r"-\s*\[[xX]\]", "- [ ]", cleaned)
             cleaned = re.sub(r"\s*\[repeated::[^\]]*\]", "", cleaned)
+            # The new project's subtasks have taken no time yet
+            cleaned = SPENT_FIELD_AND_SPACE.sub("", cleaned)
             # Remove completion date strings
             cleaned = re.sub(r"\s*\[completion::[^\]]*\]", "", cleaned)
             
