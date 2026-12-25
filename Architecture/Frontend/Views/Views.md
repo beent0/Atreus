@@ -15,6 +15,7 @@ sources:
 | View | Renderer |
 | --- | --- |
 | Inbox, Today, project | `renderTasksList` |
+| Search | `renderSearch` ([[#Search]]) |
 | Upcoming | `renderUpcomingTimeline` |
 | Calendar | `renderCalendar` |
 | Year | `renderYear` in `year.js` ([[Year]]) |
@@ -26,7 +27,7 @@ sources:
 | Backups | `fetchBackups`, `renderBackups` |
 | Settings | `populateSettingsForm` |
 
-Lists (Inbox, Today, project, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu. On a phone the Priority Matrix's 2x2 leaves them out until a box is opened ([[View Rules#Matrix on a phone]]).
+Lists (Inbox, Today, project, Search, Upcoming, Priority Matrix and the phone calendar's day list) end each row with the same two buttons, added by `bindTaskItem`: Reschedule and More actions, which opens the task menu. A tap on the title edits. Deleting is in the menu. On a phone the Priority Matrix's 2x2 leaves them out until a box is opened ([[View Rules#Matrix on a phone]]).
 
 Rows show the date, time, deadline and time estimate as chips (`dateTags`; the form has it under More options). A row names its project only when it is not the Inbox (`projectTag`; the archive still names it). A list headed by a day (Today's, a day in Upcoming, the phone calendar's day list) does not repeat that date. In Upcoming each day runs by time (`timeOfDay`) and Overdue by date, then time.
 
@@ -56,6 +57,11 @@ Opened only by hand, from the drawer or `g r`. It shows one task at a time, in t
 - Nothing is stored. The pass lasts until the page is closed or the day changes, and leaving the view and coming back goes on with it.
 - At the end a line counts what was done, without what was undone or not saved (`reviewSummary`), and Review again starts over.
 - The keyboard stays on the pressed button for the next task, and goes to Review again after the last. After a press of the mouse or a finger the focus is dropped.
+
+## Search
+The Search button beside Add Task in the sidebar and drawer, or `s`. It looks through the open tasks already loaded (`state.tasks`) as the text is typed, so nothing more is asked of the server. A task matches when the text is within its title, a comment, a label (with or without `#`) or its project's name (`matchesSearch`). Case, Latin and Greek accents, their composition and the Greek final sigma make no difference (`searchForm`). Each of the two lists draws its first 100 matches and says how many more there are. The results are the list's rows (`taskRow`), in the order chosen in Settings, subtasks not indented. Completed tasks still in their file are not listed.
+
+"Include archived" adds the matching archived tasks under their own heading, with the Archive view's rows and Unarchive button (`drawArchiveRows`). The archive is fetched when the box is checked and at each redraw while it is. The archive view's own search box uses the same `matchesSearch`. The text and the box are kept until the page is reloaded.
 
 ## Focus timer
 The task menu's Focus timer, on any task not completed, starts 25 minutes (`startFocusTimer`). A bar under the header (`#focus-timer`) shows the task's title and the time left, with 5 minutes less or more (less stops at one minute), Pause, Complete task and Stop. It is part of the layout, not floating, so it covers no toast or button; on a narrow screen its buttons take a second line. At zero it says "Time is up" and stays until stopped, completed or given more time. Nothing sounds or notifies.

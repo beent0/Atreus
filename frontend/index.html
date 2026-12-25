@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=59">
+    <link rel="stylesheet" href="styles.css?v=61">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -31,9 +31,15 @@
             </div>
 
             <!-- Quick Add Button -->
-            <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
-                <i class="fa-solid fa-plus"></i> Add Task
-            </button>
+            <div class="sidebar-actions">
+                <button type="button" class="nav-item" data-view="search" id="nav-search" aria-keyshortcuts="s" title="Shortcut: s">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>Search</span>
+                </button>
+                <button class="btn btn-quick-add" id="sidebar-quick-add-btn" aria-keyshortcuts="n" title="Shortcut: n">
+                    <i class="fa-solid fa-plus"></i> Add Task
+                </button>
+            </div>
 
             <!-- Navigation Links -->
             <nav class="sidebar-nav">
@@ -208,6 +214,21 @@
                     <div class="tasks-container" id="tasks-list-content">
                         <!-- Loaded dynamically via JS -->
                     </div>
+                </div>
+
+                <!-- SEARCH VIEW -->
+                <div class="view-content" id="view-search">
+                    <div class="search-bar">
+                        <input type="search" id="search-input" class="form-control" placeholder="Search all tasks..." aria-label="Search all tasks" autocomplete="off">
+                        <label class="search-option"><input type="checkbox" id="search-archived"> Include archived</label>
+                    </div>
+                    <p class="search-status" id="search-status" role="status"></p>
+                    <div class="tasks-flow" id="search-results"></div>
+                    <section id="search-archive" aria-labelledby="search-archive-title" hidden>
+                        <h3 class="section-block-title" id="search-archive-title">Archived</h3>
+                        <p class="search-status" id="search-archive-status" role="status"></p>
+                        <div class="tasks-flow" id="search-archive-results"></div>
+                    </section>
                 </div>
 
                 <!-- 2. UPCOMING VIEW -->
@@ -1017,8 +1038,8 @@
 
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
-    <script src="auth.js?v=14"></script>
-    <script src="app.js?v=77"></script>
+    <script src="auth.js?v=15"></script>
+    <script src="app.js?v=78"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
