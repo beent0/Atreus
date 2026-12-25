@@ -4234,7 +4234,7 @@ function isSaving(name) {
 
 function newForm(name) {
     forms[name].opened++;
-    forms[name].newId = null;
+    forms[name].newId = forms[name].firstSent = null;
     document.querySelector(`#${name}-form [type="submit"]`).disabled = false;
 }
 
@@ -4710,6 +4710,9 @@ function setupEventListeners() {
         const opened = activeEditingTask;
         const parent = subtaskParent;
         const added = !opened;
+        // Sent again, the server keeps what was added elsewhere to the one the first send made (#312).
+        const firstSent = added ? forms.task.firstSent : null;
+        if (added) forms.task.firstSent ||= taskPayload;
         const finishSaving = startSaving('task');
         
         await finishDeletions();
@@ -4735,7 +4738,8 @@ function setupEventListeners() {
         }
         const sent = sendChange(parent
             ? `/tasks/${encodeURIComponent(parent.project)}/${parent.id}/subtasks` : '/tasks',
-            parent ? taskPayload : { ...taskPayload, loaded });
+            parent ? { ...taskPayload, first_sent: firstSent }
+                : { ...taskPayload, loaded, first_sent: firstSent });
         saving = sent;
         const result = await sent;
         if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);

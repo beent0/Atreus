@@ -49,13 +49,13 @@ def archive(project: str, task_id: str):
 
 
 @one_writer
-def add_subtask(project: str, parent_id: str, task: Dict[str, Any]):
+def add_subtask(project: str, parent_id: str, task: Dict[str, Any], first_sent: Dict[str, Any] = None):
     """Creates a task under another. Returns it as saved."""
     again = vault_parser.find_saved(vault_parser.get_all_tasks(), task["id"], project, None)
     if again and vault_parser.block_id(again["parent_id"] or "") == vault_parser.block_id(parent_id):
         # Sent again after a lost answer: the form keeps its ID
         kept = {field: again[field] for field in ("parent_id", "section", "indent_level", "completed")}
-        return save({**task, "project": project, **kept})[0]
+        return save({**task, "project": project, **kept}, first_sent=first_sent)[0]
     added = vault_parser.add_subtask(project, parent_id, task)
     _log("created", added)
     return added
@@ -63,10 +63,11 @@ def add_subtask(project: str, parent_id: str, task: Dict[str, Any]):
 
 @one_writer
 def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False,
-         loaded: Dict[str, Any] = None):
+         loaded: Dict[str, Any] = None, first_sent: Dict[str, Any] = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from,
     and `old_rule` says that the repeat rule sent is the one it read. `loaded` is the client's copy
     from before its change: a field it sends as it was there keeps what the note says now.
+    `first_sent` does the same for a new task sent again, where the first send arrived.
     Returns (the task as saved, with the ID it has now, or None, the next occurrence's date or None)."""
     task, next_due = dict(task), None
     tasks = vault_parser.get_all_tasks()
@@ -75,6 +76,8 @@ def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False,
     if loaded and not saved:  # creating it would undo its completion or delete
         raise Gone("it is no longer there")
     action = "edited" if saved else "created"
+    if saved and first_sent:  # if the first send never arrived, this one creates the task
+        loaded = first_sent
     if loaded:
         task.update({field: saved[field] for field in task.keys() & saved.keys() & loaded.keys() - {"id", "project"}
                      if task[field] == loaded[field]})

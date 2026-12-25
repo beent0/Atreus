@@ -18,7 +18,7 @@ sources:
 | `POST /api/tasks` | Create or update (upsert by `id`; the client generates it). Answers with the `task`; its `id` is a new one if the note it moved to already used the old one |
 | `POST /api/tasks/{id}/toggle` | Set completion to `?completed=`, or flip it without the parameter, as an older app does. A task already so is left as it is |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
-| `POST /api/tasks/{project}/{id}/subtasks` | Create an open task under this one; the body is a task, whose `project`, `section`, `parent_id`, `completed` and `spent` are not used. Answers with the `task`, its `id` a new one if the note used the sent one. 404 if the parent is no longer in that note, 409 if it is completed ([[Markdown Storage#Behaviour]]) |
+| `POST /api/tasks/{project}/{id}/subtasks` | Create an open task under this one; the body is a task, whose `project`, `section`, `parent_id`, `completed` and `spent` are not used when it is created. One already under that parent with the sent `id` is saved instead (`first_sent`, [[#Task service]]). Answers with the `task`, its `id` a new one if the note used the sent one. 404 if the parent is no longer in that note, 409 if it is completed ([[Markdown Storage#Behaviour]]) |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs and without `[spent::]`; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
 | `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on the task above it that has an estimate ([[View Rules#Parents and subtasks]]). A subtask of a repeating task is only ticked ([[#Recurring tasks]]) |
 | `POST /api/tasks/{project}/{id}/unarchive` | Restore as incomplete |
@@ -42,6 +42,7 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 `save`, behind `POST /api/tasks`, compares what is sent with the task in the vault:
 
 - `loaded`, if sent, is the app's copy from before its change. Each field sent as it is there (the comments as one list) keeps what the note says now; `id` and `project` are taken as sent. An older app does not send it, and its whole copy is written.
+- `first_sent`, if sent, is a new task as the app first sent it, on this route and the subtask one: that send got no answer, and this is the form's next Save. Where the task is there, it is used as `loaded` is, so what was added elsewhere since stays (#312). Where it is not, the task is created. An older app does not send it, and its whole form is written.
 - With `loaded`, a task that no note holds any more (completed and archived, or deleted) is not created again: 404, "it is no longer there". The edit form leaves `loaded` out after "Save it anyway?", which creates it.
 - Open to completed: it is ticked and logged first, as toggle does, then the other edits are saved, so the log has the title and project from before them. The next occurrence is made from the task as it was in the vault, without those edits.
 - Completed to completed: the completion date is the one sent, else the saved one, else today.
