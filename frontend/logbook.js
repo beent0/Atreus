@@ -68,6 +68,13 @@ function keepDraft(day, draft) {
 
 const sameDraft = (a, b) => a?.entry === b?.entry && a?.was === b?.was;
 
+// Asked before leaving the server, which drops the drafts. False keeps the user where they are.
+function mayForgetLogbookDrafts() {
+    const unkept = logbookDay && !keepTyped(); // the open sheet's, which no draft could hold
+    const unsent = unkept || Object.values(logbookDrafts()).some(draft => draft.entry);
+    return !unsent || confirm('Your logbook has an unsent entry, which will be lost. Continue?');
+}
+
 // On leaving the server, so that nothing typed is saved to another one.
 function forgetLogbookDrafts() {
     logbookWas = null; // or a sheet still open keeps its text again as the page reloads

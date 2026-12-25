@@ -4790,6 +4790,7 @@ function setupEventListeners() {
                     : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
+            if (!mayForgetLogbookDrafts()) return;
             localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
             writeFocusTimer(null); // its task is the old server's
