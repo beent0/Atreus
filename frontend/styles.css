@@ -1045,6 +1045,9 @@ body {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    /* A long link wraps inside the row */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .task-title {

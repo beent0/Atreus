@@ -58,7 +58,7 @@ If the connection is lost instead, the page says that the restore may have stopp
 | Route | Does |
 | --- | --- |
 | `GET /api/templates` | List templates, those of nested projects (`Uni/Maths`) included, hidden files and folders not |
-| `POST /api/templates/export` | Copy a project file to `templates/`, removing block IDs, checks and completion dates outside fenced code blocks |
+| `POST /api/templates/export` | Copy a project file to `templates/`, removing block IDs, checks, completion dates, `[repeated::]` and `[spent::]` outside fenced code blocks |
 | `POST /api/templates/import` | Copy a template to a new `{project}.md`, then assign new block IDs; 409 if the project already exists |
 
 In the app, "Save Template" on a project exports it. The new project form offers "Start from a template" once `GET /api/templates` lists one, which opens `#template-modal` with the typed name; a refusal stays in the form. A template can only start a new project.

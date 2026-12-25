@@ -14,7 +14,7 @@ sources:
 
 # Share to Atreus
 
-Sharing a link or text from another phone app opens the add form filled in, for the Inbox with no due date. Nothing is saved until the user saves.
+Sharing a link or text from another phone app opens the add form filled in, for the Inbox with no due date. The form offers the Inbox also in a vault without `Inbox.md`, which saving makes (`fillProjectSelect`). Nothing is saved until the user saves.
 
 ## The task
 `sharedTask` makes one title line from the shared title, text and link, each once. Words past 500 characters are left out of the title, which keeps the first link whole, and the full text becomes the task's comment; no link is cut in two. A text past 20,000 characters is cut there, keeping the links after it, and a toast says so. The title goes into the field as a value, never as HTML. [[Quick Add Syntax]] is off for that form: nothing is read from the title, also after the user edits it, and the chips are hidden. The task line still reads a `#word` as a label, as for any title ([[Task Line Format]]).
