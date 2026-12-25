@@ -4684,6 +4684,7 @@ function setupEventListeners() {
             localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
             writeFocusTimer(null); // its task is the old server's
+            forgetLogbookDrafts();
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;

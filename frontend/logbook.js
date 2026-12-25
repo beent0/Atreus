@@ -68,6 +68,12 @@ function keepDraft(day, draft) {
 
 const sameDraft = (a, b) => a?.entry === b?.entry && a?.was === b?.was;
 
+// On leaving the server, so that nothing typed is saved to another one.
+function forgetLogbookDrafts() {
+    logbookWas = null; // or a sheet still open keeps its text again as the page reloads
+    localStorage.removeItem(DRAFTS_KEY);
+}
+
 // The server's {day, text, done}, or {error} with why there is none. Without `done` it is quick
 // to answer, however many tasks there are. `unsupported` is a server that has no logbook.
 async function readLogbookDay(day, { done = true } = {}) {
