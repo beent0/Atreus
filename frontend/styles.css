@@ -3318,11 +3318,13 @@ body {
 .year-feat.empty { background: none; border-style: dashed; border-color: var(--border-hover); color: var(--text-muted); }
 .year-feat-label { color: var(--text-muted); font-size: 12px; }
 .year-feat:not(.empty) .year-feat-label { color: var(--cat); }
-.year-feat-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.year-feat-name { font-weight: 600; overflow-wrap: anywhere; }
+/* A name has the whole width, under its months or quarter, and as many lines as it needs. */
+.year-feat:not(.empty) { grid-template-columns: minmax(0, 1fr); }
 .year-feat.empty .year-feat-name { font-weight: 400; }
 .year-feat-date { grid-column: 1 / -1; color: var(--text-secondary); font-size: 12px; }
 .deed .year-feat { grid-template-columns: minmax(0, 1fr); }
-.deed .year-feat:not(.empty) .year-feat-name { font: 400 19px var(--font-heading); white-space: normal; }
+.deed .year-feat:not(.empty) .year-feat-name { font: 400 19px var(--font-heading); }
 
 .year-grid { display: flex; flex: 1; flex-direction: column; }
 .year-row { display: flex; flex: 1 0 auto; border-bottom: 1px solid var(--border-color); }
@@ -3460,6 +3462,8 @@ body {
     .year-feats { order: 1; }
     .month-open .year-feats, .month-open #year-add { display: none; }
     .month-open .year-month-tip { display: block; }
+    /* Back has a line to itself, so that the arrows stay on either side of the month. */
+    .month-open #year-back { margin-right: 100%; }
     .year-toolbar .btn-icon, .year-category { min-width: 44px; min-height: 44px; }
     .year-categories { order: 1; width: 100%; margin: 0; }
     #year-categories { flex: 1; }

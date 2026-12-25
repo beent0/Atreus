@@ -2,8 +2,8 @@
 // The native input stays and holds the ISO value the app reads; a text box shows it, and a
 // button still opens the native picker.
 
-// '' for nothing typed, null for what is no date. A missing year is this one.
-function parseDateText(text) {
+// '' for nothing typed, null for what is no date. A missing year is `shown`, else this one.
+function parseDateText(text, shown) {
     const typed = text.trim();
     if (!typed) return '';
     // A pasted 2026-04-07 means what it says
@@ -13,7 +13,7 @@ function parseDateText(text) {
         || typed.match(/^(\d{2})(\d{2})(\d{4}|\d{2})?$/);
     if (!parts) return null;
     const [, day, month, year] = parts;
-    const full = !year ? new Date().getFullYear() : year.length === 2 ? 2000 + Number(year) : Number(year);
+    const full = !year ? Number(shown) || new Date().getFullYear() : year.length === 2 ? 2000 + Number(year) : Number(year);
     const date = new Date(full, month - 1, day);
     if (date.getMonth() !== month - 1 || date.getDate() !== Number(day)) return null;
     return `${full}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -72,7 +72,8 @@ function enhanceDateField(input) {
     // What is typed reaches the native input at once, without events: closing the form asks
     // about it, and a button never acts on the value it replaced
     const read = () => {
-        let value = (isTime ? parseTimeText : parseDateText)(text.value);
+        // A field of one year, as in the Year, says which in `data-year`
+        let value = isTime ? parseTimeText(text.value) : parseDateText(text.value, input.dataset.year);
         let refused = value === null ? (isTime ? 'Type the time as hh:mm, on a 24h clock' : 'Type the date as dd/mm/yyyy') : '';
         const [min, max] = [input.min, input.max];
         if (value && ((min && value < min) || (max && value > max))) {

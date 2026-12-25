@@ -11,6 +11,7 @@ router = APIRouter()
 
 class YearItemModel(BaseModel):
     id: Optional[str] = None  # none for a new one
+    new_id: Optional[str] = None  # what a new one is to be called, the same when it is sent again
     year: int  # the note it is in, or for a new one the year on screen
     kind: str
     title: str

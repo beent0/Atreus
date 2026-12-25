@@ -16,9 +16,9 @@ All twelve months of one year on one screen, for planning life before work. The 
 `renderYear` draws what is known (`drawYear`) and asks the server again (`refreshYear`), at every sync. `drawYear` does nothing when what it would show has not changed, and otherwise keeps the focus where it was ([[Frontend#Keyboard and screen readers]]). Only the answer to the last question is used (`yearAsked`), and `refreshYear` is done when that one is in. How days fall into rows, weeks and lanes is worked out in `js/year-layout.js`, without the page.
 
 ## On screen
-- **The strip** (`drawYearFeats`): the Great Deed, a Raid for each pair of months and an Oath for each quarter, with an empty place until one is named. A dated Raid counts for the pair its first day is in, and a pair can hold more than one.
+- **The strip** (`drawYearFeats`): the Great Deed, a Raid for each pair of months and an Oath for each quarter, with an empty place until one is named. A name is shown whole, under its months or quarter. A dated Raid counts for the pair its first day is in, and a pair can hold more than one.
 - **Grid** (wider screens): one row for each month, days under their weekdays (`monthRow`, 37 columns). It follows `week_start`.
-- **Phone**: an overview of twelve small months, colours only, with the strip under it. A tap opens a month as weeks. Bars there are 34px high, less than the usual 44px, so that a month with overlaps still fits. The open month is an overlay, so Back returns to the overview ([[Views#Routes and Back]]).
+- **Phone**: an overview of twelve small months, colours only, with the strip under it. A tap opens a month as weeks, with Back on a line above the month and its arrows. Bars there are 34px high, less than the usual 44px, so that a month with overlaps still fits. The open month is an overlay, so Back returns to the overview ([[Views#Routes and Back]]).
 - **Lanes** (`layoutRow`): spans that share days stack, three at most. The rest are counted as "+2", which opens a sheet with everything in those days.
 - **Deadlines**: a red corner on the day of an open task's hard deadline (`deadlineDay`). It opens the task, or the sheet when there are several. Ordinary due dates are not shown.
 - **Categories**: a press on one hides its spans. Which are hidden is kept in the browser (`atreus_year_hidden`). The strip always shows everything.
@@ -26,7 +26,9 @@ All twelve months of one year on one screen, for planning life before work. The 
 
 ## Changing
 - A mouse drags over days to add a span; a click is one day. A finger scrolls, so it taps the first day, then the last, also across months (`yearPick`).
-- The form (`openSpanForm`) is shared by all four kinds. A span can become a Raid or the Great Deed; an Oath stays one. A second Great Deed is not offered, and the server refuses it.
+- A day typed without a year is in the year on screen, or in the year of the day the field already holds; the last day follows the first's year (`data-year`, [[Frontend]]).
+- The form (`openSpanForm`) is shared by all four kinds. A span can become a Raid or the Great Deed; an Oath stays one. A second Great Deed is not offered, and the server refuses it; saving a Great Deed first sends a deletion still waiting for Undo.
+- A new item is sent with an ID of its own (`new_id`), kept while the form or the plan's row is there. If the server saved it and the answer was lost, saving again changes it (`save_item`).
 - Deleting does not ask first, but waits for Undo like a task's (`deleteWithUndo` with `yearItem`, [[View Rules#Deleting and Undo]]). Saving does not check whether the item was changed elsewhere meanwhile.
 - "Make it a repeating task" fills the task form from an Oath. The two are not linked.
 
