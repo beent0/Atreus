@@ -25,6 +25,7 @@ class TaskModel(BaseModel):
     deadline: Optional[str] = None
     is_deadline: Optional[bool] = False
     recurring: Optional[str] = None
+    duration: Optional[str] = None
     completion_date: Optional[str] = None
     labels: List[str] = []
     project: str
@@ -45,7 +46,10 @@ def list_tasks():
 def upsert_task(task: TaskModel):
     require_project_name(task.project)
     try:
-        saved, next_due = task_service.save(task.dict(), task.loaded_from)
+        sent = task.dict()
+        if "duration" not in task.__fields_set__:  # an older app: the file's own stays
+            del sent["duration"]
+        saved, next_due = task_service.save(sent, task.loaded_from)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()

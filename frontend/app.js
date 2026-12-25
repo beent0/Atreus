@@ -578,6 +578,31 @@ function dateNamed(text) {
     return null;
 }
 
+// A length of time: 30m, 2h, 1h30m, 1.5 hours. A single letter takes no space, as "5 m" is metres.
+const HOURS = '(\\d+(?:\\.\\d+)?)(?:h|\\s*(?:hrs?|hours?))';
+const MINUTES = '(\\d+)(?:m|\\s*(?:mins?|minutes?))';
+const DURATION = new RegExp(`^(?=\\d)(?:${HOURS})?\\s*(?:${MINUTES})?$`, 'i');
+// Quick add reads one only after "~", in lowercase, so "for 500m" and "~2M" stay text.
+const QUICK_DURATION = '~(\\d+(?:\\.\\d+)?h(?:\\d+m)?|\\d+m)';
+
+// The minutes a written length is, or 0 when Atreus cannot tell.
+function durationMinutes(text) {
+    const [, hours = 0, minutes = 0] = (text || '').trim().match(DURATION) || [];
+    return Math.round(Number(hours) * 60 + Number(minutes));
+}
+
+function formatDuration(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return `${hours ? `${hours}h` : ''}${rest || !hours ? `${rest}m` : ''}`;
+}
+
+// What the tasks' estimates add up to, or '' when none has one.
+function totalDuration(tasks) {
+    const minutes = tasks.reduce((sum, task) => sum + durationMinutes(task.duration), 0);
+    return minutes ? formatDuration(minutes) : '';
+}
+
 // `keep` names the fields not to read: their words stay in the title.
 function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     let title = text;
@@ -670,6 +695,15 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
         }
     }
 
+    // 7. A time estimate (~30m)
+    let duration = null;
+    const lasting = !keep.has('duration') && title.match(quickAddWord(QUICK_DURATION, 'u'));
+    const minutes = lasting ? durationMinutes(lasting[1]) : 0;
+    if (minutes && minutes <= 24 * 60) {
+        cut(lasting);
+        duration = formatDuration(minutes);
+    }
+
     return {
         title: title.replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]).replace(/\s+/g, ' ').trim(),
         priority,
@@ -680,6 +714,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
         recurring,
         labels,
         ...(section && { section }),
+        ...(duration && { duration }),
         ...(project && { project }),
     };
 }
@@ -693,7 +728,7 @@ function applyQuickAdd(form, keep = new Set()) {
     const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
     if (!hasWords(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
-    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'project', 'section']) {
+    for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'duration', 'project', 'section']) {
         if (parsed[field]) result[field] = parsed[field];
     }
     // A section is its project's, and does not go along to another
@@ -721,6 +756,7 @@ function quickAddPreview(form, keep = new Set()) {
         parsed.is_deadline && `Deadline ${day(parsed.deadline_date)}`,
         parsed.priority && `Priority ${parsed.priority}`,
         parsed.recurring,
+        parsed.duration,
         parsed.project && `#${parsed.project}`,
         parsed.section && `/${parsed.section}`,
         ...parsed.labels.map(label => `@${label}`),
@@ -1121,7 +1157,10 @@ function renderDayStatus() {
     // Runes spell something true: without the server the day's state is unknown.
     const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
+    const length = totalDuration(state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today));
     document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
+    // Beside the title, not in the subtitle, which a phone would wrap over the ridge.
+    document.getElementById('day-planned').textContent = !state.offline && length ? `${length} planned` : '';
     // Written only on change, so a screen reader is not told again at every sync.
     const gloss = document.getElementById('rune-gloss');
     if (gloss.textContent !== phrase) {
@@ -1664,7 +1703,16 @@ function dateTags(task, impliedDate = null) {
         `;
     }
     
-    return tags + deadlineTag(task);
+    return tags + deadlineTag(task) + durationTag(task);
+}
+
+function durationTag(task) {
+    if (!task.duration) return '';
+    return `
+        <span class="task-tag duration-tag">
+            <i class="fa-solid fa-hourglass-half" role="img" aria-label="Time estimate" title="Time estimate"></i> ${escapeHtml(task.duration)}
+        </span>
+    `;
 }
 
 function deadlineTag(task) {
@@ -2368,6 +2416,8 @@ async function renderAnalytics() {
                 `;
             }
             
+            tagsHtml += durationTag(task);
+            
             // Completion Date Tag
             if (task.completion_date) {
                 tagsHtml += `
@@ -2796,7 +2846,7 @@ function renderPriorityMatrix() {
                     </span>
                 `;
             }
-            tagsHtml += deadlineTag(task);
+            tagsHtml += deadlineTag(task) + durationTag(task);
             // A phone's box has no chips, so the title itself says it.
             const moment = deadlineMoment(task);
             const late = isOverdue(task.due_date) || (moment && moment < new Date());
@@ -3344,6 +3394,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     document.getElementById('task-input-priority').value = '4';
     document.getElementById('task-input-recurring').value = '';
+    document.getElementById('task-input-duration').value = '';
     document.getElementById('task-input-labels').value = '';
     
     // Hide comment editor block for new tasks
@@ -3375,6 +3426,7 @@ const TASK_FORM_FIELDS = {
     is_deadline: 'task-input-is-deadline',
     deadline_date: 'task-input-deadline-date',
     recurring: 'task-input-recurring',
+    duration: 'task-input-duration',
     labels: 'task-input-labels',
     project: 'task-input-project',
     section: 'task-input-section',
@@ -3456,7 +3508,7 @@ function quickAddIntoForm() {
     if (result.project !== form.project) quickAddKept.add('project');
     quickAddTitle = result.title;
     // Do not fold away a value the typed words just filled in.
-    if (['due_time', 'is_deadline', 'recurring', 'labels'].some(field => result[field] !== form[field])) {
+    if (['due_time', 'is_deadline', 'recurring', 'duration', 'labels'].some(field => result[field] !== form[field])) {
         document.getElementById('task-more-options').open = true;
     }
 }
@@ -3464,7 +3516,7 @@ function quickAddIntoForm() {
 // A phone folds the less used fields away unless they already hold something.
 function setMoreOptions(task = null) {
     document.getElementById('task-more-options').open = !isPhone() || Boolean(task && (
-        deadlineFormTime(task) || task.deadline || task.recurring
+        deadlineFormTime(task) || task.deadline || task.recurring || task.duration
         || (task.labels && task.labels.length)
         || (task.project !== 'Inbox' && !['', 'Default', 'Tasks'].includes(task.section || ''))));
 }
@@ -3536,6 +3588,7 @@ async function openEditTaskModal(taskId) {
 
     document.getElementById('task-input-priority').value = task.priority;
     document.getElementById('task-input-recurring').value = task.recurring || '';
+    document.getElementById('task-input-duration').value = task.duration || '';
     document.getElementById('task-input-labels').value = task.labels ? task.labels.join(', ') : '';
     
     // Show comments block
@@ -4037,6 +4090,16 @@ function setupEventListeners() {
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
         const project = document.getElementById('task-input-project').value;
+        // One left as it was is kept as written, even where Atreus cannot add it up.
+        let duration = document.getElementById('task-input-duration').value.trim() || null;
+        if (duration && duration !== activeEditingTask?.duration) {
+            const minutes = durationMinutes(duration);
+            if (!minutes) {
+                document.getElementById('task-more-options').open = true;
+                return showFormError('task-form-error', 'Write the time estimate as 30m, 2h or 1h30m.');
+            }
+            duration = formatDuration(minutes);
+        }
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
         
@@ -4056,6 +4119,7 @@ function setupEventListeners() {
             deadline,
             is_deadline,
             recurring,
+            duration,
             labels,
             project,
             section,
@@ -5209,7 +5273,8 @@ function renderWorkloadMap() {
                 }
                 square.style.opacity = opacity.toString();
                 square.style.cursor = 'pointer';
-                square.title = `${formatDateDMY(iso)}: Workload Index ${dayWeight.toFixed(1)}`;
+                const length = totalDuration(dueTasks);
+                square.title = `${formatDateDMY(iso)}: Workload Index ${dayWeight.toFixed(1)}${length ? ` · ${length} planned` : ''}`;
                 
                 // Premium animations & Dynamic floating tooltip triggers
                 square.onmouseenter = (e) => {
@@ -5268,7 +5333,7 @@ function renderWorkloadMap() {
                     <i class="fa-regular fa-calendar"></i> ${escapeHtml(formatDateDMY(date))}
                 </span>
                 <span style="font-size:12px; color:var(--text-secondary); font-weight:600; background:var(--accent-soft); border:1px solid var(--border-color); padding:3px 10px; border-radius:12px;">
-                    ${tasks.length} Overlapping Tasks
+                    ${tasks.length} Overlapping Tasks${totalDuration(tasks) ? ` · ${escapeHtml(totalDuration(tasks))} planned` : ''}
                 </span>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px;">
@@ -5343,9 +5408,10 @@ function showFloatingTooltip(e, dateStr, tasks, workloadScore, contributingTasks
         }
     }
     
+    const length = totalDuration(tasks);
     tooltip.innerHTML = `
         <div style="font-weight:800; border-bottom:1px solid var(--border-color); padding-bottom:6px; margin-bottom:6px; color:var(--accent); font-family:var(--font-heading);">
-            ${escapeHtml(formatDateDMY(dateStr))}
+            ${escapeHtml(formatDateDMY(dateStr))}${length ? ` · ${escapeHtml(length)} planned` : ''}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-weight:600;">
             <span style="color:var(--text-secondary);">Workload Index:</span>

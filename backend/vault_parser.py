@@ -533,6 +533,7 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     if not repeat:
         # The file knows a past occurrence; a client's copy of the task does not.
         task["repeated"] = saved["repeated"]
+    task.setdefault("duration", saved["duration"])
 
     old = note.block(task_id)
     note.set_comments(task_id, task.get("comments", []))

@@ -11,7 +11,7 @@ sources:
 # Task line format
 
 ```text
-- [ ] Title #tag [due:: 2026-06-01 14:30] [priority:: 1] [repeat:: every week] ^a1b2c3
+- [ ] Title #tag [due:: 2026-06-01 14:30] [duration:: 1h30m] [priority:: 1] [repeat:: every week] ^a1b2c3
 ```
 
 No emoji does functional work; one in a title is text.
@@ -22,12 +22,15 @@ No emoji does functional work; one in a title is text.
 | `#tag` | label (all-digit tags stay in the title) | |
 | `[due:: date [time]]` | due | |
 | `[deadline:: date or time]` | hard deadline | |
+| `[duration:: 1h30m]` | time estimate, kept as written. Read only if exactly one such field on the line is hours and minutes (`is_estimate`); any other stays in the title as written. The server writes only an estimate, and keeps the file's when a save does not name the field (an app older than it) | |
 | `[priority:: n]` | priority 1, 2, 3 (none = 4) | |
 | `[repeat:: rule]` | recurrence | |
 | `[completion:: date]` | completion date | |
 | `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if an open one is given a new rule, and removed from exported templates | |
 | `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read. A `]` in the name is written `\]`; older versions wrote it bare, and a bracketed pair such as `[x]` is still read whole | |
 | `^id` | task ID, last on the line | |
+
+An older version does not know `[duration::]`: it shows it in the title and writes it back there, and this version reads it as the field again, wherever it is on the line.
 
 ## Older lines
 Atreus once wrote these fields as emoji. `backend/field_markers.py` converts them, once for each folder ([ADR 3](../../../../docs/adr/0003-bracket-task-fields.md)):
