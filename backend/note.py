@@ -608,14 +608,20 @@ class Note:
         if new.lower() != old.lower() and any(name.lower() == new.lower() for _, name in self.headings()):
             raise SectionExists(f"There is already a section named {new}")
         self.lines[index] = f"##{SECTION_HEADING.match(self.lines[index])[1]} {new}"
-        # Task lines repeat their section, which would otherwise keep the old name.
-        # Also the unescaped form, as written before "]" was escaped.
+        self.retag(old, new)
+        return True
+
+    def retag(self, old: str, new: str) -> bool:
+        """Task lines repeat their section, which would otherwise keep the old name; returns
+        whether any did. Also the unescaped form, as written before "]" was escaped."""
+        changed = False
         fenced = fenced_lines(self.lines)
         for tag in (section_tag(old), f"[section:: {old}]"):
             for i, line in enumerate(self.lines):
                 if tag in line and i not in fenced and is_checkbox(line):
                     self.lines[i] = line.replace(tag, section_tag(new))
-        return True
+                    changed = True
+        return changed
 
     def delete_section(self, name: str) -> bool:
         """Removes the first heading of that name with the text up to the next H1, H2 or H3, and

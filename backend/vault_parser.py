@@ -685,8 +685,13 @@ def create_section(project_name: str, section_name: str) -> bool:
 
 @one_writer
 def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
-    """Renames an existing section header in a project markdown file."""
-    return _change_note(project_file(project_name), lambda note: note.rename_section(old_name, new_name))
+    """Renames an existing section header in a project markdown file, and in the lines of its
+    archived tasks, so that one unarchived later returns to it."""
+    if not _change_note(project_file(project_name), lambda note: note.rename_section(old_name, new_name)):
+        return False
+    archive = project_file(project_name, os.path.join(get_vault_path(), "Archive"))
+    _change_note(archive, lambda note: note.retag(old_name, one_line(new_name)))
+    return True
 
 @one_writer
 def delete_section(project_name: str, section_name: str) -> bool:
