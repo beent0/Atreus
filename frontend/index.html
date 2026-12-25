@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=56">
+    <link rel="stylesheet" href="styles.css?v=57">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -503,6 +503,26 @@
                         </form>
                     </div>
 
+                    <div class="card settings-card" id="calendar-card">
+                        <h3><i class="fa-solid fa-calendar-days"></i> Calendar Feed</h3>
+                        <p class="card-desc">Shows your open tasks that have a date in your phone's calendar app. It only reads: nothing done in the calendar changes a task.</p>
+                        <p class="input-tip">Cloud calendars such as Google Calendar cannot reach a private server, so do not add the address there. Use a calendar app that fetches it on the phone itself (on Android, ICSx5 for example), connected to the same network as your server.</p>
+                        <button type="button" class="btn btn-primary" id="calendar-feed-on" hidden>Turn on</button>
+                        <div id="calendar-feed-details" hidden>
+                            <div class="form-group-col">
+                                <label for="calendar-feed-address">Private address</label>
+                                <input type="text" id="calendar-feed-address" class="form-control" readonly>
+                                <span class="input-tip">Anyone with this address can read these tasks, without signing in. If it starts with localhost or 127.0.0.1, put your server's name or IP there instead.</span>
+                            </div>
+                            <div class="calendar-feed-actions">
+                                <button type="button" class="btn btn-primary" id="calendar-feed-copy">Copy</button>
+                                <button type="button" class="btn btn-secondary" id="calendar-feed-new">New address</button>
+                                <button type="button" class="btn btn-secondary" id="calendar-feed-off">Turn off</button>
+                            </div>
+                        </div>
+                        <p class="input-tip" id="calendar-feed-status" role="status"></p>
+                    </div>
+
                     <div class="card settings-card" id="device-card">
                         <h3><i class="fa-solid fa-mobile-screen-button"></i> This Device</h3>
                         <div class="form-group-col">
@@ -958,5 +978,6 @@
     <script src="plan-year.js?v=5"></script>
     <script src="versions.js?v=1"></script>
     <script src="older-lines.js?v=1"></script>
+    <script src="calendar-feed.js?v=1"></script>
 </body>
 </html>
