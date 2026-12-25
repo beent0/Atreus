@@ -108,6 +108,7 @@ function planRow(box, slot, item, dated) {
         first.min = `${planning.year}-01-01`;
         first.max = `${planning.year}-12-31`;
         first.value = item?.first || '';
+        first.dataset.year = planning.year;
         enhanceDateField(first);
         const needName = () => { name.required = Boolean(first.value) && !item; };
         first.oninput = needName;

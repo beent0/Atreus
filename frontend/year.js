@@ -503,6 +503,10 @@ function openSpanForm({ item = null, kind = 'span', first = '', last = '', month
     if (!values.months) spanInput('months').value = '1';
     if (!values.quarter) spanInput('quarter').value = '1';
     spanInput('pencilled').checked = values.pencilled;
+    // A day typed without a year is in the year on screen, not in the current one
+    for (const name of ['first', 'last']) {
+        spanInput(name).dataset.year = values[name]?.slice(0, 4) || editingSpan?.year || yearShown;
+    }
     const taken = yearItems().some(i => i.kind === 'deed' && i.year === yearShown && i.id !== item?.id);
     spanInput('kind').querySelector('[value="deed"]').disabled = taken;
 
@@ -683,6 +687,7 @@ function setupYear() {
         const first = spanInput('first').value;
         if (!first) spanInput('last').value = '';
         else if (spanInput('last').value < first) spanInput('last').value = first;
+        if (first) spanInput('last').dataset.year = spanInput('last').value.slice(0, 4);
         updateSpanForm();
     };
     const sheet = document.getElementById('year-days-sheet');
