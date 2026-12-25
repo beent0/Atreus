@@ -3751,13 +3751,13 @@ body {
 .wl-limits label { display: inline-flex; align-items: center; gap: 6px; }
 .wl-limits select { width: auto; min-height: 44px; padding: 4px 8px; }
 .wl-chart { flex-shrink: 0; overflow-x: auto; padding: 12px 8px 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); }
-.wl-bars { display: grid; grid-template-columns: repeat(14, minmax(44px, 1fr)); gap: 4px; }
+.wl-bars { display: grid; grid-template-columns: repeat(14, minmax(46px, 1fr)); gap: 4px; }
 .wl-day { display: flex; flex-direction: column; min-width: 0; padding: 0 0 6px; font: inherit; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: var(--border-radius-md); cursor: pointer; }
 .wl-day:hover { background: var(--bg-card-hover); }
 .wl-day[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .wl-flag { height: 16px; font-size: 12px; font-weight: 700; color: var(--war-text); }
 .wl-plot { display: flex; flex-direction: column; height: 180px; padding: 0 5px; }
-.wl-hours { min-height: 17px; font-size: 12px; color: var(--text-secondary); }
+.wl-hours { min-height: 17px; margin: 0 -7px; white-space: nowrap; font-size: 12px; color: var(--text-secondary); }
 .wl-stack { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: flex-end; }
 .wl-over, .wl-bar { display: block; flex-shrink: 0; }
 .wl-bar { background: var(--text-muted); border-radius: 4px 4px 0 0; }
