@@ -3398,6 +3398,9 @@ async function finishDeletions() {
     await committing;
 }
 
+// The repeat rules the server can follow (`REPEAT_RULE` in backend/vault_parser.py).
+const REPEAT_RULE = /^every\s+(day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i;
+
 async function sendCompletion(entry, keepalive) {
     const noted = entry.task.id;
     setUnsent(noted, entry.task);
@@ -3440,7 +3443,11 @@ async function sendCompletion(entry, keepalive) {
         newestSync = lastSync;
         completing.delete(entry);
         // The toast may be offering Undo for a later completion.
+        const rule = !entry.task.completed && entry.task.recurring?.trim();
         if (nextDue && !pendingAction) showToast(`Next \u201c${title}\u201d is due ${formatDateLong(nextDue)}`);
+        else if (rule && !REPEAT_RULE.test(rule) && !pendingAction) {
+            showToast(`No next \u201c${title}\u201d was made: Atreus cannot repeat \u201c${rule}\u201d`);
+        }
     } else {
         restoreTask(entry);
         const message = `Could not complete \u201c${title}\u201d`;
@@ -4565,6 +4572,12 @@ function setupEventListeners() {
 
         const priority = parseInt(document.getElementById('task-input-priority').value);
         const recurring = document.getElementById('task-input-recurring').value.trim() || null;
+        // One left as it was is kept as written, as typed in Obsidian.
+        if (recurring && recurring !== activeEditingTask?.recurring && !REPEAT_RULE.test(recurring)) {
+            document.getElementById('task-more-options').open = true;
+            return showFormError('task-form-error',
+                'Atreus can repeat every day, every week, every month, or on a weekday, as in every monday.');
+        }
         const project = document.getElementById('task-input-project').value;
         // One left as it was is kept as written, even where Atreus cannot add it up.
         let duration = document.getElementById('task-input-duration').value.trim() || null;

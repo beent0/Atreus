@@ -48,7 +48,7 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 ## Recurring tasks
 Completing an open task creates its next occurrence, whichever way the app does it (`plan_repeat`, `next_occurrence_lines`). Toggle, archive and `POST /api/tasks` answer with `next_due` (a date, or `null`).
 
-- Rules it knows, in any case: `every day`, `week`, `month`, or a weekday name. Any other rule, or an unreadable date, creates nothing and the rule stays.
+- Rules it knows, in any case: `every day`, `week`, `month`, or a weekday name. Any other rule, or an unreadable date, creates nothing and the rule stays. The task form refuses a new or changed rule that is not one of these (`REPEAT_RULE` in `app.js`; one left as it was is saved), and completing a task with one says that no next one was made.
 - The new task takes the old one's place: same project, section, parent and position, with a new ID, the same priority, labels, time, time estimate and comments. Its subtasks are copied unchecked with new IDs, their dates moved too. A past occurrence of a recurring subtask, with its block, is left out: one marked `[repeated:: yes]`, or a finished one with a rule whose open twin (same parent, title and rule) is there.
 - The date steps from the scheduled one (due, else the deadline's) until it is after today, on the server's clock. A month end is clamped (31 January to 28 February); the next one is counted from that date, so it stays on the 28th. With no date, it counts from today and becomes the due date.
 - A deadline moves with the due date. With a weekday rule, other dates keep their distance from the due date.
