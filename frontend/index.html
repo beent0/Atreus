@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=57">
+    <link rel="stylesheet" href="styles.css?v=59">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -151,6 +151,7 @@
                     </button>
                     <h2 class="view-title" id="current-view-title">Inbox</h2>
                     <span class="view-subtitle" id="current-view-subtitle">Saturday, May 30</span>
+                    <span class="day-planned" id="day-planned"></span>
                 </div>
                 <div class="header-right">
                     <!-- Project Actions (Export/Import templates etc.) -->
@@ -524,6 +525,26 @@
                         </form>
                     </div>
 
+                    <div class="card settings-card" id="calendar-card">
+                        <h3><i class="fa-solid fa-calendar-days"></i> Calendar Feed</h3>
+                        <p class="card-desc">Shows your open tasks that have a date in your phone's calendar app. It only reads: nothing done in the calendar changes a task.</p>
+                        <p class="input-tip">Cloud calendars such as Google Calendar cannot reach a private server, so do not add the address there. Use a calendar app that fetches it on the phone itself (on Android, ICSx5 for example), connected to the same network as your server.</p>
+                        <button type="button" class="btn btn-primary" id="calendar-feed-on" hidden>Turn on</button>
+                        <div id="calendar-feed-details" hidden>
+                            <div class="form-group-col">
+                                <label for="calendar-feed-address">Private address</label>
+                                <input type="text" id="calendar-feed-address" class="form-control" readonly>
+                                <span class="input-tip">Anyone with this address can read these tasks, without signing in. If it starts with localhost or 127.0.0.1, put your server's name or IP there instead.</span>
+                            </div>
+                            <div class="calendar-feed-actions">
+                                <button type="button" class="btn btn-primary" id="calendar-feed-copy">Copy</button>
+                                <button type="button" class="btn btn-secondary" id="calendar-feed-new">New address</button>
+                                <button type="button" class="btn btn-secondary" id="calendar-feed-off">Turn off</button>
+                            </div>
+                        </div>
+                        <p class="input-tip" id="calendar-feed-status" role="status"></p>
+                    </div>
+
                     <div class="card settings-card" id="device-card">
                         <h3><i class="fa-solid fa-mobile-screen-button"></i> This Device</h3>
                         <div class="form-group-col">
@@ -620,7 +641,7 @@
                         <p>From the title: <strong id="task-quick-add-read"></strong></p>
                         <p class="input-tip">To keep a word as text, put it in "quotes".</p>
                     </div>
-                    <span class="input-tip task-protip">In the title you can write a date ("tomorrow", "march 30"), a label ("@errand"), a project ("#Work"), one of its sections ("/Admin"), a priority ("p1") or a repeat ("every week").</span>
+                    <span class="input-tip task-protip">In the title you can write a date ("tomorrow", "march 30"), a label ("@errand"), a project ("#Work"), one of its sections ("/Admin"), a priority ("p1"), a repeat ("every week") or how long it takes ("~30m").</span>
                 </div>
 
                 <div class="form-row">
@@ -677,6 +698,11 @@
                             <label for="task-input-deadline-date">Deadline date (empty: the due date)</label>
                             <input type="date" id="task-input-deadline-date" class="form-control">
                         </div>
+                    </div>
+
+                    <div class="form-group-col">
+                        <label for="task-input-duration">Estimated duration</label>
+                        <input type="text" id="task-input-duration" class="form-control" placeholder="e.g. 30m, 2h, 1h30m">
                     </div>
 
                     <div class="form-group-col">
@@ -967,12 +993,13 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=1"></script>
     <script src="auth.js?v=12"></script>
-    <script src="app.js?v=74"></script>
+    <script src="app.js?v=76"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
     <script src="year.js?v=7"></script>
     <script src="plan-year.js?v=5"></script>
     <script src="versions.js?v=1"></script>
     <script src="older-lines.js?v=1"></script>
+    <script src="calendar-feed.js?v=1"></script>
 </body>
 </html>
