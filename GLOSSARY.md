@@ -16,6 +16,10 @@ _Avoid_: Time block, duration slot
 The estimated time a day can hold before Workload shows it as too full. Weekdays and weekends have one each.
 _Avoid_: Capacity, budget
 
+**Stored copy**:
+The open tasks as the server last sent them, kept on one device for when the server cannot be reached. It is only shown: nothing is changed from it.
+_Avoid_: Cache, offline data; it is not a backup
+
 ## Year planning
 
 **Year**:

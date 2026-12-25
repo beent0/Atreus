@@ -8,7 +8,7 @@ sources:
 
 # Sync
 
-The client holds a copy of the data and refetches it with `syncAllData`: tasks, projects, stats and the open project's sections (not settings).
+The client holds a copy of the data and refetches it with `syncAllData`: tasks, projects, stats and the open project's sections (not settings). The open tasks are also kept on the device, for a start without the server ([[Server Address and Offline#Stored copy]]).
 
 A task whose completion is still waiting for Undo is left out of what is fetched ([[View Rules]]).
 
