@@ -29,7 +29,7 @@ Every value is put on one line, and an empty one or `null` counts as not given (
 
 The summary says when an action also makes a project, and when a completed task repeats. A completed task is said to be so. If another task has the same title, it adds the labels, project, parent, section and date (`task_name`), and counts from the top the tasks alike in all of these; completed ones do not count for an open task. Bidirectional controls are taken out of what is shown, and right-to-left text is isolated (`shown`).
 
-A new due date leaves the deadline where it is, as Reschedule does (`move_due_date`).
+A new due date leaves the deadline where it is, as Reschedule does (`move_due_date`). A task moved to another project goes to its top level, with no section, as in the app's own moves.
 
 `POST /api/assistant/actions` takes `{actions: [{type, params, summary}]}` and answers `{status, results: [{ok, error?}]}` in the order sent, under the vault's one writer lock. `CREATE_PROJECT` actions run first. One that fails does not stop the rest. It fails on:
 
@@ -39,7 +39,7 @@ A new due date leaves the deadline where it is, as Reschedule does (`move_due_da
 - a task that is not there; completing one already completed
 - a `summary` that would read differently now, as the task was renamed, completed or repeats since (all are compared before the first change)
 - an edit of a task that an earlier action of the same request completed
-- a title that holds a task field such as `[due:: …]`
+- a title that holds a task field such as `[due:: …]`, `[duration:: …]` or `[spent:: …]`
 - creating a project that exists; a project name that starts with a dot, is in a folder named `Archive` or would leave the vault ([[Markdown Storage#Project names]])
 
 Related: [[Storage]]
