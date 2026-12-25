@@ -7,12 +7,28 @@ from fastapi import APIRouter, HTTPException
 
 from backend.activity_db import log_action
 from backend.checks import require_visible_name
-from backend.note import SPENT_FIELD_AND_SPACE
+from backend.note import Note, SPENT_FIELD_AND_SPACE
 from backend.paths import templates_folder
 from backend.sync import trigger_broadcast_sync
-from backend.vault_parser import _walk_visible, fenced_lines, one_writer, project_file, write_atomic
+from backend.vault_parser import (
+    _walk_visible, fenced_lines, one_writer, parse_markdown_file, project_file, read_note, write_atomic
+)
 
 router = APIRouter()
+
+def without_past_occurrences(path: str, project: str) -> Note:
+    """A project's note without the past occurrences of its recurring tasks, which unticked
+    would be extra copies of the series."""
+    tasks = parse_markdown_file(path, project)  # gives every task an ID first
+    running = {(t["parent_id"], t["title"]) for t in tasks if t["recurring"] and not t["completed"]}
+    note = read_note(path)
+    for task in tasks:
+        past = task["repeated"] or (task["completed"] and task["recurring"])
+        twin = (task["parent_id"], task["title"]) in running
+        # One that was reopened, with no series left, is still to be done.
+        if past and (twin or (task["completed"] and task["repeated"])) and note.block(task["id"]):
+            note.take(task["id"])
+    return note
 
 @router.post("/api/templates/export")
 def export_template(data: Dict[str, str]):
@@ -34,10 +50,7 @@ def export_template(data: Dict[str, str]):
     
     # Strip completion markers and IDs to make it a fresh template
     try:
-        with open(src_file, "r", encoding="utf-8") as f:
-            content = f.read()
-            
-        lines = content.splitlines()
+        lines = list(without_past_occurrences(src_file, project_name).lines)
         template_lines = []
         fenced = fenced_lines(lines)
         
@@ -48,7 +61,7 @@ def export_template(data: Dict[str, str]):
             # Strip block references
             cleaned = re.sub(r"\s*\^[a-zA-Z0-9]+$", "", line)
             # Reset checks from - [x] to - [ ]
-            cleaned = re.sub(r"-\s*\[[xX]\]", "- [ ]", cleaned)
+            cleaned = re.sub(r"-\s*\[[xXvV]\](?=\s|$)", "- [ ]", cleaned)
             cleaned = re.sub(r"\s*\[repeated::[^\]]*\]", "", cleaned)
             # The new project's subtasks have taken no time yet
             cleaned = SPENT_FIELD_AND_SPACE.sub("", cleaned)
