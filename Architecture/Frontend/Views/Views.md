@@ -5,6 +5,7 @@ sources:
   - frontend/app.js
   - frontend/review.js
   - frontend/index.html
+  - frontend/focus-timer.js
 ---
 
 # Views
@@ -53,6 +54,11 @@ Opened only by hand, from the drawer or `g r`. It shows one task at a time, in t
 - Nothing is stored. The pass lasts until the page is closed or the day changes, and leaving the view and coming back goes on with it.
 - At the end a line counts what was done, without what was undone or not saved (`reviewSummary`), and Review again starts over.
 - The keyboard stays on the pressed button for the next task, and goes to Review again after the last. After a press of the mouse or a finger the focus is dropped.
+
+## Focus timer
+The task menu's Focus timer, on any task not completed, starts 25 minutes (`startFocusTimer`). A bar under the header (`#focus-timer`) shows the task's title and the time left, with 5 minutes less or more (less stops at one minute), Pause, Complete task and Stop. It is part of the layout, not floating, so it covers no toast or button; on a narrow screen its buttons take a second line. At zero it says "Time is up" and stays until stopped, completed or given more time. Nothing sounds or notifies.
+
+There is one timer, so starting another replaces it. Signing out and changing server forget it. It lives only in `localStorage.atreus_focus_timer`, per browser: an end time while running, the time left while paused. A clock set back gives no time: no more is left than when the end time was last set. The time shown is always worked out from that (`focusLeft`), so a reload or a sleeping device loses nothing; the half-second tick only redraws. Complete task completes as a tick does, with Undo. The bar goes at once but the timer is kept until the completion has gone through, so Undo, or a server that does not answer, brings it back. Complete task is hidden once the task is completed, archived or deleted elsewhere; the task is matched by ID with its note or its title (`isFocusTask`). A keyboard's focus on a button that goes moves to +5, or to the view's title with the bar.
 
 ## Routes and Back
 The view is in the URL hash (`routeHash`): `#/today`, `#/project/Areas%2FHealth`. A reload opens it again (`parseRoute`; anything unknown is the Inbox), and Back returns to the view before. If the first load fails there is no project list to check against, and a project address is kept. A view still loading when another is opened is not drawn.

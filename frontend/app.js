@@ -4285,6 +4285,7 @@ function setupEventListeners() {
             }
             localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
+            writeFocusTimer(null); // its task is the old server's
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;
@@ -4855,6 +4856,13 @@ function showTaskContextMenu(e, taskId) {
             </span>
         </li>
         
+        ${task.completed ? '' : `
+        <li class="context-menu-item" data-action="focus">
+            <span class="menu-label">
+                <i class="fa-solid fa-stopwatch"></i> Focus timer
+            </span>
+        </li>`}
+        
         <div class="context-menu-divider"></div>
         
         <li class="context-menu-item">
@@ -4934,6 +4942,7 @@ function showTaskContextMenu(e, taskId) {
     const actions = {
         'edit': () => openEditTaskModal(taskId),
         'toggle': () => toggleTaskComplete(taskId),
+        'focus': () => startFocusTimer(task),
         'custom-date': () => openRescheduleSheet(taskId),
         'duplicate': () => duplicateTask(taskId),
         'delete': () => triggerDeleteTask(task.project, taskId),
