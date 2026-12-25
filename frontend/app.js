@@ -3312,6 +3312,7 @@ function renderTasksChanged(completedId = null) {
 
 function restoreTask(entry) {
     completing.delete(entry);
+    forgetReviewed([entry.task]);
     if (!state.tasks.some(t => sameTask(t, entry.task))) state.tasks.push(entry.task);
     renderTasksChanged();
 }
@@ -3393,6 +3394,7 @@ function deleteWithUndo({ url, name, covers, project = null, section = null, yea
 function restoreDeleted(entry) {
     const { project, section, removed } = entry;
     deleting.delete(entry);
+    forgetReviewed(removed.tasks);
     state.tasks.push(...removed.tasks.filter(task => !state.tasks.some(t => sameTask(t, task))));
     if (project && !section) state.projects = removed.projects;
     if (section && state.activeProject === project) state.activeProjectSections = removed.sections;
@@ -3566,7 +3568,8 @@ function saveInTurn(task, change, entry = { task, change }) {
         // Completed or deleted by then: saving it would add it back.
         if (!before) return { error: 'it is no longer there', gone: true };
         const changed = entry.change(before);
-        const result = await sendChange('/tasks', changed);
+        // `before` may be out of date: the server writes only what differs from it.
+        const result = await sendChange('/tasks', { ...changed, loaded: before });
         if (!result.error) applySaved(before, changed, result.task);
         return { ...result, before };
     }).finally(() => unsaved.delete(entry));
@@ -3879,6 +3882,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Hide comment editor block for new tasks
     document.getElementById('modal-comments-block').style.display = 'none';
+    document.getElementById('modal-subtasks-block').hidden = true;
     
     // Populate projects select
     const projSelect = document.getElementById('task-input-project');
@@ -3888,11 +3892,65 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
     updateSectionsDropdownForProject(currentProj, section); // the form does not wait for the answer
     
+    setSubtaskParent(null);
     setMoreOptions();
     showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
     openOverlay('task', dismissTaskModal);
     document.getElementById('task-input-title').focus();
+}
+
+// The task the add form makes a child of, or null. It then has its parent's project and section.
+let subtaskParent = null;
+
+function setSubtaskParent(task) {
+    subtaskParent = task;
+    const line = document.getElementById('task-form-parent');
+    line.hidden = !task;
+    line.textContent = task ? `Under \u201c${task.title}\u201d` : '';
+    for (const id of ['task-input-project', 'task-input-section']) document.getElementById(id).disabled = Boolean(task);
+    if (!task) return;
+    document.getElementById('task-modal-title').textContent = 'Add Subtask';
+    quickAddKept.add('project').add('section'); // words for them stay in the title
+    document.getElementById('task-form').scrollTop = 0; // the open task may have been scrolled down
+}
+
+function openAddSubtaskModal(parent) {
+    openAddTaskModal(null, parent.project, parent.section || 'Default');
+    setSubtaskParent(parent);
+}
+
+// Its subtasks, ticked ones too, each under its parent. One is opened by pressing it.
+function renderModalSubtasks(task) {
+    const under = idsWithSubtasks(task, state.tasks);
+    const rows = nestSubtasks(state.tasks.filter(t =>
+        t.project === task.project && !sameTask(t, task) && under.has(plainId(t.id))));
+    const list = document.getElementById('modal-subtasks-list');
+    list.replaceChildren(...rows.map(({ task: child, depth }) => {
+        const item = document.createElement('li');
+        item.style.paddingLeft = `${depth * 20}px`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'subtask-item' + (child.completed ? ' completed' : '');
+        button.textContent = child.title;
+        if (child.completed) button.setAttribute('aria-label', `${child.title}, completed`);
+        button.onclick = () => leaveOpenTask(child, now => openEditTaskModal(now.id));
+        item.appendChild(button);
+        return item;
+    }));
+    list.hidden = !rows.length;
+    const add = document.getElementById('btn-add-subtask');
+    add.hidden = task.completed;
+    add.onclick = () => leaveOpenTask(task, openAddSubtaskModal);
+    document.getElementById('modal-subtasks-block').hidden = task.completed && !rows.length;
+}
+
+// Closes the open task, asking first if it would lose changes, then acts on `task`.
+function leaveOpenTask(task, act) {
+    onOpenTask(task, now => {
+        dismissTaskModal();
+        if (!activeEditingTask) act(now);
+    });
 }
 
 let activeEditingTask = null; // as it was when the form opened
@@ -4088,6 +4146,8 @@ async function openEditTaskModal(taskId) {
     // Fetch and populate sections dropdown based on the task's project
     updateSectionsDropdownForProject(task.project, task.section || 'Default'); // not waited for either
     
+    setSubtaskParent(null);
+    renderModalSubtasks(task);
     setMoreOptions(task);
     showDialog('task-modal');
     taskFormAsOpened = taskFormValues();
@@ -4174,6 +4234,7 @@ function isSaving(name) {
 
 function newForm(name) {
     forms[name].opened++;
+    forms[name].newId = null;
     document.querySelector(`#${name}-form [type="submit"]`).disabled = false;
 }
 
@@ -4307,26 +4368,27 @@ function setupDialogDismissal() {
 }
 
 // Whether the edited task may be written: asks first when it was changed or removed after the
-// form opened, by Obsidian or another device. With no answer from the server, the save itself fails.
+// form opened, by Obsidian or another device. False to not save. Else the copy to send as the one
+// the edits were made on, or null when the user chose to write the whole form over what is there.
 async function mayOverwrite(opened) {
     let current;
     try {
         const res = await fetch(`${API_BASE}/tasks`, { signal: AbortSignal.timeout(8000) });
-        if (!res.ok) return true;
+        if (!res.ok) return opened;
         current = (await res.json()).find(t => sameTask(t, opened));
     } catch (err) {
         console.error("Error checking the task:", err);
-        return true;
+        return opened;
     }
     if (!current) {
-        return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?');
+        return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?') && null;
     }
     // An ID's mark comes and goes with other notes: that is no change to this task.
     const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id,
         loaded_from: opened.loaded_from, loaded_recurring: opened.loaded_recurring };
-    return (plainId(current.parent_id) === plainId(opened.parent_id)
-            && JSON.stringify(asOpened) === JSON.stringify(opened))
-        || confirm('This task was changed somewhere else since you opened it. Save over those changes?');
+    if (plainId(current.parent_id) === plainId(opened.parent_id)
+            && JSON.stringify(asOpened) === JSON.stringify(opened)) return opened;
+    return confirm('This task was changed somewhere else since you opened it. Save over those changes?') && null;
 }
 
 function closeTaskModal() {
@@ -4582,7 +4644,10 @@ function setupEventListeners() {
         if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+@\s*$/, ''); // the @ chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
         
-        const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
+        // A new task keeps its ID while the form is open: the server may have saved it though
+        // no answer came, and saving again must then update that one.
+        const id = document.getElementById('task-input-id').value
+            || (forms.task.newId ||= '^' + Math.random().toString(36).substring(2, 8));
         const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
@@ -4613,6 +4678,7 @@ function setupEventListeners() {
         }
         let section = document.getElementById('task-input-section').value.trim() || 'Default';
         if (section === '__create_new_section__') section = 'Default';
+        if (subtaskParent) section = subtaskParent.section || 'Default'; // the list may not be loaded yet
         
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
@@ -4642,13 +4708,14 @@ function setupEventListeners() {
         
         // Everything is read from the form by now: it may be gone after a wait.
         const opened = activeEditingTask;
+        const parent = subtaskParent;
         const added = !opened;
         const finishSaving = startSaving('task');
         
         await finishDeletions();
         await saving;
         // Ensure section exists in the project Markdown file
-        if (section !== 'Default') {
+        if (section !== 'Default' && !parent) { // a subtask's parent is in it already
             try {
                 await fetch(`${API_BASE}/projects/${encodeURIComponent(project)}/sections`, {
                     method: 'POST',
@@ -4661,11 +4728,14 @@ function setupEventListeners() {
             }
         }
         
-        if (opened && !await mayOverwrite(opened)) {
+        const loaded = opened ? await mayOverwrite(opened) : null;
+        if (loaded === false) {
             finishSaving();
             return;
         }
-        const sent = sendChange('/tasks', taskPayload);
+        const sent = sendChange(parent
+            ? `/tasks/${encodeURIComponent(parent.project)}/${parent.id}/subtasks` : '/tasks',
+            parent ? taskPayload : { ...taskPayload, loaded });
         saving = sent;
         const result = await sent;
         if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);
@@ -5441,6 +5511,13 @@ function showTaskContextMenu(e, taskId) {
         
         <div class="context-menu-divider"></div>
         
+        ${task.completed ? '' : `
+        <li class="context-menu-item" data-action="subtask">
+            <span class="menu-label">
+                <i class="fa-solid fa-plus"></i> Add subtask
+            </span>
+        </li>`}
+
         <li class="context-menu-item" data-action="duplicate">
             <span class="menu-label">
                 <i class="fa-regular fa-copy"></i> Duplicate
@@ -5461,6 +5538,7 @@ function showTaskContextMenu(e, taskId) {
         'focus': () => startFocusTimer(task),
         'custom-date': () => openRescheduleSheet(taskId),
         'duplicate': () => duplicateTask(taskId),
+        'subtask': () => openAddSubtaskModal(task),
         'delete': () => triggerDeleteTask(task.project, taskId),
     };
     [1, 2, 3, 4].forEach(priority => {

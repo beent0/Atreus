@@ -3798,3 +3798,24 @@ body {
     #btn-export-template { min-width: 44px; min-height: 44px; justify-content: center; }
     #btn-export-template span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+.modal-card select.form-control:disabled { opacity: 0.55; cursor: not-allowed; }
+.modal-subtasks-list { list-style: none; margin: 0; padding: 0; }
+.subtask-item {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 0;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.subtask-item.completed { color: var(--text-muted); text-decoration: line-through; }
+#btn-add-subtask { align-self: flex-start; min-height: 44px; }
+#task-form-parent { margin-bottom: 12px; overflow-wrap: anywhere; }
+#modal-subtasks-block[hidden], #btn-add-subtask[hidden] { display: none; }

@@ -1,6 +1,6 @@
 """Tasks and the archive."""
 import os
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -10,7 +10,7 @@ from backend.activity_db import log_action
 from backend.checks import IN_VAULT, require_project_name, require_visible_name
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
-    StaleTask, block_id, delete_task, duplicate_task, find_task, get_all_tasks, get_archived_tasks,
+    NoParent, StaleTask, block_id, delete_task, duplicate_task, find_task, get_all_tasks, get_archived_tasks,
     parse_markdown_file, project_file, unarchive_task, vault_lock
 )
 
@@ -37,6 +37,7 @@ class TaskModel(BaseModel):
     indent_level: int = 0
     loaded_from: Optional[str] = None  # the note the app read the task from
     loaded_recurring: Optional[str] = None  # the rule it had then
+    loaded: Optional[Dict[str, Any]] = None  # the copy the app made its change on
 
 @router.get("/api/tasks", response_model=List[TaskModel])
 def list_tasks():
@@ -57,15 +58,18 @@ def upsert_task(task: TaskModel):
         require_visible_name(task.project)
     try:
         sent = task.dict()
+        loaded = sent.pop("loaded")
         if "duration" not in task.__fields_set__:  # an older app: the file's own stays
             del sent["duration"]
         # Sent back unchanged, so not given on purpose. An older app does not say.
         old_rule = "loaded_recurring" in task.__fields_set__ and task.loaded_recurring == task.recurring
-        saved, next_due = task_service.save(sent, task.loaded_from, old_rule)
+        saved, next_due = task_service.save(sent, task.loaded_from, old_rule, loaded)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()
         return {"status": "success", "task": saved, "next_due": next_due}
+    except task_service.Gone as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except (HTTPException, StaleTask):
         raise
     except Exception as e:
@@ -116,6 +120,19 @@ def duplicate_task_endpoint(project: str, task_id: str):
             log_action("created", copy_id, copy["title"], project, {"priority": copy["priority"]})
         trigger_broadcast_sync()
         return {"status": "success", "id": copy_id}
+    except (HTTPException, StaleTask):
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/api/tasks/{project:path}/{parent_id}/subtasks", dependencies=IN_VAULT)
+def add_subtask_endpoint(project: str, parent_id: str, task: TaskModel):
+    try:
+        added = task_service.add_subtask(project, parent_id, task.dict())
+        trigger_broadcast_sync()
+        return {"status": "success", "task": added}
+    except NoParent as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
     except (HTTPException, StaleTask):
         raise
     except Exception as e:

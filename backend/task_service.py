@@ -6,6 +6,10 @@ from backend.activity_db import log_action
 from backend.vault_parser import one_writer
 
 
+class Gone(Exception):
+    """A change to a task that the vault no longer holds."""
+
+
 def _log(action: str, task: Dict[str, Any]):
     log_action(action, task["id"], task["title"], task["project"], {"priority": task["priority"]})
 
@@ -45,15 +49,35 @@ def archive(project: str, task_id: str):
 
 
 @one_writer
-def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False):
+def add_subtask(project: str, parent_id: str, task: Dict[str, Any]):
+    """Creates a task under another. Returns it as saved."""
+    again = vault_parser.find_saved(vault_parser.get_all_tasks(), task["id"], project, None)
+    if again and vault_parser.block_id(again["parent_id"] or "") == vault_parser.block_id(parent_id):
+        # Sent again after a lost answer: the form keeps its ID
+        kept = {field: again[field] for field in ("parent_id", "section", "indent_level", "completed")}
+        return save({**task, "project": project, **kept})[0]
+    added = vault_parser.add_subtask(project, parent_id, task)
+    _log("created", added)
+    return added
+
+
+@one_writer
+def save(task: Dict[str, Any], loaded_from: str = None, old_rule: bool = False,
+         loaded: Dict[str, Any] = None):
     """Creates a task or saves the edits to one. `loaded_from` is the note the client read it from,
-    and `old_rule` says that the repeat rule sent is the one it read.
+    and `old_rule` says that the repeat rule sent is the one it read. `loaded` is the client's copy
+    from before its change: a field it sends as it was there keeps what the note says now.
     Returns (the task as saved, with the ID it has now, or None, the next occurrence's date or None)."""
     task, next_due = dict(task), None
     tasks = vault_parser.get_all_tasks()
     saved = vault_parser.find_saved(tasks, task["id"], task["project"], loaded_from)
     old_ids = {vault_parser.block_id(t["id"]) for t in tasks if t["project"] == task["project"]}
+    if loaded and not saved:  # creating it would undo its completion or delete
+        raise Gone("it is no longer there")
     action = "edited" if saved else "created"
+    if loaded:
+        task.update({field: saved[field] for field in task.keys() & saved.keys() & loaded.keys() - {"id", "project"}
+                     if task[field] == loaded[field]})
     if saved and saved["completed"] != task["completed"]:
         action = "completed" if task["completed"] else "uncompleted"
         if task["completed"]:

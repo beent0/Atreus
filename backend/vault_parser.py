@@ -248,6 +248,12 @@ def block_id(task_id: str) -> str:
 def marked_id(task_id: str, project: str) -> str:
     return f"{task_id}~{zlib.crc32(project.encode()):08x}"
 
+class NoParent(Exception):
+    """A subtask's parent cannot take it."""
+    def __init__(self, completed: bool = False):
+        self.status = 409 if completed else 404
+        super().__init__("the parent task is completed" if completed else "the parent task is no longer there")
+
 class StaleTask(Exception):
     """An ID that no longer says which task is meant: the app's copy is out of date."""
     def __init__(self):
@@ -611,6 +617,27 @@ def add_task_to_file(task: Dict[str, Any], children: List[str] = None):
     note = read_note(filepath)
     _put_task(note, task, children)
     write_note(filepath, note)
+
+@one_writer
+def add_subtask(project: str, parent_id: str, task: Dict[str, Any]) -> Dict[str, Any]:
+    """Adds an open task under `parent_id`, in its section. Returns it as written."""
+    parent_id = own_id(parent_id, project)
+    filepath = project_file(project)
+    note = _note_with_ids(filepath) if os.path.exists(filepath) else None
+    parent = note and _task(note.tasks(project), parent_id)
+    if not parent:
+        raise NoParent()
+    if parent["completed"]:
+        raise NoParent(completed=True)
+    task = {**task, "id": note.unused_id(block_id(task["id"])), "project": project,
+            "parent_id": parent_id, "completed": False, "completion_date": None,
+            "spent": None, "section": None, "indent_level": 0}
+    note.add_subtask(parent_id, build_markdown_line(task))
+    comments = [one_line(comment).strip() for comment in task.get("comments", [])]
+    if any(comments):
+        note.set_comments(task["id"], comments)
+    write_note(filepath, note)
+    return {**task, "section": parent["section"]}
 
 @one_writer
 def duplicate_task(project: str, task_id: str):
