@@ -21,7 +21,7 @@ When the tasks cannot be fetched (no answer within 8 s, an error status, or a re
 ## Stored copy
 `frontend/offline.js` keeps one copy for each server address in IndexedDB (`atreus-offline`): the open tasks, the projects with their sections, and the settings that change which tasks a view shows or in what order. `syncAllData` writes it after each fetch of the tasks that no newer one has replaced, once the other reads have answered or given up.
 
-It is shown when the first fetch of a start fails, but not when the server answers 401. While it is on screen (`state.showsCopy`), `auth.js` fails every request that is not a `GET`, sign-in's own aside, as if the server had not answered: the server may be back before the tasks have been read again, and nothing is to be changed from an old copy. Each change then says it was not made, as with no server. The next fetch that works ends this.
+It is shown when the first fetch of a start fails, but not when the server answers 401. While it is on screen (`state.showsCopy`), `auth.js` fails every request but a `GET` to the task and project routes, as if the server had not answered: the server may be back before the tasks have been read again, and nothing is to be changed from an old copy. Each change then says it was not made, as with no server. The next fetch that works ends this.
 
 Signing out, "Use another server" and a new address in Settings delete every copy (`forgetCopies`). A session that expired deletes nothing. A device that cannot store the copy works as before, without it. The design behind this and the changes still to come: `docs/adr/0004-offline-changes-note-wins.md`.
 

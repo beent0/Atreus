@@ -59,6 +59,11 @@ def test_nothing_is_sent_from_the_stored_copy(open_page, server):
     expect(page.locator("#undo-toast")).to_contain_text("Water the plants")
     expect(page.locator("#tasks-list-content")).to_contain_text("Water the plants")
     assert (server.vault / "Inbox.md").read_text() == before
+    # What the copy does not hold can still be saved, such as a corrected vault path.
+    saved = page.evaluate("fetch(`${API_BASE}/settings/daily-limits`, {method: 'POST', body: JSON.stringify("
+                          "{weekday_limit: 60, weekend_limit: 60}), headers: {'Content-Type': 'application/json'}})"
+                          ".then(r => r.status)")
+    assert saved == 200
 
 
 def test_a_refused_session_keeps_the_copy_and_does_not_show_it(open_page):
