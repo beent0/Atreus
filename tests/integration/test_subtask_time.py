@@ -31,7 +31,7 @@ def test_archiving_subtasks_adds_their_time_to_the_parent(client, vault):
 
 
 def test_a_subtask_with_its_own_subtasks_counts_whole(client, vault):
-    put(vault, "- [ ] Report ^report\n"
+    put(vault, "- [ ] Report [duration:: 4h] ^report\n"
                "    - [ ] Draft [duration:: 1h] ^draft1\n"
                "        - [ ] Figures [duration:: 2h] ^figure")
     archive(client, "figure")

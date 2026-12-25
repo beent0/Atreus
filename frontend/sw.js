@@ -1,11 +1,13 @@
-const CACHE_NAME = 'atreus-cache-v105';
+// How long the server has before the cached shell is shown
+const NETWORK_WAIT_MS = 3000;
+const CACHE_NAME = 'atreus-cache-v106';
 const ASSETS = [
   './',
   './index.html',
   './styles.css?v=69',
   './focus.js?v=3',
   './auth.js?v=19',
-  './app.js?v=91',
+  './app.js?v=92',
   './focus-timer.js?v=2',
   './datefields.js?v=3',
   './js/year-layout.js?v=1',
@@ -14,7 +16,7 @@ const ASSETS = [
   './logbook.js?v=4',
   './motion.js?v=4',
   './review.js?v=3',
-  './workload.js?v=1',
+  './workload.js?v=2',
   './versions.js?v=2',
   './older-lines.js?v=1',
   './calendar-feed.js?v=1',
@@ -81,18 +83,25 @@ self.addEventListener('fetch', (event) => {
   const request = shared ? new Request('./') : event.request;
 
   // Network-First for static assets so user gets latest updates immediately
+  const network = fetch(request).then((networkResponse) => {
+    if (networkResponse && networkResponse.status === 200) {
+      const responseClone = networkResponse.clone();
+      caches.open(CACHE_NAME).then((cache) => {
+        cache.put(request, responseClone);
+      });
+    }
+    return shared ? new Response(networkResponse.body, networkResponse) : networkResponse;
+  });
+  // A server that does not answer must not leave the page blank: after a while the cached
+  // copy is used, if there is one
+  const late = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT_MS))
+    .then(() => caches.match(request));
+
   event.respondWith(
-    fetch(request).then((networkResponse) => {
-      if (networkResponse && networkResponse.status === 200) {
-        const responseClone = networkResponse.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(request, responseClone);
-        });
-      }
-      return shared ? new Response(networkResponse.body, networkResponse) : networkResponse;
-    }).catch(() => {
+    Promise.race([network, late.then((cached) => cached || network)])
       // Fallback to cache when offline
-      return caches.match(request);
-    })
+      .catch(() => caches.match(request))
   );
+  // A late answer still refreshes the cache
+  event.waitUntil(network.catch(() => {}));
 });

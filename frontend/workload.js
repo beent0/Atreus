@@ -57,8 +57,9 @@ function isoAfter(iso, days) {
     return toLocalISO(date);
 }
 
-// The day a task's deadline falls on, or null without one.
-function deadlineDay(task) {
+// The day a task's deadline falls on, or null without one or with one that cannot be read.
+// Not the calendar's `deadlineDay` (app.js), which then falls back to the due day.
+function deadlineDate(task) {
     const moment = task.deadline || task.is_deadline ? deadlineMoment(task) : null;
     return moment && !isNaN(moment) ? toLocalISO(moment) : null;
 }
@@ -77,14 +78,14 @@ function lineage(task, tasks) {
 // The day a task counts on: its own due day, else its parent's, else that of its deadline.
 function plannedDay(task, tasks) {
     const chain = lineage(task, tasks);
-    return chain.find(t => t.due_date)?.due_date || chain.map(deadlineDay).find(Boolean) || null;
+    return chain.find(t => t.due_date)?.due_date || chain.map(deadlineDate).find(Boolean) || null;
 }
 
 // The last day a task may be moved to, or null. A recurring task's time-only deadline moves with it.
 function lastDayFor(task, tasks) {
     return lineage(task, tasks)
         .filter(t => !t.recurring || (t.deadline || '').includes('-'))
-        .map(deadlineDay).filter(Boolean).sort()[0] || null;
+        .map(deadlineDate).filter(Boolean).sort()[0] || null;
 }
 
 // Today and the days after it, each with the tasks planned on it, their minutes, and the tasks
@@ -95,7 +96,7 @@ function planWorkload(tasks, { today, carryOver }) {
     const time = timeOfTasks(tasks, GUESS_MINUTES);
     for (const task of tasks) {
         if (task.completed) continue;
-        byDay.get(deadlineDay(task))?.deadlines.push(task);
+        byDay.get(deadlineDate(task))?.deadlines.push(task);
         const planned = plannedDay(task, tasks);
         const overdue = planned !== null && planned < today;
         const day = overdue && carryOver ? days[0] : byDay.get(planned);
@@ -237,7 +238,7 @@ function workloadRow(days, day, { task, minutes, guess, parent, overdue, planned
     title.onclick = () => openEditTaskModal(task.id);
     const meta = buildElement('small', 'wl-meta', task.project);
     if (overdue) meta.append(' · ', buildElement('em', '', `Overdue since ${formatDateDMY(planned)}`));
-    const deadline = deadlineDay(task);
+    const deadline = deadlineDate(task);
     if (deadline) meta.append(' · ', buildElement('em', '', `Deadline ${formatDateDMY(deadline)}`));
     if (parent) meta.append(' · after subtasks');
     text.append(title, meta);
