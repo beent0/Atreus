@@ -3224,8 +3224,9 @@ async function applyTaskChanges(changes, message) {
     commitPending(); // only one thing can be undone at a time
     const { saved, failed } = await saveEach(changes, (task, { updates }) => ({ ...task, ...updates }));
     if (!saved.length && !failed) return;
-    const done = saved.map(({ id, updates, task }) => ({
-        id, updates,
+    // A change that gives the task a new ID says which, for the Undo to find it.
+    const done = saved.map(({ id, updates, task, idAfter }) => ({
+        id: idAfter?.() ?? id, updates,
         before: Object.fromEntries(Object.keys(updates).map(field => [field, task[field] ?? null])),
     }));
     reportChanges(saved.length && message(saved.length), failed && 'Could not save every change',

@@ -11,15 +11,28 @@ const REVIEW_GROUPS = [
 // is gone by itself, and comes back to be reviewed if that is undone.
 const REVIEW_STAYS = ['rescheduled', 'moved', 'kept'];
 
-const newReview = () => ({ day: getTodayISO(), done: new Map(), task: null, busy: false });
+const newReview = () => ({ day: getTodayISO(), done: new Map(), task: null, busy: false, actedAt: -Infinity });
+const REVIEW_PRESS_MS = 350; // as for a completion: the second press of a double one is not meant
 let review = null;
 
 // A task as it was looked at: rescheduled again, or recurred, it is another.
 const reviewKey = task => `${task.project}|${plainId(task.id)}|${task.due_date || ''}`;
 
+// Whether a task above this one is gone from the list: completed, and about to take it to the archive.
+function leavesWithParent(task, byId) {
+    for (let at = task; at.parent_id;) {
+        at = byId.get(`${task.project}|${plainId(at.parent_id)}`);
+        if (!at) return true;
+    }
+    return false;
+}
+
 // The first group with a task still to look at, or null at the end. A task is in one group only.
-function reviewQueue(tasks, today, done) {
-    const open = tasks.filter(t => !t.completed && !REVIEW_STAYS.includes(done.get(reviewKey(t))));
+// `archives` says whether a completed task leaves its note, subtasks and all.
+function reviewQueue(tasks, today, done, archives = true) {
+    const byId = new Map(tasks.map(t => [`${t.project}|${plainId(t.id)}`, t]));
+    const open = tasks.filter(t => !t.completed && !REVIEW_STAYS.includes(done.get(reviewKey(t)))
+        && !(archives && leavesWithParent(t, byId)));
     for (const [step, group] of REVIEW_GROUPS.entries()) {
         const left = open.filter(t => group.holds(t, today));
         if (left.length) return { step, name: group.name, left };
@@ -40,8 +53,10 @@ function reviewSummary(tasks, done) {
 function renderReview() {
     if (!newestSync) return; // nothing has come from the server yet
     if (review?.day !== getTodayISO()) review = newReview();
+    if (review.busy) return; // until it is known what became of the task being saved
     const view = document.getElementById('view-review');
-    const queue = reviewQueue(state.tasks, review.day, review.done);
+    const queue = reviewQueue(state.tasks, review.day, review.done,
+        state.settings.auto_archive_completed !== false);
     const task = queue?.left[0] || null;
     const focused = view.contains(document.activeElement) ? document.activeElement : null;
     const byKeyboard = focused?.matches(':focus-visible');
@@ -87,14 +102,22 @@ async function saveReviewed(task, updates, what) {
         renderActiveView();
         return;
     }
-    review.done.set(reviewKey(after), what);
-    review.busy = true;
+    // Found again once saved: a move into a note that uses its ID gives it a new one.
+    const taken = new Set(state.tasks.filter(t => t.project === after.project).map(t => plainId(t.id)));
+    const saved = () => state.tasks.find(t => t.project === after.project && t.title === task.title
+        && (t.due_date || '') === (after.due_date || '')
+        && (after.project === task.project ? plainId(t.id) === plainId(task.id) : !taken.has(plainId(t.id))));
+    const pass = review;
+    pass.busy = true;
     const title = `“${task.title}”`;
     try {
-        await applyTaskChanges([{ id: task.id, updates }],
+        await applyTaskChanges([{ id: task.id, updates, idAfter: () => saved()?.id }],
             () => what === 'moved' ? `Moved ${title} to ${after.project}` : `Rescheduled ${title}`);
+        const now = saved();
+        if (now) pass.done.set(reviewKey(now), what);
     } finally {
-        review.busy = false;
+        pass.busy = false;
+        pass.actedAt = performance.now();
         renderActiveView();
     }
 }
@@ -119,8 +142,11 @@ const REVIEW_ACTIONS = {
 function setupReview() {
     const act = action => {
         // Not while a save is on its way: the card still shows the task being saved.
-        const task = review?.busy ? null : state.tasks.find(t => t.id === review?.task?.id);
-        if (task) action(task);
+        if (!review || review.busy || performance.now() - review.actedAt < REVIEW_PRESS_MS) return;
+        const task = state.tasks.find(t => t.id === review.task?.id);
+        if (!task) return;
+        action(task);
+        review.actedAt = performance.now(); // after it, as a confirmation may have been open
     };
     document.querySelectorAll('#review-card [data-review]').forEach(button => {
         button.onclick = () => act(REVIEW_ACTIONS[button.dataset.review]);
@@ -132,6 +158,7 @@ function setupReview() {
     };
     document.getElementById('review-again').onclick = () => {
         review = newReview();
+        review.actedAt = performance.now();
         renderActiveView();
         document.querySelector('#review-card [data-review="keep"]')?.focus();
     };

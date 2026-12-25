@@ -24,6 +24,12 @@ test('what stays is not asked about again, what was undone is', () => {
     assert.deepEqual(queue(tasks, new Map([['Inbox|a|', 'kept'], ['Inbox|b|', 'completed']])), ['Inbox', ['b']]);
 });
 
+test('a subtask of a parent that has left is not offered, unless completed tasks stay', () => {
+    const tasks = [task('kid', { parent_id: 'mid' }), task('mid', { parent_id: 'gone' }), task('a')];
+    assert.deepEqual(queue(tasks), ['Inbox', ['a']]);
+    assert.deepEqual([...app.reviewQueue(tasks, TODAY, new Map(), false).left.map(t => t.id)], ['kid', 'mid', 'a']);
+});
+
 test('the summary leaves out what was undone or not saved', () => {
     const done = new Map([['Inbox|a|', 'kept'], ['Inbox|gone|', 'completed'], ['Inbox|back|', 'deleted'],
         ['Inbox|b|2026-03-05', 'rescheduled'], ['Health|unsaved|', 'moved']]);
