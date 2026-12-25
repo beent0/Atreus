@@ -25,7 +25,7 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | Indented checkbox (spaces or tabs, a tab reaching the next fourth column) | Subtask (`parent_id`), in its parent's section (in `Archive/`, its own `[section::]` tag wins) |
 | Other indented line | Comment on the task above, unless a shallower line stands between them: any such line ends the task, for its comments and its subtasks alike. That includes a bullet that opens with a wiki or Markdown link: a checkbox is `[ ]`, `[x]`, `[v]`, or another single mark followed by a space |
 | `Year/2027.md` | The plan of a year, not a project ([[Year Note]]). Other notes in `Year/` are projects |
-| `Archive/{project}.md` | Archived tasks |
+| `Archive/{project}.md` | Archived tasks; a new project cannot be in a folder named `Archive` |
 | Hidden file or folder (`.trash/`) | Not read; a new project cannot have a name starting with a dot |
 | Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence inside a list item ends where the item does; any other fence never closed counts as ordinary text |
 
