@@ -702,8 +702,11 @@ def archive_task(project: str, task_id: str):
     if not task:
         return False
 
-    parent = _task(tasks, task["parent_id"])
-    under = time_under(parent, tasks) if parent else 0
+    # The time it takes is kept on the nearest task above it that has an estimate (#299).
+    owner = _task(tasks, task["parent_id"])
+    while owner and not estimate_minutes(owner["duration"]):
+        owner = _task(tasks, owner["parent_id"])
+    under = time_under(owner, tasks) if owner else 0
     plan = None if task["completed"] else plan_repeat(task)
     # One with its own successor, now or already, may go: that takes its place.
     if not plan and not task["repeated"] and _comes_round_above(task, tasks):
@@ -713,8 +716,8 @@ def archive_task(project: str, task_id: str):
         return {"next_due": None}
     successor = next_occurrence_lines(note.block(task_id), tasks, plan) if plan else []
     children = note.take(task_id, successor)
-    if parent:
-        _keep_time(note, project, parent["id"], under)
+    if owner:
+        _keep_time(note, project, owner["id"], under)
     if plan:
         task["recurring"], task["repeated"] = None, True
         children = drop_rules(children)
@@ -730,7 +733,7 @@ def archive_task(project: str, task_id: str):
     return {"next_due": plan[0].isoformat() if plan else None}
 
 def _keep_time(note: Note, project: str, parent_id: str, before: int) -> None:
-    """Adds to a parent's `spent` what an archived subtask took with it, so that archiving
+    """Adds to a task's `spent` what an archived subtask took with it, so that archiving
     never raises what is left of the parent's estimate (#278)."""
     tasks = note.tasks(project)
     parent = _task(tasks, parent_id)

@@ -19,7 +19,7 @@ sources:
 | `POST /api/tasks/{id}/toggle` | Set completion to `?completed=`, or flip it without the parameter, as an older app does. A task already so is left as it is |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs and without `[spent::]`; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
-| `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on its parent ([[View Rules#Parents and subtasks]]). A subtask of a repeating task is only ticked ([[#Recurring tasks]]) |
+| `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on the task above it that has an estimate ([[View Rules#Parents and subtasks]]). A subtask of a repeating task is only ticked ([[#Recurring tasks]]) |
 | `POST /api/tasks/{project}/{id}/unarchive` | Restore as incomplete |
 | `GET /api/archive` | Archived tasks, newest completion first |
 | `GET, POST /api/projects` | List, create |
