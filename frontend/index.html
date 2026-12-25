@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=66">
+    <link rel="stylesheet" href="styles.css?v=67">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -163,7 +163,7 @@
                     <!-- Project Actions (Export/Import templates etc.) -->
                     <div class="header-actions" id="project-header-actions" style="display: none;">
                         <button class="btn btn-secondary-sm" id="btn-export-template" title="Save Project as Template">
-                            <i class="fa-solid fa-file-export"></i> Save Template
+                            <i class="fa-solid fa-file-export"></i> <span>Save Template</span>
                         </button>
                     </div>
                     <button class="btn btn-primary-sm" id="header-quick-add-btn">
@@ -185,8 +185,10 @@
             </header>
 
             <!-- Sync Alert (Show when syncing or backend modified) -->
+            <p class="sr-only" id="sync-status" role="status"></p>
+            <p class="sr-only" id="filter-status" role="status"></p>
             <div class="sync-banner" id="sync-banner" style="display: none;">
-                <i class="fa-solid fa-rotate-right fa-spin"></i> Updating changes from Obsidian...
+                <i class="fa-solid fa-rotate-right fa-spin" aria-hidden="true"></i> Updating changes from Obsidian...
             </div>
 
             <!-- What an upgrade could not do with task lines from an older version (older-lines.js) -->
@@ -299,7 +301,7 @@
                             <p class="card-desc">Type powerful Atreus-like queries to search your journaled tasks instantly.</p>
                             <div class="query-builder-form">
                                 <div class="form-group">
-                                    <input type="text" id="filter-query-input" placeholder="e.g. today & p1, @work & overdue" class="form-control">
+                                    <input type="text" id="filter-query-input" aria-label="Filter query" placeholder="e.g. today & p1, @work & overdue" class="form-control">
                                     <button class="btn btn-primary" id="btn-run-query">Run Query</button>
                                     <button type="button" class="btn btn-secondary" id="btn-save-query" hidden>Save</button>
                                 </div>
@@ -347,8 +349,8 @@
 
                         <!-- Archive Search / Filter Row -->
                         <div class="archive-filters" style="display:flex; gap:12px; margin-bottom:20px;">
-                            <input type="text" id="archive-search-input" class="form-control" placeholder="Search archived tasks..." style="flex:2;">
-                            <select id="archive-project-filter" class="form-control" style="flex:1;">
+                            <input type="text" id="archive-search-input" aria-label="Search archived tasks" class="form-control" placeholder="Search archived tasks..." style="flex:2;">
+                            <select id="archive-project-filter" aria-label="Filter by project" class="form-control" style="flex:1;">
                                 <option value="all">All Projects</option>
                             </select>
                         </div>
@@ -1073,19 +1075,19 @@
             </div>
         </div>
         <div class="ai-chat-input-row">
-            <input type="text" id="ai-chat-input" class="form-control" placeholder="Ask your local LLM assistant...">
+            <input type="text" id="ai-chat-input" aria-label="Ask the assistant" class="form-control" placeholder="Ask your local LLM assistant...">
             <button class="btn btn-primary-sm" id="ai-chat-send" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button>
         </div>
     </div>
 
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=3"></script>
-    <script src="auth.js?v=16"></script>
-    <script src="app.js?v=85"></script>
+    <script src="auth.js?v=17"></script>
+    <script src="app.js?v=86"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>
-    <script src="year.js?v=7"></script>
+    <script src="year.js?v=8"></script>
     <script src="plan-year.js?v=5"></script>
     <script src="logbook.js?v=2"></script>
     <script src="review.js?v=2"></script>

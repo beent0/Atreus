@@ -326,11 +326,14 @@ function setupWebSocket() {
 function showSyncBanner() {
     const banner = document.getElementById('sync-banner');
     if (banner) banner.style.display = 'block';
+    // A banner that was hidden is not announced as it appears
+    sayIn('sync-status', 'Updating changes from Obsidian');
 }
 
 function hideSyncBanner() {
     const banner = document.getElementById('sync-banner');
     if (banner) banner.style.display = 'none';
+    sayIn('sync-status', '');
 }
 
 // ================= API WRAPPERS =================
@@ -1163,20 +1166,13 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     
     // Toggle active state in sidebar nav
     document.querySelectorAll('.sidebar .nav-item').forEach(item => {
-        if (item.dataset.view === viewName && !project_name) {
-            item.classList.add('active');
-        } else {
-            item.classList.remove('active');
-        }
+        markCurrent(item, item, item.dataset.view === viewName && !project_name);
     });
     
     // Toggle project items
     document.querySelectorAll('#sidebar-projects-list .project-item').forEach(item => {
-        if (project_name && item.dataset.project === project_name) {
-            item.classList.add('active');
-        } else {
-            item.classList.remove('active');
-        }
+        markCurrent(item, item.querySelector('.project-item-left'),
+            Boolean(project_name) && item.dataset.project === project_name);
     });
     
     // Toggle main viewport views
@@ -1211,7 +1207,9 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     // Scroll viewport to top
     document.getElementById('view-viewport').scrollTop = 0;
     
+    sayIn('filter-status', '');
     renderHeader();
+    nameDocument();
     drawActiveView();
     enterView(document.getElementById(targetPanelId));
 }
@@ -1386,6 +1384,17 @@ function drawActiveView() {
     }
 }
 
+// The sidebar entry of the view that is open, for the eye and for a screen reader.
+function markCurrent(item, control, current) {
+    item.classList.toggle('active', current);
+    if (current) control.setAttribute('aria-current', 'page');
+    else control.removeAttribute('aria-current');
+}
+
+function nameDocument() {
+    document.title = `${document.getElementById('current-view-title').textContent} - Atreus`;
+}
+
 // ----------------- SIDEBAR RENDER -----------------
 function renderSidebar() {
     // 1. Update primary badge counts
@@ -1455,6 +1464,7 @@ function renderSidebar() {
             await moveTask(task, { project: p.name, section: '' }); // top level of the new project
         });
         
+        markCurrent(li, li.querySelector('.project-item-left'), state.activeProject === p.name);
         li.onclick = () => switchView('project', p.name);
         listEl.appendChild(li);
         if (focused && focused.project === p.name) li.querySelector(focused.control)?.focus({ preventScroll: true });
@@ -1476,10 +1486,10 @@ function addRowActions(item, task) {
     const actions = document.createElement('div');
     actions.className = 'task-actions';
     actions.innerHTML = `
-        <button type="button" class="btn-icon" data-action="reschedule" title="Reschedule" aria-label="Reschedule">
+        <button type="button" class="btn-icon" data-action="reschedule" title="Reschedule" aria-label="Reschedule ${escapeHtml(task.title)}">
             <i class="fa-regular fa-calendar"></i>
         </button>
-        <button type="button" class="btn-icon" data-action="more" title="More actions" aria-label="More actions">
+        <button type="button" class="btn-icon" data-action="more" title="More actions" aria-label="More actions for ${escapeHtml(task.title)}">
             <i class="fa-solid fa-ellipsis"></i>
         </button>
     `;
@@ -2387,6 +2397,8 @@ function runFilterQuery() {
     const refused = /[()]/.test(query);
     document.getElementById('filter-query-error').hidden = !refused;
     if (!query || refused) return;
+    // Run by hand: its panel is about to go, and the focus with it. A sync runs it again unseen.
+    const byHand = document.getElementById('view-filters').classList.contains('active');
     
     const filtered = state.tasks.filter(t => evaluateTaskQuery(t, query));
     
@@ -2405,6 +2417,13 @@ function runFilterQuery() {
     document.getElementById('view-tasks').classList.add('active');
     
     renderTasksList(filtered);
+    nameDocument();
+    sayIn('filter-status', `Found ${filtered.length} ${filtered.length === 1 ? 'match' : 'matches'}`);
+    if (byHand) {
+        const title = document.getElementById('current-view-title');
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+    }
 }
 
 // ----------------- SAVED FILTERS -----------------
@@ -3166,7 +3185,7 @@ function renderBackups() {
                 ? `<div>Not complete. Left out: ${escapeHtml(b.left_out.join(', '))}</div>` : ''}</td>
             <td>${escapeHtml(b.size_kb)} KB</td>
             <td>
-                <button class="btn btn-secondary-sm">
+                <button class="btn btn-secondary-sm" aria-label="Restore Vault from ${timeFormatted}">
                     <i class="fa-solid fa-rotate-left"></i> Restore Vault
                 </button>
             </td>
@@ -4093,6 +4112,9 @@ function renderModalComments() {
         remove.onclick = () => {
             draftComments.splice(i, 1);
             renderModalComments();
+            // The next comment's, or else what adds one: a field would raise the phone's keyboard
+            const next = list.querySelectorAll('[aria-label="Delete comment"]');
+            (next[Math.min(i, next.length - 1)] || document.getElementById('btn-add-modal-comment')).focus();
         };
         list.appendChild(div);
     });
