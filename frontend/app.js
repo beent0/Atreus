@@ -470,13 +470,8 @@ async function syncAllData() {
     }
 }
 
-// The settings that change which tasks a view shows, or their order
-const COPIED_SETTINGS = ['task_sort_order', 'week_start', 'carry_over_overdue', 'weekday_limit', 'weekend_limit'];
-
 function copyOf(tasks, savedAt) {
-    const settings = state.settingsLoaded
-        ? Object.fromEntries(COPIED_SETTINGS.filter(k => k in state.settings).map(k => [k, state.settings[k]])) : {};
-    return { savedAt, tasks: tasks.filter(t => !t.completed), projects: state.projects, settings };
+    return { savedAt, tasks: tasks.filter(t => !t.completed), projects: state.projects };
 }
 
 function showCopy(copy) {
@@ -484,7 +479,6 @@ function showCopy(copy) {
     state.fetchedAt = copy.savedAt;
     state.tasks = hideCompleting(copy.tasks.map(t => ({ ...t, loaded_from: t.project, loaded_recurring: t.recurring })));
     state.projects = copy.projects;
-    if (!state.settingsLoaded) Object.assign(state.settings, copy.settings);
     renderSidebar();
 }
 

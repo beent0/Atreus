@@ -51,7 +51,7 @@ def with_settings(open_page, server):
     }""")
     page.route("**/api/**", lambda route: route.abort())
     page.reload()
-    expect(page.locator("#tasks-list-content")).to_contain_text("Not connected")
+    expect(page.locator("#offline-bar")).to_contain_text("Not connected")
     page.saved = saved
     return page
 
