@@ -7,6 +7,7 @@ colors:
   surface-hover: "#162736"
   rule: "#233644"
   rule-strong: "#3d5a6e"
+  rule-field: "#56768c"
   snow: "#f4f1ea"
   frost: "#c4d6da"
   muted: "#93a9b6"
@@ -94,6 +95,7 @@ Cold neutrals, one warm light, one alarm.
 ### Neutral
 - **Ground** (#0a1118), **Surface** (#101c27), **Surface Hover** (#162736).
 - **Rule** (#233644) and **Strong Rule** (#3d5a6e).
+- **Field Rule** (#56768c): the border of a field, 3:1 on every surface. Placeholders are Muted.
 - **Snow** (#f4f1ea), **Frost** (#c4d6da), **Muted** (#93a9b6). All three pass 4.5:1 on every surface.
 
 ### Named Rules
@@ -151,7 +153,7 @@ A floating surface with a strong rule, the task named in snow and a gold Undo bu
 Aurora gradient (#10263a to #1b4350 to ground), a gold mountain ridge (2.5px stroke), the date and "N of M done", and a rune band between two gold rules.
 
 ### Inputs and navigation
-Fields sit on the ground with a rule, gold border and soft gold ring on focus. The selected navigation entry has a gold tint and gold text.
+Fields sit on the ground with a field rule, gold border and soft gold ring on focus. The selected navigation entry has a gold tint and gold text.
 
 ### Chips
 In the Year, a category's colour fills its spans under dark ink. The eight colours (`[data-color]` in `styles.css`) leave out gold and war red, which keep their meaning. A pencilled-in span is a dashed outline; the Great Deed and Raids have a snow edge and an icon.

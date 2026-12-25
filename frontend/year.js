@@ -346,6 +346,10 @@ function openYearMonth(month) {
     yearMonth = month;
     openOverlay('year-month', closeYearMonth); // so that Back returns to the overview
     drawYear();
+    // The month's tile is gone, and the focus with it
+    const title = document.getElementById('year-title');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
     document.getElementById('view-viewport').scrollTop = 0;
     zoomBoard(document.getElementById('year-board'), tile, true);
 }
@@ -604,7 +608,11 @@ function addCategoryRow({ name = '', color = 'stone' } = {}) {
     const remove = make('button', 'btn-icon');
     remove.setAttribute('aria-label', `Remove ${name || 'this category'}`);
     remove.appendChild(icon('fa-xmark'));
-    remove.onclick = () => row.remove();
+    remove.onclick = () => {
+        const near = (row.nextElementSibling || row.previousElementSibling)?.querySelector('button');
+        row.remove();
+        (near || document.getElementById('btn-category-add')).focus();
+    };
     row.append(make('span', 'year-swatch'), input, select, remove);
     document.getElementById('year-categories-list').appendChild(row);
     return input;

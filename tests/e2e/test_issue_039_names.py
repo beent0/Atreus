@@ -1,9 +1,10 @@
 """Every button and checkbox has an accessible name (#39)."""
 from playwright.sync_api import expect
 
-# The app's own names: a label, a title or visible text. An icon alone is none of them.
+# The app's own names: a label or visible text. An icon alone is none of them, and its
+# character wins over a title (#253).
 UNNAMED = """() => [...document.querySelectorAll('button, input[type=checkbox]')]
-    .filter(el => !(el.getAttribute('aria-label') || el.textContent.trim() || el.title
+    .filter(el => !(el.getAttribute('aria-label') || el.textContent.trim()
         || el.labels?.[0]?.textContent.trim()))
     .map(el => el.outerHTML.slice(0, 120))"""
 

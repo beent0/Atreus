@@ -24,9 +24,12 @@ window.fetch = async (input, options = {}) => {
     return response;
 };
 
+let signInFrom = null; // what had the focus when the screen covered it
+
 function showSignIn() {
     const screen = document.getElementById('sign-in');
     if (!screen.hidden) return;
+    signInFrom = document.activeElement;
     screen.hidden = false;
     for (const other of document.body.children) {
         if (other !== screen) other.inert = true;
@@ -125,6 +128,7 @@ function hideSignIn() {
     document.getElementById('sign-in-password').value = '';
     for (const other of document.body.children) other.inert = false;
     coverPage(); // a dialog may still be open under it
+    signInFrom?.focus({ preventScroll: true });
 }
 
 // The app's way out of a server whose password is not known: its own settings are covered

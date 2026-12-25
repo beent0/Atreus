@@ -36,7 +36,7 @@ Inbox and project views end with a Completed group holding the completed tasks s
 
 The archive only grows, so `renderAnalytics` keeps the row of each archived task that still looks the same (`archiveRows`, keyed by the task and the words for its date) and adds, moves or removes only the others. A sync with nothing new leaves the list, the focus and an open project menu alone. Rows out of sight are not laid out (`content-visibility`); find in page still reaches them.
 
-Each project in the drawer ends in a menu button (`showProjectContextMenu`: open, add a task or a section, delete), also opened by a right click or long press. Deleting is only in that menu. Opened from the keyboard, a menu starts at its button with the first entry focused; its entries take Tab, Enter and Space, and Escape closes it alone and returns the focus.
+Each project in the drawer ends in a menu button (`showProjectContextMenu`: open, add a task or a section, delete), also opened by a right click or long press. Deleting is only in that menu. Opened from the keyboard, a menu starts at its button with the first entry focused; its entries take Tab, Enter and Space, and Escape closes it alone and returns the focus. In the task menu that includes Priority, Due Date and Move to Project, which Enter or Space opens and closes (`aria-expanded`); hover still opens them on a wide screen.
 
 Reschedule (`openRescheduleSheet`) offers Today, Tomorrow, Next week, No date and a date picker. Each dated choice shows its day (`Wed 04/03`), and the picker starts on today. It is a bottom sheet on a phone and a small modal elsewhere. The menu's Custom... entry opens it too.
 

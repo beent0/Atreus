@@ -61,6 +61,7 @@
     --bg-input: #0a1118;
     --border-color: #233644;
     --border-hover: #3d5a6e;
+    --border-field: #56768c; /* 3:1 on every surface */
 
     /* Snow */
     --text-primary: #f4f1ea;
@@ -93,6 +94,11 @@
     --cat-moss: #b8c46a;
     --cat-stone: #a9b4bd;
 }
+
+::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* Read out, not shown */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 ::selection { background: var(--accent); color: var(--on-accent); }
 
@@ -821,7 +827,7 @@ body {
 .form-control {
     width: 100%;
     background-color: var(--bg-input);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-field);
     color: var(--text-primary);
     padding: 10px 16px;
     border-radius: var(--border-radius-sm);
@@ -1495,6 +1501,9 @@ body {
 }
 
 .cloud-tag {
+    color: inherit;
+    font-family: inherit;
+    line-height: inherit;
     cursor: pointer;
     font-size: 13px;
     font-weight: 500;
@@ -2103,6 +2112,8 @@ body {
     right: 24px;
     width: 380px;
     height: 500px;
+    /* A short or zoomed window keeps the header, and its Close, on screen */
+    max-height: calc(100dvh - 112px - var(--inset-top) - var(--inset-bottom));
     border-radius: var(--border-radius-lg);
     background-color: var(--bg-card);
     border: 1px solid var(--border-color);
@@ -2745,7 +2756,8 @@ body {
     z-index: 10001;
 }
 
-.context-menu-item:hover > .context-menu-submenu {
+.context-menu-item:hover > .context-menu-submenu,
+.context-menu-item.open > .context-menu-submenu {
     display: block;
     animation: fadeInFast 0.15s ease;
 }
@@ -3326,7 +3338,7 @@ body {
     flex: 1;
     min-width: 0;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-    grid-template-rows: 18px repeat(var(--lanes, 0), 18px) minmax(4px, 1fr);
+    grid-template-rows: 24px repeat(var(--lanes, 0), 24px) minmax(0, 1fr);
 }
 .year-weekdays .year-cells { grid-template-rows: 18px; }
 .year-day {
@@ -3336,7 +3348,7 @@ body {
     cursor: pointer;
     user-select: none;
 }
-.year-day-number { color: var(--text-muted); font-size: 12px; line-height: 18px; }
+.year-day-number { color: var(--text-muted); font-size: 12px; line-height: 24px; }
 .year-day.weekend { background: var(--bg-card); }
 .year-day:hover { background: var(--bg-card-hover); }
 .year-day.today { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -3348,11 +3360,13 @@ body {
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 16px;
-    margin: 1px;
+    height: 24px;
+    margin: 0 1px;
+    /* The whole row takes the press; the pixel keeps one lane's colour off the next's */
+    border-block: 1px solid transparent;
     padding: 0 4px;
     overflow: hidden;
-    background: var(--cat);
+    background: var(--cat) padding-box;
     border-radius: 3px;
     color: var(--bg-app);
     text-align: left;
@@ -3372,7 +3386,7 @@ body {
     justify-self: end;
     width: 100%;
     max-width: 24px;
-    height: 18px;
+    height: 24px;
     background: linear-gradient(225deg, var(--war-text) 7px, transparent 7.5px);
 }
 
@@ -3765,4 +3779,19 @@ body {
 @media (max-width: 576px) {
     .wl-actions { flex-basis: 100%; }
     .wl-list { padding-bottom: 72px; } /* clear of the Add button */
+}
+
+/* Phone targets of section actions and dialogs (#255) */
+@media (max-width: 576px) {
+    .section-actions { gap: 4px; }
+    .btn-section-action, .modal-header .btn-modal-close { min-width: 44px; min-height: 44px; }
+    .modal-footer .btn { min-height: 44px; }
+}
+
+/* At the narrowest, Save Template keeps its name for a screen reader and leaves the title its room */
+@media (max-width: 360px) {
+    .main-header .header-left { gap: 8px; }
+    .main-header .header-right { gap: 4px; }
+    #btn-export-template { min-width: 44px; min-height: 44px; justify-content: center; }
+    #btn-export-template span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

@@ -14,7 +14,7 @@ def inbox(server, open_page):
 
 
 def button(page, title, action):
-    names = {"done": f"Complete {title}", "more": "More actions", "reschedule": "Reschedule"}
+    names = {"done": f"Complete {title}", "more": f"More actions for {title}", "reschedule": f"Reschedule {title}"}
     task = page.locator(".task-item").filter(has=page.get_by_text(title, exact=True))
     return task.get_by_role("button", name=names[action], exact=True)
 
