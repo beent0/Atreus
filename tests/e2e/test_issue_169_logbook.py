@@ -338,3 +338,18 @@ def test_on_a_phone_the_day_is_one_line(today):
     assert page.locator("#logbook-date").bounding_box()["height"] < 36
     colour = "getComputedStyle(document.querySelector('#logbook-input-text'), '::placeholder').color"
     assert page.evaluate(colour) == "rgb(147, 169, 182)"
+
+
+def test_the_sheet_holds_the_focus_like_any_dialog(today):
+    page = today()
+    sheet(page)
+    expect(text(page)).to_be_focused()
+    for key in ["Tab"] * 10 + ["Shift+Tab"] * 10:
+        page.keyboard.press(key)
+        # After the last control the browser's own have their turn.
+        assert page.evaluate(
+            "() => document.activeElement === document.body || !!document.activeElement.closest('#logbook-modal')"), key
+    page.keyboard.press("Escape")
+    expect(page.locator("#logbook-modal")).to_be_hidden()
+    expect(page.locator("#logbook-line")).to_be_focused()
+    expect(page.locator(".app-container")).not_to_have_attribute("inert", "")

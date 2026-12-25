@@ -24,14 +24,14 @@ Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchi
 ## Settings
 `obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
-`year_categories` is stored beside them but has its own route ([[Year Note#Categories]]).
+`year_categories` and `calendar_feed_token` are stored beside them but have their own routes ([[Year Note#Categories]], [[Calendar Feed]]).
 
 The environment variables `OLLAMA_URL` and `OLLAMA_MODEL` override the stored values.
 
 The Ollama address is where task data is sent, so without a sign-in ([[API]]) nobody can set it through the API: a posted `ollama_url` is ignored, and so is a stored one, leaving `OLLAMA_URL` or `http://localhost:11434` (`ollama_address`). `ollama_url_locked` says so in `GET /api/settings`, and also when `OLLAMA_URL` is set; Settings then shows the field read-only.
 
 ## Vault path
-With `OBSIDIAN_VAULT_PATH` set, a posted `obsidian_vault_path` is ignored and the stored value stays. Otherwise an empty or unchanged value is saved as it is, and a new one must pass `check_vault_dir`, else 400 with nothing saved:
+With `OBSIDIAN_VAULT_PATH` set, `GET` answers that folder with `vault_path_locked`, and Settings shows the field read-only. The stored value stays: posting it, the folder in use or nothing is accepted, and any other path gets 400 with nothing saved. Otherwise an empty or unchanged value is saved as it is, and a new one must pass `check_vault_dir`, else 400 with nothing saved:
 
 - an absolute path to an existing folder (it is not created)
 - not `/`, the home folder, the repo root, or a folder that holds one of them
@@ -41,7 +41,7 @@ With `OBSIDIAN_VAULT_PATH` set, a posted `obsidian_vault_path` is ignored and th
 Restore runs the same check ([[Backups and Templates#Restore]]).
 
 ## Where they live
-`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`). Backups hold a copy ([[Backups and Templates]]).
+`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`). The setting `activity_seen` holds the last log entry this version made or dealt with; entries after it are from an older version, and `activity_seen_vault` the vault folder in use then ([[Task Line Format#After an older version was used]]). Backups hold a copy ([[Backups and Templates]]).
 
 The server address used by the client is not one of these: it is kept in the browser (see [[Sync]]).
 

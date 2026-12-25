@@ -12,9 +12,11 @@ sources:
   - backend/requirements.txt
   - backend/task_service.py
   - backend/vault_parser.py
+  - backend/note.py
   - backend/year_plan.py
   - backend/logbook.py
   - backend/activity_db.py
+  - backend/upgrade.py
   - Dockerfile
 ---
 
@@ -25,22 +27,26 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | Module | Role |
 | --- | --- |
 | `backend/main.py` | The app: middleware, startup, error answers, the routers in order, then `frontend/` |
-| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `year`, `logbook`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
+| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `year`, `logbook`, `calendar`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
 | `backend/sync.py` | `/ws`, the broadcast that makes apps reload, and the vault watcher ([[Sync]]) |
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
 | `backend/frontend_files.py` | Serves `frontend/`: caching and script type |
 | `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
 | `backend/task_service.py` | What completing, archiving and saving a task does and logs, between the routes and `vault_parser` ([[Task and Project Routes#Task service]]) |
-| `backend/vault_parser.py` | Task, project and section storage |
+| `backend/vault_parser.py` | Task, project and section storage: the files |
+| `backend/note.py` | One note as a model: its lines, headings and tasks ([[Markdown Storage#One model, one writer]]) |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |
 | `backend/logbook.py` | The entries of a year ([[Logbook Note]]) |
 | `backend/activity_db.py` | Settings and activity log |
+| `backend/calendar_feed.py` | Tasks as an `.ics` file ([[Calendar Feed]]) |
+| `backend/upgrade.py`, `backend/field_markers.py` | Convert task lines from an older version, and tell the user what could not be ([[Task Line Format#Older lines]]) |
 
 ## Startup
 1. `activity_db` initialises its schema on import.
 2. The vault watcher starts.
-3. An automatic backup is zipped, and another every 24 hours (see [[Backups and Templates]]).
+3. Older task lines are converted. Whatever fails there, the server starts.
+4. An automatic backup is zipped, and another every 24 hours (see [[Backups and Templates]]).
 
 ## Inside
 - [[API]]

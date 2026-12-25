@@ -1,4 +1,5 @@
 """Tasks and the archive."""
+import os
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -6,11 +7,11 @@ from pydantic import BaseModel
 
 from backend import task_service
 from backend.activity_db import log_action
-from backend.checks import IN_VAULT, require_project_name
+from backend.checks import IN_VAULT, require_project_name, require_visible_name
 from backend.sync import trigger_broadcast_sync
 from backend.vault_parser import (
     StaleTask, block_id, delete_task, duplicate_task, find_task, get_all_tasks, get_archived_tasks,
-    unarchive_task, vault_lock
+    parse_markdown_file, project_file, unarchive_task, vault_lock
 )
 
 router = APIRouter()
@@ -25,6 +26,7 @@ class TaskModel(BaseModel):
     deadline: Optional[str] = None
     is_deadline: Optional[bool] = False
     recurring: Optional[str] = None
+    duration: Optional[str] = None
     completion_date: Optional[str] = None
     labels: List[str] = []
     project: str
@@ -41,11 +43,21 @@ def list_tasks():
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+def already_in_note(task: TaskModel) -> bool:
+    require_project_name(task.project)
+    note = project_file(task.project)
+    return os.path.exists(note) and any(
+        t["id"] == block_id(task.id) for t in parse_markdown_file(note, task.project))
+
 @router.post("/api/tasks")
 def upsert_task(task: TaskModel):
-    require_project_name(task.project)
+    if not already_in_note(task):  # one in a note that is not listed stays possible to save
+        require_visible_name(task.project)
     try:
-        saved, next_due = task_service.save(task.dict(), task.loaded_from)
+        sent = task.dict()
+        if "duration" not in task.__fields_set__:  # an older app: the file's own stays
+            del sent["duration"]
+        saved, next_due = task_service.save(sent, task.loaded_from)
         if not saved:
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()
@@ -56,9 +68,9 @@ def upsert_task(task: TaskModel):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/api/tasks/{task_id}/toggle")
-def toggle_task(task_id: str, project: Optional[str] = None):
+def toggle_task(task_id: str, project: Optional[str] = None, completed: Optional[bool] = None):
     try:
-        task, next_due = task_service.set_completed(task_id, project=project)
+        task, next_due = task_service.set_completed(task_id, completed, project)
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
         trigger_broadcast_sync()

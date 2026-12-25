@@ -22,6 +22,11 @@ class RenameSectionModel(BaseModel):
     old_name: str
     new_name: str
 
+def require_section_name(name: str) -> None:
+    """Refuses a blank name, which a bare `##` in the note would match."""
+    if not name.strip():
+        raise HTTPException(status_code=400, detail="A section needs a name")
+
 @router.get("/api/projects")
 def list_projects():
     try:
@@ -67,6 +72,8 @@ def add_section(project_name: str, section: SectionModel):
 
 @router.put("/api/projects/{project_name:path}/sections", dependencies=IN_VAULT)
 def edit_section(project_name: str, payload: RenameSectionModel):
+    require_section_name(payload.old_name)
+    require_section_name(payload.new_name)
     try:
         success = rename_section(project_name, payload.old_name, payload.new_name)
         if not success:
@@ -81,6 +88,7 @@ def edit_section(project_name: str, payload: RenameSectionModel):
 
 @router.delete("/api/projects/{project_name:path}/sections/{section_name:path}", dependencies=IN_VAULT)
 def remove_section(project_name: str, section_name: str):
+    require_section_name(section_name)
     try:
         success = delete_section(project_name, section_name)
         if not success:

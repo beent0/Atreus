@@ -510,6 +510,18 @@ body {
     z-index: 1;
 }
 
+/* Today's total of time estimates, at the end of the title's row */
+.day-planned { display: none; }
+.signature:not(.compact) .day-planned:not(:empty) {
+    display: block;
+    grid-area: 2 / 1 / 3 / -1;
+    place-self: center end;
+    font-size: 14px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    z-index: 1;
+}
+
 .signature .header-ridge {
     bottom: 40px;
     height: 72px;
@@ -618,6 +630,30 @@ body {
     font-size: 13px;
     font-weight: 500;
     animation: slideDown 0.3s ease;
+}
+
+/* What an upgrade could not do */
+.older-lines {
+    flex-shrink: 0;
+    max-height: 40vh;
+    overflow-y: auto;
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 12px 16px;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.older-lines ul {
+    margin: 6px 0;
+    padding-left: 20px;
+}
+
+.older-lines .btn {
+    margin: 6px 8px 0 0;
+    min-height: 40px;
 }
 
 @keyframes slideDown {
@@ -923,6 +959,10 @@ body {
     transition: var(--transition-normal);
     position: relative;
 }
+
+/* The archive only grows, so rows out of sight are not laid out. Heights are remembered once seen.
+   The margin keeps the focus ring whole. */
+#archive-tasks-content .task-item { content-visibility: auto; contain-intrinsic-size: auto 90px; overflow-clip-margin: 6px; }
 
 .task-item:hover {
     background-color: var(--bg-card);
@@ -1352,6 +1392,62 @@ body {
     display: none;
 }
 
+/* ================= FOCUS TIMER ================= */
+/* A strip under the header. Its buttons wrap onto a second line where the title has no room. */
+.focus-timer {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    padding: 4px 8px 4px 16px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--accent);
+    font-size: 13px;
+}
+
+.focus-timer[hidden] {
+    display: none;
+}
+
+.focus-title {
+    flex: 1 1 100px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.focus-clock {
+    color: var(--accent);
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+}
+
+.focus-status:empty {
+    display: none;
+}
+
+.focus-buttons {
+    display: flex;
+    margin-left: auto;
+}
+
+.focus-buttons .btn-icon {
+    width: 44px;
+    height: 44px;
+    font: inherit;
+}
+
+.focus-buttons .btn-icon[hidden] {
+    display: none;
+}
+
+.focus-buttons .btn-icon:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 /* ================= FILTERS & TAGS VIEW ================= */
 
 .filters-panel-grid {
@@ -1676,6 +1772,16 @@ body {
 }
 
 /* ================= SETTINGS ================= */
+
+#calendar-feed-on[hidden] { display: none; }
+#calendar-feed-details { margin-top: 12px; }
+
+.calendar-feed-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
 
 .settings-form-layout {
     display: flex;
@@ -2258,21 +2364,51 @@ body {
 }
 
 .matrix-layout {
+    --matrix-gap: 20px;
+    --matrix-side: 1.5rem;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--matrix-gap);
     width: 100%;
     flex-grow: 1;
 }
 
 .matrix-row {
     display: flex;
-    gap: 20px;
+    gap: var(--matrix-gap);
     flex: 1 1 0; /* equal halves until a row needs more */
+}
+
+/* The axes: urgency across the top, importance down the side. */
+.matrix-axis-top,
+.matrix-axis-side {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.matrix-axis-top {
+    display: flex;
+    gap: var(--matrix-gap);
+    padding-left: calc(var(--matrix-side) + var(--matrix-gap));
+}
+
+.matrix-axis-top span {
+    flex: 1;
+}
+
+.matrix-axis-side {
+    flex: 0 0 var(--matrix-side);
+    writing-mode: vertical-rl;
+    transform: rotate(180deg); /* read from the bottom up */
 }
 
 .matrix-quadrant {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     padding: 16px;
@@ -2325,6 +2461,172 @@ body {
 /* The quadrant clips its overflow, so the checkbox's 44px hit area needs room inside the row. */
 .quadrant-tasks-flow .task-item {
     padding-left: 12px;
+}
+
+.overdue-mark {
+    display: none; /* a full row says it on its date chip */
+}
+
+/* A held task is being picked up, not its text selected. */
+@media (pointer: coarse) {
+    .matrix-task {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+}
+
+.matrix-ghost {
+    position: fixed;
+    z-index: 10001;
+    max-width: min(260px, 70vw);
+    padding: 10px 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--accent);
+    border-radius: var(--border-radius-md);
+    box-shadow: 0 6px 20px var(--accent-glow);
+    pointer-events: none; /* the box under it is what is asked for */
+}
+
+.quadrant-open,
+.quadrant-close {
+    display: none; /* a phone's: a wide screen shows every box in full */
+}
+
+/* Phones, upright or turned: the whole 2x2 on one screen, each box scrolling on its own.
+   app.js has the same query (MATRIX_PHONE). */
+@media (max-width: 576px), (max-height: 500px) and (pointer: coarse) {
+    #view-matrix.active {
+        height: 100%;
+        min-height: 280px; /* very large text or a tiny window scrolls instead of crushing */
+    }
+    .matrix-layout {
+        --matrix-gap: 6px;
+        --matrix-side: 1.25rem;
+        min-height: 0;
+    }
+    .matrix-row {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+    .matrix-quadrant {
+        margin: 0;
+        padding: 4px 6px;
+    }
+    .quadrant-header {
+        position: relative;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-height: 44px;
+        margin-bottom: 0;
+        padding-bottom: 0;
+    }
+    .quadrant-header h4 {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .quadrant-tasks-flow {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-right: 0;
+    }
+    /* The whole heading opens its box. */
+    .quadrant-open {
+        display: block;
+        position: absolute;
+        inset: 0 0 -1px; /* over the rule under the heading too */
+        width: 100%;
+        border: none;
+        border-radius: var(--border-radius-sm);
+        background: transparent;
+        cursor: pointer;
+    }
+
+    /* One box, the whole view: full rows, and the viewport scrolls them. */
+    #view-matrix.box-open.active {
+        height: auto;
+        min-height: 100%;
+    }
+    .box-open .matrix-row,
+    .box-open .matrix-quadrant {
+        flex: 1 0 auto;
+    }
+    .box-open .matrix-row {
+        flex-direction: column;
+    }
+    .box-open .matrix-axis-top,
+    .box-open .matrix-axis-side,
+    .box-open .matrix-row:not(:has(.expanded)),
+    .box-open .matrix-quadrant:not(.expanded),
+    .box-open .quadrant-open {
+        display: none;
+    }
+    .box-open .quadrant-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        margin-left: auto;
+    }
+    .box-open .quadrant-tasks-flow {
+        flex: 1 0 auto;
+        overflow: visible;
+    }
+
+    /* A tick and a title; the opened box has the rest. */
+    #view-matrix:not(.box-open) .matrix-task.task-item {
+        flex-shrink: 0;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 4px 0 4px 12px;
+    }
+    #view-matrix:not(.box-open) .matrix-task .task-meta,
+    #view-matrix:not(.box-open) .matrix-task .task-actions,
+    .row-leaving.matrix-task :is(.task-meta, .task-actions) {
+        display: none !important; /* the row's own style sets display */
+    }
+    #view-matrix:not(.box-open) .matrix-task .task-details {
+        min-width: 0;
+    }
+    #view-matrix:not(.box-open) .matrix-task .task-title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+    }
+    #view-matrix:not(.box-open) .matrix-task .task-title:has(.overdue-mark) {
+        color: var(--war-text);
+    }
+    #view-matrix:not(.box-open) .matrix-task .overdue-mark {
+        display: inline-block;
+    }
+    #view-matrix:not(.box-open) .matrix-task .task-checkbox::after {
+        content: '';
+        position: absolute;
+        inset: calc(50% - 22px);
+    }
+    /* Room for the floating button, under the boxes upright and beside them when turned. */
+    .viewport:has(#view-matrix.active:not(.box-open)) {
+        padding: 8px 8px calc(84px + var(--inset-bottom)) !important;
+    }
+}
+
+@media (max-height: 500px) and (min-width: 577px) and (pointer: coarse) {
+    .viewport:has(#view-matrix.active:not(.box-open)) {
+        padding: 8px calc(88px + var(--inset-right)) 8px 8px !important;
+    }
 }
 
 
@@ -2560,20 +2862,6 @@ body {
     }
     .input-with-button button {
         width: 100% !important;
-    }
-
-    /* Collapse Eisenhower Priority Matrix to 1 column on small phone screens only */
-    .matrix-layout {
-        gap: 12px !important;
-    }
-    .matrix-row {
-        flex-direction: column !important;
-        flex: none !important;
-        gap: 12px !important;
-    }
-    .matrix-quadrant {
-        min-height: 240px !important;
-        flex: none !important;
     }
 }
 
@@ -3244,7 +3532,9 @@ body {
 .ai-actions p:empty { display: none; }
 .ai-actions-buttons { display: flex; gap: 8px; }
 @media (max-width: 992px) {
-    .ai-actions-buttons .btn { min-height: 44px; }
+    .ai-actions-buttons .btn, .ai-suggest-chip, #ai-chat-send { min-height: 44px; }
+    #ai-chat-send { min-width: 44px; justify-content: center; }
+    #ai-chat-close { width: 44px; height: 44px; }
 }
 
 /* A backup is a card on a phone, where the table's last column would be cut off */
@@ -3370,6 +3660,41 @@ body {
 .sign-in a.btn { display: flex; align-items: center; text-decoration: none; }
 #btn-sign-out { align-self: flex-start; }
 #btn-sign-out[hidden] { display: none; }
+
+/* content-visibility clips to the row, so long words have to wrap. */
+#archive-tasks-content .task-details { min-width: 0; overflow-wrap: anywhere; }
+
+/* ================= WEEKLY REVIEW ================= */
+.review-card { max-width: 520px; display: flex; flex-direction: column; gap: 16px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); padding: 24px; }
+.review-where { color: var(--text-muted); font-size: 13px; margin-bottom: 8px; }
+#review-title { font: 400 22px var(--font-heading); overflow-wrap: anywhere; }
+#review-title:empty { display: none; }
+#review-card:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+.review-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-tags:empty { display: none; }
+.review-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.review-move { display: flex; gap: 8px; }
+.review-move .form-control { flex: 1; min-width: 0; }
+.review-card .btn, .review-card .form-control { min-height: 44px; }
+.review-delete { color: var(--war-text); }
+#review-again[hidden] { display: none; }
+
+/* One more view in the drawer: the projects keep a row on screen, and the drawer scrolls instead. */
+.sidebar { overflow-y: auto; }
+.sidebar-section:not(.saved-filters) { min-height: 96px; }
+
+/* Search */
+.sidebar-actions { display: flex; gap: 8px; margin: 4px 16px 12px; }
+.sidebar-actions .btn-quick-add { flex: 1; margin: 0; white-space: nowrap; }
+.sidebar-actions .nav-item { width: auto; flex: none; }
+.search-bar { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; }
+.search-bar .form-control { flex: 1 1 220px; }
+.search-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.search-status { color: var(--text-secondary); font-size: 13px; margin: 8px 0; }
+.search-status:empty { margin: 0; }
+#search-archive { margin-top: 24px; }
+#search-results .task-details,
+#search-archive-results .task-details { min-width: 0; overflow-wrap: anywhere; }
 
 /* The logbook: one quiet line under Today, and the sheet of a day */
 .logbook-line {

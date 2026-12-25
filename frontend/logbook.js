@@ -196,7 +196,7 @@ async function openLogbookDay(day) {
     const wasOnNext = document.activeElement === next;
     next.disabled = day >= getTodayISO();
     if (wasOnNext && next.disabled) document.getElementById('logbook-prev').focus();
-    document.getElementById('logbook-modal').style.display = 'flex';
+    showDialog('logbook-modal');
     openOverlay('logbook', dismissLogbook);
 
     const page = await readLogbookDay(day);
@@ -214,7 +214,7 @@ async function openLogbookDay(day) {
     }
     showFinished(page.done || []);
     showLogbookState();
-    if (!isPhone() && !document.activeElement.closest('.logbook-days')) logbookField('text').focus();
+    if (!isPhone() && !document.activeElement.closest('#logbook-prev, #logbook-next')) logbookField('text').focus();
 }
 
 // What was finished that day is looked up, not written into the entry.

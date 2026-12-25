@@ -7,11 +7,11 @@ sources:
 
 # Quick add syntax
 
-`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. It fills the form fields and removes the matched words from the title.
+`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. A title shared from another app is never read ([[Share to Atreus]]). It fills the form fields and removes the matched words from the title.
 
 ## What counts as a word
 
-- A shortcut is read only when it stands alone: a space or the start of the title before it, and after it a space, the end, or punctuation (`.,;:!?)`) followed by one of those. `Monday.com`, `p1.5`, `today-view` and `Monday's` are left alone.
+- A shortcut is read only when it stands alone: a space or the start of the title before it, and after it a space, the end, or punctuation (`.,;:!?)`) followed by one of those. Punctuation that joined only words that were read goes with them (`Dentist tomorrow, 9am` is "Dentist"; `tidyTitle`). `Monday.com`, `p1.5`, `today-view` and `Monday's` are left alone.
 - Text in quotes (`"…"`, `“…”`, `„…“`, `«…»`) is never read, whatever follows the closing quote, and keeps its quotes. An opening quote follows a space, `(` or the start, so an inch mark does not open one.
 - A backslash before a word (`\today`) keeps it as text. `unescapeQuickAdd` drops the backslash when a new task is saved, only where quick add would have read what follows. Other backslashes (`\int`, `\1`) and any inside quotes stay.
 - Names are not guessed: `USA Today` is read as today and `John 3:16` as 03:16. The preview shows it, and quotes undo it.
@@ -22,7 +22,7 @@ Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, 
 
 ## Preview
 
-While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, project, section and labels, with the year of a date outside this one, and a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
+While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, time estimate, project, section and labels, with the year of a date outside this one, and a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
 
 - `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: the words for it stay in the title. Typed tags join the labels already in the form.
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
@@ -34,11 +34,12 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 | --- | --- |
 | `#Project` | project |
 | `/Section` | a section of the project typed or chosen (never Inbox); spaces are written as hyphens |
-| `march 30`, `30 Mar 2027`, `jan 5th` | due date; with no year, the next one, today included |
+| `march 30`, `on march 30`, `30 Mar 2027`, `jan 5th` | due date; with no year, the next one, today included |
 | `@word` at the start or after a space, or a `#word` naming no project | label |
 | `{2026-12-25}`, `{friday}`, `{in 3 days}` (a day only; a typed time is the task's one time) | hard deadline on that date, apart from the due date |
-| `2026-12-20` | due date |
+| `2026-12-20`, `on 2026-12-20` | due date |
 | `14:30`, `14h30`, `2:30pm`, `9am` | time |
+| `~30m`, `~2h`, `~1h30m`, `~1.5h` | time estimate |
 | `p1` to `p4` | priority |
 | `every day`, `week`, `month` or a weekday | recurrence ([[Task and Project Routes#Recurring tasks]]) |
 | `today`, `tomorrow`, `in 3 days`, `in 2 weeks`, `next week` | due date |
@@ -46,11 +47,13 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 
 `#` names a project and `@` a label, as in filter queries. `projectNamed` matches a whole name or a last part only one project has, ignoring case, with hyphens for spaces. Only the first project is read, and none once one is chosen by hand; a second stays in the title, which the file then reads as a label. A `#word` that names no project is a label, because that is how the task line reads it ([[Task Line Format]]).
 
-In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
+In quick add a tag may hold letters and digits of any script, `_`, `-` and `/`; punctuation after it stays in the title if it still joins words there. A `#` word holding anything else, or only digits (`#123`), stays in the title whole.
 
 The label field of the task form is comma separated. A `#` also starts a new label. `normalizeLabels` turns each entry into a single word on submit: it drops leading `#`, joins words with `-`, and removes empty, all-digit and repeated entries. Other characters are kept.
 
 The syntax follows Todoist, without its reminders and assignees. A `/word` that is no section of the project is text, and so is a day a month does not have. Names of months are English. Only `20xx` after the day is a year, so in `jan 5 1200 euros` the amount stays in the title. Where two readings overlap, the one that starts first counts: `30 march 8 people` is 30 March. `today`, `tomorrow`, `in 3 days` and `next week` are read before a month date (`gift today for Jan 5 party`), and a weekday after it (`monday march 30`). `may` in lowercase after a plain day is a verb when a word follows (`2 may attend`); `2 May` and `2nd may` are dates.
+
+A time estimate needs `~` directly before the number, a lowercase `m` or `h` directly after it, and at most 24 hours. `for 30m` and `~2M` are text.
 
 `/Section` is matched against the names `GET /api/projects` sends, and no section is created. A section does not go along when a `#Project` moves the task, and a `/Section` typed before its project is picked by hand is read then, unless nothing else is in the title. The whole word is tried before its closing punctuation is dropped, so `/done!` finds `Done!`. No emoji and no word such as `deadline` is read. Braces that hold no date (`{name}`) are text.
 

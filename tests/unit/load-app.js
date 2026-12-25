@@ -1,9 +1,9 @@
-// Loads frontend/app.js, js/year-layout.js, year.js, plan-year.js, logbook.js and versions.js, plain browser scripts, into an isolated context.
+// Loads frontend/app.js, js/year-layout.js, year.js, plan-year.js, logbook.js, review.js, versions.js, datefields.js and focus-timer.js, plain browser scripts, into an isolated context.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const sources = ['app.js', 'js/year-layout.js', 'year.js', 'plan-year.js', 'logbook.js', 'versions.js', 'datefields.js'].map(name =>
+const sources = ['app.js', 'js/year-layout.js', 'year.js', 'plan-year.js', 'logbook.js', 'review.js', 'versions.js', 'datefields.js', 'focus-timer.js'].map(name =>
     fs.readFileSync(path.join(__dirname, '../../frontend', name), 'utf8'));
 
 // `now` freezes the clock the script sees.

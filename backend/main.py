@@ -6,15 +6,14 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from backend import auth, google_auth, sync, year_plan
-from backend.field_markers import convert_vault
+from backend import auth, google_auth, sync, upgrade, year_plan
 from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
 from backend.paths import templates_folder
 from backend.routes import (
-    activity, assistant, backups, filters, logbook, projects, settings, sign_in, tasks, templates, year
+    activity, assistant, backups, calendar, filters, logbook, projects, settings, sign_in, tasks, templates, year
 )
-from backend.vault_parser import StaleTask, get_vault_path
+from backend.vault_parser import StaleTask
 
 # Starting anyway would show an empty vault to someone whose tasks are still in CouchDB.
 if os.environ.get("COUCHDB_URL"):
@@ -25,7 +24,9 @@ app = FastAPI(title="Atreus (Obsidian Backend) API")
 if google_auth.wanted() and google_auth.missing():
     print(f"Google sign-in is off and the server stays closed to it: set {', '.join(google_auth.missing())}")
 
-# The last added runs first: CORS, then the origin, then the login, so that a refusal can be read
+# The last added runs first: CORS, then the origin, the login and what an upgrade blocks,
+# so that a refusal can be read
+app.add_middleware(upgrade.WriteGuard)
 app.add_middleware(auth.LoginGuard)
 app.add_middleware(OriginGuard)
 app.add_middleware(ListedCORS, allow_methods=["*"], allow_headers=["*"])
@@ -48,12 +49,8 @@ async def startup_event():
     # Initialize Backups Directory
     os.makedirs(backups.BACKUP_DIR, exist_ok=True)
 
-    # Lines from an older version are rewritten before anything reads them. If the backup
-    # for that fails, the server does not start.
-    convert_vault(get_vault_path(), backups.create_zip_backup)
-    templates = templates_folder()
-    os.makedirs(templates, exist_ok=True)  # marked now, so what is exported later stays as typed
-    convert_vault(templates, None)
+    # Lines from an older version are rewritten before anything reads them.
+    upgrade.at_start(templates_folder(), backups.BACKUP_DIR, backups.create_zip_backup)
     
     # Trigger an auto-backup on launch, then keep making them
     try:
@@ -63,7 +60,8 @@ async def startup_event():
     app.state.backups = asyncio.create_task(backups.back_up_periodically())  # held, so it is not collected
 
 # Matched in this order. The web files come last, as they answer every other path.
-for module in (sync, tasks, projects, year, logbook, activity, sign_in, settings, filters, backups, templates, assistant):
+for module in (sync, tasks, projects, year, logbook, activity, sign_in, settings, filters, backups, templates, assistant,
+               calendar, upgrade):
     app.include_router(module.router)
 
 # Slim images have no system MIME table, so name the font type here.

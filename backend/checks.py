@@ -16,6 +16,8 @@ def require_visible_name(name: str, kind: str = "project"):
     require_project_name(name)
     if any(is_hidden(part) for part in name.split("/")):
         raise HTTPException(status_code=400, detail=f"A {kind} name cannot start with a dot")
+    if kind == "project" and "Archive" in name.split("/")[:-1]:
+        raise HTTPException(status_code=400, detail="A project cannot be in a folder named Archive")
 
 def require_vault_dir(path: str, status_code: int):
     """Refuses a folder that is unsafe as the vault. Call it outside a route's `try`."""

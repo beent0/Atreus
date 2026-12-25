@@ -12,8 +12,9 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Tuple
 
-from backend.vault_parser import (FENCE, LOGBOOK_FOLDER, fenced_lines, get_all_tasks, get_archived_tasks,
-                                  get_vault_path, one_writer, write_atomic)
+from backend.note import FENCE, fenced_lines
+from backend.vault_parser import (LOGBOOK_FOLDER, get_all_tasks, get_archived_tasks, get_vault_path,
+                                  one_writer, write_atomic)
 
 DAY = re.compile(r"[1-9]\d{3}-\d{2}-\d{2}")
 DAY_HEADING = re.compile(rf"##[ \t]+({DAY.pattern})\s*")
