@@ -5,8 +5,17 @@ from playwright.sync_api import expect
 STORED = "readCopy(SERVER_URL).then(copy => copy?.tasks.map(t => t.title).sort() ?? null)"
 
 
+def until(page, expression):
+    """`wait_for_function` takes a promise for true at once, so this asks until it resolves so."""
+    for _ in range(100):
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(f"never true: {expression}")
+
+
 def stored(page):
-    page.wait_for_function("readCopy(SERVER_URL).then(Boolean)")
+    until(page, "readCopy(SERVER_URL).then(Boolean)")
     return page.evaluate(STORED)
 
 
@@ -58,7 +67,7 @@ def test_nothing_is_sent_from_the_stored_copy(open_page, server):
     page.locator("#task-input-title").fill("Typed while away")
     page.locator("#task-form button[type=submit]").click()
     expect(page.locator("#task-modal")).to_be_hidden()
-    page.wait_for_function("readWaiting().then(changes => !changes.length)")
+    until(page, "readWaiting().then(changes => !changes.length)")
     note = (server.vault / "Inbox.md").read_text()
     assert note.count("Typed while away") == 1 and "- [ ] Water the plants ^plant1\n" in note
     # What the copy does not hold can still be saved, such as a corrected vault path.

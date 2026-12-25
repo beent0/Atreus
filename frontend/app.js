@@ -436,9 +436,12 @@ let reportedUnsent = false;
 
 // False when the server could not be read.
 async function syncAllData() {
-    // What waits is sent before the tasks are read, so that they hold it
-    await sendWaiting();
-    await loadWaiting();
+    // What waits is sent before the tasks are read, so that they hold it. With nothing ever
+    // kept, the tasks are asked for at once.
+    if (localStorage.getItem(WAITING_MARK)) {
+        await sendWaiting();
+        await loadWaiting();
+    }
     const sync = ++lastSync;
     // Asked for every time, as another device may have changed them.
     const settings = fetchSettings();

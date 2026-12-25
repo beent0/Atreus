@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.test_offline_read import cold_start, stored
+from tests.e2e.test_offline_read import cold_start, stored, until
 
 LIST = "#tasks-list-content"
 WAITING = "#waiting-changes summary"
@@ -11,7 +11,7 @@ QUEUE = "readWaiting().then(changes => changes.length)"
 
 def ready(page):
     """The copy that a cold start shows also says that the server takes changes."""
-    page.wait_for_function("readCopy(SERVER_URL).then(copy => Boolean(copy?.takes?.includes('add')))")
+    until(page, "readCopy(SERVER_URL).then(copy => Boolean(copy?.takes?.includes('add')))")
 
 
 def offline(open_page, **options):
@@ -32,7 +32,13 @@ def add(page, title, project=None, section=None):
     page.locator("#task-form button[type=submit]").click()
 
 
+def settle(page):
+    """Waits out a round of sending that began while the server was still away."""
+    page.evaluate("sendWaiting()")
+
+
 def reconnect(page):
+    settle(page)
     page.unroute("**/api/**")
     page.evaluate("syncAllData()")
 
@@ -87,7 +93,7 @@ def test_a_server_that_takes_no_changes_leaves_the_device_read_only(open_page, s
     stored(page)
     page.route("**/api/changes", lambda route: route.fulfill(status=404, json={"detail": "Not Found"}))
     page.reload()
-    page.wait_for_function("readCopy(SERVER_URL).then(copy => copy?.takes?.length === 0)")
+    until(page, "readCopy(SERVER_URL).then(copy => copy?.takes?.length === 0)")
     cold_start(page)
     expect(page.locator("#offline-bar")).to_contain_text("Not connected")
     add(page, "Buy wax")
@@ -100,6 +106,7 @@ def test_an_older_server_is_never_sent_what_waits(open_page, server, status):
     page = offline(open_page)
     add(page, "Buy wax")
     expect(page.locator(WAITING)).to_be_visible()
+    settle(page)
     page.route("**/api/changes", lambda route: route.fulfill(status=status, json={"detail": "no"}))
     posts = posts_of(page)
     reconnect_but_changes(page)
@@ -129,6 +136,7 @@ def test_an_answer_lost_on_the_way_does_not_make_the_task_twice(open_page, serve
         else:
             route.continue_()
 
+    settle(page)
     page.route("**/api/changes", lose_the_answer)
     reconnect_but_changes(page)
     assert inbox(server).count("Buy wax") == 1
@@ -144,6 +152,7 @@ def test_an_expired_session_keeps_what_waits(open_page, server):
     page = offline(open_page)
     add(page, "Buy wax")
     expect(page.locator(WAITING)).to_be_visible()
+    settle(page)
     page.route("**/api/changes", lambda route: route.fulfill(status=401, json={"detail": "Sign in"}))
     reconnect_but_changes(page)
     assert page.evaluate(QUEUE) == 1
@@ -242,9 +251,11 @@ def test_leaving_the_server_asks_once_before_what_waits_is_lost(open_page, serve
     cold_start(page)
     expect(page.locator("#offline-bar")).to_contain_text("Not connected")
     add(page, "Buy wax")
-    page.unroute("**/api/**")
+    expect(page.locator(WAITING)).to_have_text("1 change waiting")
+    # Set before the rest is let through, so that no sync can send the change in between
     page.route("**/api/changes", lambda route: route.abort())
     page.route("**/api/tasks", lambda route: route.abort())  # no new copy after the reload
+    page.unroute("**/api/**")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.evaluate("window.stayed = true")
 
@@ -270,6 +281,8 @@ def test_leaving_the_server_asks_once_before_what_waits_is_lost(open_page, serve
 def test_what_can_still_be_sent_is_sent_before_signing_out(open_page, server):
     page = offline(open_page)
     add(page, "Buy wax")
+    expect(page.locator(WAITING)).to_be_visible()
+    settle(page)
     page.unroute("**/api/**")
     with page.expect_event("load"):
         page.evaluate("void signOut()")
