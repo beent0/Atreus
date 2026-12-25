@@ -1,0 +1,60 @@
+"""The open tasks are kept on the device and shown when the server is away (#333, slice 1)."""
+from playwright.sync_api import expect
+
+STORED = "readCopy(SERVER_URL).then(copy => copy?.tasks.map(t => t.title).sort() ?? null)"
+
+
+def stored(page):
+    page.wait_for_function("readCopy(SERVER_URL).then(Boolean)")
+    return page.evaluate(STORED)
+
+
+def cold_start(page, gone="**/api/**"):
+    """The app opened again with the server's data out of reach."""
+    page.route(gone, lambda route: route.abort())
+    page.reload()
+
+
+def test_a_cold_start_without_the_server_shows_the_stored_tasks(open_page):
+    page = open_page(timezone_id="UTC", now="2026-03-04T14:05:00Z")
+    assert stored(page) == ["Run 5k", "Water the plants"]
+    cold_start(page)
+    expect(page.locator("#offline-bar")).to_have_text("Not connected · tasks as of 14:05")
+    expect(page.locator("#tasks-list-content")).to_contain_text("Water the plants")
+    expect(page.locator("#sidebar-projects-list")).to_contain_text("Health")
+    page.evaluate("switchView('project', state.tasks.find(t => t.id === 'run001').project)")
+    expect(page.locator("#tasks-list-content")).to_contain_text("Run 5k")
+
+    page.unroute("**/api/**")
+    page.evaluate("syncAllData()")
+    expect(page.locator("#offline-bar")).to_be_empty()
+
+
+def test_a_copy_from_another_day_is_shown_with_its_date(open_page):
+    page = open_page(timezone_id="UTC", install_clock=True)
+    page.clock.set_system_time("2026-03-04T14:05:00Z")
+    page.evaluate("syncAllData()")
+    stored(page)
+    page.clock.set_system_time("2026-03-05T09:00:00Z")
+    cold_start(page)
+    expect(page.locator("#offline-bar")).to_have_text("Not connected · tasks as of 04/03/26 14:05")
+
+
+def test_a_refused_session_keeps_the_copy_and_does_not_show_it(open_page):
+    page = open_page()
+    stored(page)
+    page.route("**/api/tasks", lambda route: route.fulfill(status=401, json={"detail": "Sign in"}))
+    page.reload()
+    expect(page.locator("#sign-in")).to_be_visible()
+    expect(page.locator("#tasks-list-content")).not_to_contain_text("Water the plants")
+    expect(page.locator("#offline-bar")).to_be_empty()
+    assert stored(page) == ["Run 5k", "Water the plants"]
+
+
+def test_another_servers_copy_is_not_shown(open_page):
+    page = open_page()
+    stored(page)
+    page.evaluate("localStorage.setItem('atreus_server_url', 'http://elsewhere.invalid')")
+    page.reload()
+    expect(page.locator("#tasks-list-content")).to_contain_text("Not connected")
+    expect(page.locator("#tasks-list-content")).not_to_contain_text("Water the plants")

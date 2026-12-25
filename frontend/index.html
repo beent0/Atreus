@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=69">
+    <link rel="stylesheet" href="styles.css?v=70">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -192,6 +192,7 @@
             </div>
 
             <!-- What an upgrade could not do with task lines from an older version (older-lines.js) -->
+            <div class="offline-bar" id="offline-bar" role="status"></div>
             <div class="older-lines" id="older-lines" role="status" hidden></div>
 
             <!-- The focus timer, in the layout so that it covers nothing (focus-timer.js) -->
@@ -1091,8 +1092,9 @@
 
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=3"></script>
-    <script src="auth.js?v=19"></script>
-    <script src="app.js?v=93"></script>
+    <script src="offline.js?v=1"></script>
+    <script src="auth.js?v=20"></script>
+    <script src="app.js?v=94"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>

@@ -638,6 +638,22 @@ body {
     animation: slideDown 0.3s ease;
 }
 
+/* How old the tasks are while the server is away (#333). Always there, so that it is announced. */
+.offline-bar {
+    flex-shrink: 0;
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    text-align: center;
+    padding: 8px;
+    font-size: 13px;
+    font-weight: 500;
+}
+.offline-bar:empty {
+    padding: 0;
+    border: 0;
+}
+
 /* What an upgrade could not do */
 .older-lines {
     flex-shrink: 0;
