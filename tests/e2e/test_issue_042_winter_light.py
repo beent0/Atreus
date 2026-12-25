@@ -121,16 +121,6 @@ def test_every_header_has_the_aurora_and_a_ridge(request, fixture, view):
     assert title["y"] + title["height"] <= ridge_box["y"] + 1
 
 
-def test_workload_tooltip_marks_priority_without_emoji(page, server):
-    fill_vault(page, server)
-    page.evaluate("switchView('workload')")
-    today = page.evaluate("formatDateDMY(getTodayISO())")
-    page.locator(f'.heatmap-day[title^="{today}"]').hover()
-    tooltip = page.locator("#heatmap-tooltip")
-    expect(tooltip.locator(".prio-mark")).to_have_count(4)
-    assert not any(mark in tooltip.inner_text() for mark in "🔺🔸🔹▫")
-
-
 def test_activity_log_names_the_project_with_an_icon(page):
     row(page, "Water the plants").locator(".task-checkbox").click()
     expect(row(page, "Water the plants")).to_have_count(0)

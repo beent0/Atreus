@@ -71,10 +71,7 @@ def test_workload_adds_up_a_day(open_page, server):
     page = opened(open_page, server, "analytics")
     page.evaluate("switchView('workload')")
     # Today holds its own 45m and the overdue 1h
-    today = page.locator('.heatmap-day[title^="04/03"]')
-    expect(today).to_have_attribute("title", "04/03/26: Workload Index 2.2 · 1h45m planned")
-    today.hover()
-    expect(page.locator("#heatmap-tooltip")).to_contain_text("1h45m planned")
+    expect(page.locator(".wl-day").first).to_have_attribute("aria-label", "Today: 1h45m planned")
 
 
 def test_matrix_and_archive_rows_show_it(open_page, server):

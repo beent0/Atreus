@@ -40,8 +40,8 @@ def test_a_project_name_is_not_run_as_html(page, server):
     row(page, "Water the plants").click(button="right")
     shows_as_text(page, page.locator("#custom-context-menu"))
     page.keyboard.press("Escape")
-    page.click("#nav-workload")
-    shows_as_text(page, page.locator("#workload-project-filter"))
+    page.evaluate("state.tasks.find(t => t.id === 'in0001').due_date = getTodayISO(); switchView('workload')")
+    shows_as_text(page, page.locator("#wl-list"))
 
 
 def test_the_activity_log_is_not_run_as_html(page, server):

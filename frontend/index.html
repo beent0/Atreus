@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=62">
+    <link rel="stylesheet" href="styles.css?v=63">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -503,7 +503,7 @@
                                         <option value="monday">Monday</option>
                                         <option value="sunday">Sunday</option>
                                     </select>
-                                    <span class="input-tip">Affects calendar layout and workload map alignment.</span>
+                                    <span class="input-tip">Affects calendar layout.</span>
                                 </div>
                                 <div class="form-group-col">
                                     <label for="setting-task-sort">Default Task Sorting</label>
@@ -625,7 +625,7 @@
                     </details>
                 </div>
 
-                <!-- 8. WORKLOAD MAP PANEL -->
+                <!-- WEEKLY REVIEW PANEL (review.js) -->
                 <div class="view-content" id="view-review">
                     <div class="review-card">
                         <div aria-live="polite" aria-atomic="true">
@@ -652,8 +652,21 @@
                     </div>
                 </div>
 
+                <!-- 8. WORKLOAD PANEL (workload.js) -->
                 <div class="view-content" id="view-workload">
-                    <!-- Populated dynamically via JS -->
+                    <div class="wl-top">
+                        <p class="wl-summary" id="wl-summary" role="status"></p>
+                        <div class="wl-limits" role="group" aria-label="Daily limit">
+                            <span aria-hidden="true">Daily limit</span>
+                            <label>Weekdays <select id="wl-limit-weekday" class="form-control"></select></label>
+                            <label>Weekends <select id="wl-limit-weekend" class="form-control"></select></label>
+                        </div>
+                    </div>
+                    <div class="wl-chart"><div class="wl-bars" id="wl-bars" role="group" aria-label="The next 14 days"></div></div>
+                    <p class="wl-legend">Height: estimated time. Dashed line: your daily limit. Striped: over it. ! marks a deadline.</p>
+                    <h3 class="wl-day-title" id="wl-day-title"></h3>
+                    <p class="wl-note" id="wl-day-note"></p>
+                    <ul class="wl-list" id="wl-list"></ul>
                 </div>
 
             </div>
@@ -749,6 +762,7 @@
                     <div class="form-group-col">
                         <label for="task-input-duration">Estimated duration</label>
                         <input type="text" id="task-input-duration" class="form-control" placeholder="e.g. 30m, 2h, 1h30m">
+                        <div class="quick-estimates" id="task-quick-estimates" role="group" aria-label="Quick estimates"></div>
                     </div>
 
                     <div class="form-group-col">
@@ -1039,7 +1053,7 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=3"></script>
     <script src="auth.js?v=16"></script>
-    <script src="app.js?v=81"></script>
+    <script src="app.js?v=82"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=3"></script>
     <script src="js/year-layout.js?v=1"></script>

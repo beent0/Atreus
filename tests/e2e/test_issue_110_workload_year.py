@@ -1,29 +1,16 @@
-"""The workload heatmap follows the calendar, not 2026 (#110, #61)."""
+"""Workload's days follow the calendar into the next year (#110, #61, #278)."""
 from datetime import datetime, timezone
 
 from playwright.sync_api import expect
 
 
-def workload(phone, server, now, *dates):
-    (server.vault / "Work.md").write_text("## Tasks\n" + "".join(
-        f"- [ ] Task {i} [due:: {date}] ^work{i:02}\n" for i, date in enumerate(dates)))
-    phone.clock.set_fixed_time(now)
+def test_late_in_the_year_the_coming_days_reach_into_the_next(phone, server):
+    (server.vault / "Work.md").write_text("## Tasks\n- [ ] New year [due:: 2027-01-03] ^work01\n")
+    phone.clock.set_fixed_time(datetime(2026, 12, 25, 12, tzinfo=timezone.utc))
     phone.reload()
-    phone.wait_for_function(f"state.tasks.filter(t => t.project === 'Work').length === {len(dates)}")
+    phone.wait_for_function("state.tasks.some(t => t.project === 'Work')")
     phone.evaluate("switchView('workload')")
-    phone.select_option("#workload-range", "year")
-    return phone.locator("#workload-bottlenecks-list")
-
-
-def test_workload_covers_the_current_year(phone, server):
-    bottlenecks = workload(phone, server, datetime(2027, 3, 1, 12, tzinfo=timezone.utc),
-                           "2027-03-04", "2027-03-04")
-    expect(bottlenecks).to_contain_text("04/03/27")
-    expect(phone.locator('.heatmap-day[title^="31/12/27"]')).to_have_count(1)
-
-
-def test_late_in_the_year_the_coming_weeks_reach_into_the_next(phone, server):
-    bottlenecks = workload(phone, server, datetime(2026, 12, 19, 12, tzinfo=timezone.utc),
-                           "2027-01-08", "2027-01-08")
-    expect(bottlenecks).to_contain_text("08/01/27")
-    expect(phone.locator('.heatmap-day[title^="01/01/26"]')).to_have_count(1)
+    day = phone.locator('.wl-day[data-date="2027-01-03"]')
+    expect(day).to_have_attribute("aria-label", "Sunday 3 Jan: 30m planned")
+    day.click()
+    expect(phone.locator("#wl-list")).to_contain_text("New year")

@@ -70,13 +70,13 @@ def test_filter_query_lists_matches(dated):
         expect(titles.filter(has_text=title)).to_have_count(1)
 
 
-def test_workload_lists_days_with_several_tasks(page, server):
+def test_workload_lists_the_tasks_of_a_day(page, server):
     (server.vault / "Work.md").write_text("- [ ] One [due:: 2026-03-04] ^one001\n- [ ] Two [due:: 2026-03-04] ^two001\n- [ ] Alone [due:: 2026-03-06] ^alone1\n")
     page.clock.set_fixed_time(datetime(2026, 3, 1, 12, tzinfo=timezone.utc))
     page.reload()
     expect(page.locator('.project-item[data-project="Work"]')).to_be_visible()
     page.click("#nav-workload")
-    bottlenecks = page.locator("#workload-bottlenecks-list .bottleneck-item-card")
-    expect(bottlenecks).to_contain_text("One")
-    expect(bottlenecks).to_contain_text("Two")
-    expect(page.locator("#workload-bottlenecks-list")).not_to_contain_text("Alone")
+    page.click('.wl-day[data-date="2026-03-04"]')
+    expect(page.locator("#wl-list .wl-row")).to_have_count(2)
+    expect(page.locator("#wl-list")).to_contain_text("One")
+    expect(page.locator("#wl-list")).to_contain_text("Two")
