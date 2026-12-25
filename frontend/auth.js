@@ -137,6 +137,7 @@ function useAnotherServer() {
     localStorage.removeItem(VERIFIER_KEY);
     localStorage.removeItem('atreus_server_url');
     writeFocusTimer(null); // its task is the other server's
+    forgetLogbookDrafts();
     location.reload();
 }
 
@@ -198,6 +199,7 @@ async function endSession() {
     }
     localStorage.removeItem(TOKEN_KEY);
     writeFocusTimer(null); // it names a task
+    forgetLogbookDrafts();
     location.reload();
 }
 

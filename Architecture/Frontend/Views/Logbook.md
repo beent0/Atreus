@@ -27,7 +27,7 @@ There is no badge or notification. A server without the route (404) has no line.
 ## The sheet of a day
 `openLogbookDay(day)` opens `#logbook-modal` on a day: the text, the lesson, and the tasks finished then, including those still waiting for Undo. The arrows go a day back or on, never past today. `splitEntry` and `joinEntry` turn the entry into the two fields and back.
 
-What is typed is kept in `localStorage.atreus_logbook_drafts` by day, with the text it was begun from, until it is saved or discarded. So closing the sheet, turning to another day and a sync lose nothing, and closing does not ask.
+What is typed is kept in `localStorage.atreus_logbook_drafts` by day, with the text it was begun from, until it is saved or discarded. So closing the sheet, turning to another day and a sync lose nothing, and closing does not ask. Signing out and changing server drop every draft (`forgetLogbookDrafts`), as they forget the focus timer ([[Views]]), so none is saved to another server.
 
 All windows on a device share the drafts, one for each day. A window never replaces a draft that another has left since (`keepTyped`), and a save deletes only the draft it was made from. When what is typed could not be kept, because of another window's draft or full storage, closing the sheet, turning the page and closing the window ask first.
 
