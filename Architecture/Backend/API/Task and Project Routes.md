@@ -18,6 +18,7 @@ sources:
 | `POST /api/tasks` | Create or update (upsert by `id`; the client generates it). Answers with the `task`; its `id` is a new one if the note it moved to already used the old one |
 | `POST /api/tasks/{id}/toggle` | Set completion to `?completed=`, or flip it without the parameter, as an older app does. A task already so is left as it is |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
+| `POST /api/tasks/{project}/{id}/subtasks` | Create an open task under this one; the body is a task, whose `project`, `section`, `parent_id`, `completed` and `spent` are not used. Answers with the `task`, its `id` a new one if the note used the sent one. 404 if the parent is no longer in that note, 409 if it is completed ([[Markdown Storage#Behaviour]]) |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs and without `[spent::]`; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
 | `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on its parent ([[View Rules#Parents and subtasks]]). A subtask of a repeating task is only ticked ([[#Recurring tasks]]) |
 | `POST /api/tasks/{project}/{id}/unarchive` | Restore as incomplete |
@@ -36,7 +37,7 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 `id`, `title`, `completed`, `priority` (1 high to 4 none), `due_date`, `due_time`, `deadline`, `is_deadline`, `recurring`, `duration`, `completion_date`, `labels`, `project`, `section`, `parent_id`, `comments`, `indent_level`. A `POST` that does not name `duration` keeps the file's ([[Task Line Format]]); `null` removes it.
 
 ## Task service
-`backend/task_service.py` holds the rules of completing a task, and logs it. Toggle, `POST /api/tasks`, archive and the assistant's `COMPLETE_TASK` go through it (`set_completed`, `save`, `archive`); name checks, HTTP errors and broadcasts stay in the routes. The other task changes call `vault_parser` themselves.
+`backend/task_service.py` holds the rules of completing a task, and logs it. Toggle, `POST /api/tasks`, archive and the assistant's `COMPLETE_TASK` go through it (`set_completed`, `save`, `archive`); name checks, HTTP errors and broadcasts stay in the routes. Adding a subtask goes through it too (`add_subtask`), and is logged as `created`. The other task changes call `vault_parser` themselves.
 
 `save`, behind `POST /api/tasks`, compares what is sent with the task in the vault:
 
