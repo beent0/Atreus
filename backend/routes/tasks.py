@@ -68,6 +68,8 @@ def upsert_task(task: TaskModel):
             raise HTTPException(status_code=400, detail="Failed to save task in Markdown.")
         trigger_broadcast_sync()
         return {"status": "success", "task": saved, "next_due": next_due}
+    except task_service.Gone as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except (HTTPException, StaleTask):
         raise
     except Exception as e:

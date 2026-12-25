@@ -41,6 +41,7 @@ A task route answers 409 when the ID no longer says which task is meant ([[Markd
 `save`, behind `POST /api/tasks`, compares what is sent with the task in the vault:
 
 - `loaded`, if sent, is the app's copy from before its change. Each field sent as it is there (the comments as one list) keeps what the note says now; `id` and `project` are taken as sent. An older app does not send it, and its whole copy is written.
+- With `loaded`, a task that no note holds any more (completed and archived, or deleted) is not created again: 404, "it is no longer there". The edit form leaves `loaded` out after "Save it anyway?", which creates it.
 - Open to completed: it is ticked and logged first, as toggle does, then the other edits are saved, so the log has the title and project from before them. The next occurrence is made from the task as it was in the vault, without those edits.
 - Completed to completed: the completion date is the one sent, else the saved one, else today.
 - A past occurrence that is completed in the vault stays without its rule, also when it is reopened: an old copy of it still has the rule. So does a completed subtask without a rule under one, at any depth, as the next occurrence has its rule too (`_is_past`). Once open, it can be given a new one: a rule that is the same as `loaded_recurring` was not given on purpose, and is left off. An older app does not send that, so its old copy of an open one still brings the rule back. A rule its own line has, added by hand, is kept.
