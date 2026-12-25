@@ -44,7 +44,7 @@ Filters can be saved under a name, and the drawer lists them on every device (`f
 
 An empty Inbox, Today or filter result shows "All Clear!". A project's or a nav entry's count badge is hidden at zero.
 
-On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. A day on which an incomplete task's hard deadline falls (`deadlineDay`) has a triangle under its count, and lists that task even if it is due earlier. Wider screens show task titles in the cells, and a click on a day adds a task. A cell shows two; a day with more shows one, open tasks first, and "+N more", which lets its row grow to show them all.
+On a phone the calendar's day cells show a task count. A tap selects the day (today at first, the 1st in other months) and lists its tasks under the grid, with a button to add one. A day on which an incomplete task's hard deadline falls (`deadlineDay`) has a triangle under its count, and lists that task even if it is due earlier. Wider screens show task titles in the cells, and a click on a day adds a task. Each day's number is a button named with the full date and its number of tasks (pressed for the selected day on a phone), and each title is a button that opens its task, so both are reached with Tab; `keepFocus` holds the focus through redraws. A cell shows two; a day with more shows one, open tasks first, and "+N more", which lets its row grow to show them all.
 
 A task added from Today starts with today's date (`openAddTaskModal`). After any new task a toast names the project, section and date it went to (`addedMessage`).
 
