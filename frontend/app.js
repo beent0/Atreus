@@ -138,6 +138,120 @@ function isOverdue(dateStr) {
     return dateStr < getTodayISO();
 }
 
+// ================= SHARED FROM ANOTHER APP =================
+// What waits for the add form, oldest first, over a reload too. It leaves when saved or cancelled.
+const SHARE_KEY = 'atreus_shared';
+const SHARE_LINKS_KEY = 'atreus_share_links'; // when the Android app's last ones were shared
+const SHARE_FIELDS = ['title', 'text', 'url'];
+const SHARE_LENGTH = 500;       // of the words in a title
+const SHARE_KEPT_LENGTH = 20000; // of a longer text, kept as a comment
+const SHARE_WAITING = 10;
+const SHARE_LINK = /\bhttps?:\/\/\S+/g;
+let shownShare = false; // the add form holds the oldest one
+let shareNote = '';     // its comment
+
+// The words up to `length`, with no link cut in two
+function cutWords(words, length) {
+    if (words.length <= length) return words;
+    const split = [...words.matchAll(SHARE_LINK)].find(m => m.index < length && m.index + m[0].length > length);
+    return words.slice(0, split ? split.index : length).trim();
+}
+
+// A new task for what was shared: a title of one line, each part once and its link whole, and
+// the full text as a comment where the title could not hold it
+function sharedTask({ title, text, url }) {
+    const [name, body, link] = [title, text, url].map(v => (v || '').replace(/\s+/g, ' ').trim());
+    let words = body.includes(name) ? body : name.includes(body) ? name : `${name} ${body}`;
+    if (!words.includes(link)) words = `${words} ${link}`.trim(); // Android sends it as the text
+    if (words.length <= SHARE_LENGTH) return { title: words, note: '', cut: false };
+    let note = cutWords(words, SHARE_KEPT_LENGTH);
+    const cut = note !== words;
+    // Links past what is kept are kept all the same
+    for (const found of words.match(SHARE_LINK) || []) {
+        if (!note.includes(found) && note.length + found.length <= 2 * SHARE_KEPT_LENGTH) note += ` ${found}`;
+    }
+    const head = cutWords(words, SHARE_LENGTH);
+    const first = link || (words.match(SHARE_LINK) || [''])[0];
+    const rest = head.includes(first) || first.length > SHARE_KEPT_LENGTH ? '' : first;
+    return { title: [head && `${head}…`, rest].filter(Boolean).join(' '), note, cut };
+}
+
+function waitingShares() {
+    return JSON.parse(sessionStorage.getItem(SHARE_KEY) || '[]');
+}
+
+function storeShares(shares) {
+    if (shares.length) sessionStorage.setItem(SHARE_KEY, JSON.stringify(shares));
+    else sessionStorage.removeItem(SHARE_KEY);
+}
+
+function takeShare(params) {
+    const { title, note, cut } = sharedTask(Object.fromEntries(SHARE_FIELDS.map(f => [f, params.get(f)])));
+    if (!title) return;
+    const waiting = waitingShares();
+    const lost = 'What you shared could not be kept';
+    if (waiting.length >= SHARE_WAITING) return showToast(`Too many shares are waiting. ${lost}.`);
+    try {
+        storeShares([...waiting, { title, note }]);
+    } catch (err) {
+        console.error('Share not stored:', err.name);
+        return showToast(`${lost}: the phone has no room for it.`);
+    }
+    if (cut) showToast('The shared text was too long: its end was cut off');
+    else if (note) showToast('The full text is kept as a comment');
+    openShare();
+}
+
+// The installed web app is opened with ?title=&text=&url= (manifest.json)
+function takeSharedAddress() {
+    const params = new URLSearchParams(location.search);
+    if (!SHARE_FIELDS.some(f => params.has(f))) return openShare(); // one from before a reload
+    const others = new URLSearchParams(location.search);
+    SHARE_FIELDS.forEach(f => others.delete(f));
+    const query = others.toString();
+    history.replaceState(history.state, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
+    takeShare(params);
+}
+
+// atreus://shared?…, made by the Android app's MainActivity
+function takeShareLink(url) {
+    if (!url?.startsWith('atreus://shared?')) return;
+    const params = new URL(url).searchParams;
+    // Android gives the launch link again after every reload, newer shares or not.
+    // Only the time is remembered: what was shared is not kept
+    const taken = JSON.parse(localStorage.getItem(SHARE_LINKS_KEY) || '[]');
+    if (taken.includes(params.get('at'))) return;
+    localStorage.setItem(SHARE_LINKS_KEY, JSON.stringify([...taken, params.get('at')].slice(-20)));
+    takeShare(params);
+}
+
+let taskFormsOpening = 0; // task forms waiting for their sections before they show
+
+async function sectionsBeforeShowing(project, section) {
+    taskFormsOpening++;
+    try {
+        await updateSectionsDropdownForProject(project, section);
+    } finally {
+        taskFormsOpening--;
+        setTimeout(openShare); // for one that waited, should the form not show after all
+    }
+}
+
+// Fills the add form, for the user to save. Never under or over a dialog, or one on its way:
+// each one that closes asks again (focus.js).
+async function openShare() {
+    if (shownShare || taskFormsOpening || openDialogs.length || !document.getElementById('sign-in').hidden) return;
+    const [next] = waitingShares();
+    if (!next) return;
+    shownShare = true;
+    await openAddTaskModal(null, 'Inbox');
+    document.getElementById('task-input-due').value = '';
+    taskFormAsOpened = taskFormValues(); // so that closing asks before the share is lost
+    document.getElementById('task-input-title').value = next.title;
+    setQuickAdd(false); // another app's words are not commands
+    shareNote = next.note;
+}
+
 // ================= INITIALIZATION & WS CONNECTION =================
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
@@ -157,6 +271,7 @@ async function initApp() {
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
     if (history.state?.overlay) leaveOverlayEntry();
+    takeSharedAddress();
     setupWebSocket();
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
@@ -3477,8 +3592,6 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     newForm('task');
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
-    document.querySelector('.task-protip').hidden = false; // only a new title is read
-    document.getElementById('task-quick-add-chips').hidden = false;
     document.getElementById('task-open-actions').hidden = true;
     document.getElementById('task-input-id').value = '';
     document.getElementById('task-input-title').value = '';
@@ -3486,6 +3599,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     quickAddKept.clear();
     chipWords.clear();
     showQuickAddPreview([]);
+    setQuickAdd(true); // only a new title is read
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
     
@@ -3509,7 +3623,7 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     
     // Fetch and populate sections dropdown based on the active/selected project
     const currentProj = projSelect.value || (state.projects[0] ? state.projects[0].name : 'Inbox');
-    await updateSectionsDropdownForProject(currentProj, section);
+    await sectionsBeforeShowing(currentProj, section);
     
     setMoreOptions();
     showDialog('task-modal');
@@ -3563,6 +3677,15 @@ function writeTaskForm(form) {
 // reading them again on Save would overwrite what the first reading set.
 let quickAddTitle = null;
 
+// Off in the edit form, and for a title shared from another app
+let quickAddOn = true;
+
+function setQuickAdd(on) {
+    quickAddOn = on;
+    document.querySelector('.task-protip').hidden = !on;
+    document.getElementById('task-quick-add-chips').hidden = !on;
+}
+
 // Fields set by hand in the add form: words in the title do not replace them.
 const quickAddKept = new Set();
 // The word each kind of chip has put in the title, so the next tap can take it back
@@ -3594,14 +3717,14 @@ function showQuickAddPreview(items) {
 }
 
 function updateQuickAddPreview() {
-    if (document.getElementById('task-input-id').value) return showQuickAddPreview([]);
+    if (!quickAddOn) return showQuickAddPreview([]);
     const form = readTaskForm();
     showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
 }
 
 // Reads a new task's title into the form. An edited title is left as typed.
 function quickAddIntoForm() {
-    if (document.getElementById('task-input-id').value) return;
+    if (!quickAddOn) return;
     const form = readTaskForm();
     if (form.title === quickAddTitle) return;
     const result = applyQuickAdd(form, quickAddKept);
@@ -3676,8 +3799,7 @@ async function openEditTaskModal(taskId) {
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
-    document.querySelector('.task-protip').hidden = true; // only a new title is read
-    document.getElementById('task-quick-add-chips').hidden = true;
+    setQuickAdd(false);
     document.getElementById('task-input-id').value = task.id;
     document.getElementById('task-input-title').value = task.title;
     document.getElementById('task-input-due').value = task.due_date || '';
@@ -3701,7 +3823,7 @@ async function openEditTaskModal(taskId) {
     fillProjectSelect(task.project);
     
     // Fetch and populate sections dropdown based on the task's project
-    await updateSectionsDropdownForProject(task.project, task.section || 'Default');
+    await sectionsBeforeShowing(task.project, task.section || 'Default');
     
     setMoreOptions(task);
     showDialog('task-modal');
@@ -3941,6 +4063,9 @@ function closeTaskModal() {
     hideDialog('task-modal');
     activeEditingTask = null;
     closeOverlay('task');
+    if (shownShare) storeShares(waitingShares().slice(1));
+    shownShare = false;
+    shareNote = '';
 }
 
 function closeProjectModal() {
@@ -4064,6 +4189,10 @@ function setupEventListeners() {
     
     // Capacitor's App plugin swallows Android's Back where there is no history, unless the app
     // answers it. Minimizing keeps the page, and so what is still being sent.
+    appPlugin()?.addListener?.('appUrlOpen', ({ url }) => takeShareLink(url));
+    // A share may be what started the app
+    appPlugin()?.getLaunchUrl?.().then(launch => takeShareLink(launch?.url));
+    
     appPlugin()?.addListener?.('backButton', ({ canGoBack }) => {
         if (canGoBack) history.back();
         else appPlugin().minimizeApp();
@@ -4121,7 +4250,7 @@ function setupEventListeners() {
             let section = (task?.project === selectedProject && task.section) || 'Default';
             // A /Section typed before its project was picked
             const title = document.getElementById('task-input-title');
-            if (!document.getElementById('task-input-id').value && !quickAddKept.has('section')) {
+            if (quickAddOn && !quickAddKept.has('section')) {
                 const quoted = [];
                 const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
                     selectedProject);
@@ -4185,8 +4314,7 @@ function setupEventListeners() {
         quickAddIntoForm(); // Enter submits without leaving the title
         
         const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
-        const isNew = !document.getElementById('task-input-id').value;
-        const title = isNew ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+        const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
@@ -4214,7 +4342,7 @@ function setupEventListeners() {
         const rawLabels = document.getElementById('task-input-labels').value;
         const labels = normalizeLabels(rawLabels);
         
-        const comments = activeEditingTask ? [...draftComments] : [];
+        const comments = activeEditingTask ? [...draftComments] : [shareNote].filter(Boolean);
         const completed = activeEditingTask ? activeEditingTask.completed : false;
         
         const taskPayload = {

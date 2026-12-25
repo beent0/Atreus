@@ -2,9 +2,9 @@ const CACHE_NAME = 'atreus-cache-v90';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=60',
-  './focus.js?v=1',
-  './auth.js?v=15',
+  './styles.css?v=61',
+  './focus.js?v=3',
+  './auth.js?v=16',
   './app.js?v=77',
   './focus-timer.js?v=2',
   './datefields.js?v=3',
@@ -71,19 +71,25 @@ self.addEventListener('fetch', (event) => {
   // The feed's address is a secret, and its answer is not part of the app.
   if (url.pathname.startsWith('/calendar/')) return;
 
+  // What another app shared (manifest.json) is for the page alone: the server and the
+  // cache are asked for the page without it
+  const shared = event.request.mode === 'navigate'
+    && ['title', 'text', 'url'].some((name) => url.searchParams.has(name));
+  const request = shared ? new Request('./') : event.request;
+
   // Network-First for static assets so user gets latest updates immediately
   event.respondWith(
-    fetch(event.request).then((networkResponse) => {
+    fetch(request).then((networkResponse) => {
       if (networkResponse && networkResponse.status === 200) {
         const responseClone = networkResponse.clone();
         caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseClone);
+          cache.put(request, responseClone);
         });
       }
-      return networkResponse;
+      return shared ? new Response(networkResponse.body, networkResponse) : networkResponse;
     }).catch(() => {
       // Fallback to cache when offline
-      return caches.match(event.request);
+      return caches.match(request);
     })
   );
 });
