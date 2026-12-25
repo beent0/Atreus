@@ -677,10 +677,18 @@ def _change_note(filepath: str, change) -> bool:
     write_note(filepath, note)
     return True
 
+def _comes_round_above(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> bool:
+    """Whether a task is under an open one that repeats, whose next occurrence will copy it."""
+    while task := _task(tasks, task["parent_id"]):
+        if not task["completed"] and plan_repeat(task):
+            return True
+    return False
+
 @one_writer
 def archive_task(project: str, task_id: str):
     """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md.
     A recurring task still open leaves its next occurrence behind.
+    A subtask of one that repeats is only ticked, and goes with it (#288).
     Returns False if there is no such task, else {"next_due": date or None}."""
     task_id = own_id(task_id, project)
     filepath = project_file(project)
@@ -697,6 +705,12 @@ def archive_task(project: str, task_id: str):
     parent = _task(tasks, task["parent_id"])
     under = time_under(parent, tasks) if parent else 0
     plan = None if task["completed"] else plan_repeat(task)
+    # One with its own successor, now or already, may go: that takes its place.
+    if not plan and not task["repeated"] and _comes_round_above(task, tasks):
+        if not task["completed"]:  # a date on it is from before it was unticked by hand
+            task["completed"], task["completion_date"] = True, None
+            save_task(task)
+        return {"next_due": None}
     successor = next_occurrence_lines(note.block(task_id), tasks, plan) if plan else []
     children = note.take(task_id, successor)
     if parent:
