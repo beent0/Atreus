@@ -4146,6 +4146,7 @@ function isSaving(name) {
 
 function newForm(name) {
     forms[name].opened++;
+    forms[name].newId = null;
     document.querySelector(`#${name}-form [type="submit"]`).disabled = false;
 }
 
@@ -4555,7 +4556,10 @@ function setupEventListeners() {
         if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+@\s*$/, ''); // the @ chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
         
-        const id = document.getElementById('task-input-id').value || '^' + Math.random().toString(36).substring(2, 8);
+        // A new task keeps its ID while the form is open: the server may have saved it though
+        // no answer came, and saving again must then update that one.
+        const id = document.getElementById('task-input-id').value
+            || (forms.task.newId ||= '^' + Math.random().toString(36).substring(2, 8));
         const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
