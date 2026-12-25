@@ -42,7 +42,7 @@ With `OBSIDIAN_VAULT_PATH` set, `GET` answers that folder with `vault_path_locke
 Restore runs the same check ([[Backups and Templates#Restore]]).
 
 ## Where they live
-`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`). The setting `activity_seen` holds the last log entry this version made or dealt with; entries after it are from an older version, and `activity_seen_vault` the vault folder in use then ([[Task Line Format#After an older version was used]]). Backups hold a copy ([[Backups and Templates]]).
+`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`, and `applied_changes`, the ledger of [[Offline Change Routes#Once each]]). The setting `activity_seen` holds the last log entry this version made or dealt with; entries after it are from an older version, and `activity_seen_vault` the vault folder in use then ([[Task Line Format#After an older version was used]]). Backups hold a copy ([[Backups and Templates]]).
 
 The server address used by the client is not one of these: it is kept in the browser (see [[Sync]]).
 

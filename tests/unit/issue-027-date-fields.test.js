@@ -13,6 +13,7 @@ test('a day comes first, and the year may be left out or shortened', () => {
 
 test('what is no date is refused, and nothing typed is no date', () => {
     assert.strictEqual(app.parseDateText('31/02/2026'), null);
+    assert.strictEqual(app.parseDateText('07/04', '2028'), '2028-04-07');
     assert.strictEqual(app.parseDateText('04/13/2026'), null);
     assert.strictEqual(app.parseDateText('soon'), null);
     assert.strictEqual(app.parseDateText('  '), '');

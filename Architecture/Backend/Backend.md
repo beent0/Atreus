@@ -11,6 +11,7 @@ sources:
   - backend/origins.py
   - backend/requirements.txt
   - backend/task_service.py
+  - backend/offline_changes.py
   - backend/vault_parser.py
   - backend/note.py
   - backend/year_plan.py
@@ -27,13 +28,14 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | Module | Role |
 | --- | --- |
 | `backend/main.py` | The app: middleware, startup, error answers, the routers in order, then `frontend/` |
-| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `year`, `logbook`, `calendar`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
+| `backend/routes/` | One router per area, with its request models and helpers: `tasks`, `projects`, `changes`, `year`, `logbook`, `calendar`, `activity`, `sign_in`, `settings`, `filters`, `backups`, `templates`, `assistant` |
 | `backend/sync.py` | `/ws`, the broadcast that makes apps reload, and the vault watcher ([[Sync]]) |
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
 | `backend/frontend_files.py` | Serves `frontend/`: caching and script type |
 | `backend/origins.py` | Which host names are answered, and which web pages may call the API ([[API#Origins]]) |
 | `backend/task_service.py` | What completing, archiving and saving a task does and logs, between the routes and `vault_parser` ([[Task and Project Routes#Task service]]) |
+| `backend/offline_changes.py` | Applies each change made offline once ([[Offline Change Routes]]) |
 | `backend/vault_parser.py` | Task, project and section storage: the files |
 | `backend/note.py` | One note as a model: its lines, headings and tasks ([[Markdown Storage#One model, one writer]]) |
 | `backend/year_plan.py` | The plan of a year ([[Year Note]]) |

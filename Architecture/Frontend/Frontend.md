@@ -14,6 +14,7 @@ sources:
   - frontend/review.js
   - frontend/workload.js
   - frontend/motion.js
+  - frontend/offline.js
   - frontend/focus.js
   - frontend/focus-timer.js
   - frontend/versions.js
@@ -38,6 +39,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `logbook.js` | The line under Today and the sheet of a day ([[Logbook]]) |
 | `review.js` | The Weekly Review ([[Views#Weekly Review]]); loaded after `app.js` and shares its globals |
 | `workload.js` | Workload and the time of parents and subtasks ([[View Rules#Workload]]); loaded after `app.js` and shares its globals |
+| `offline.js` | The copy of the open tasks and the changes waiting to be sent, kept on the device ([[Server Address and Offline#Stored copy]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |
 | `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |
 | `focus-timer.js` | The focus timer ([[Views#Focus timer]]), nothing to do with `focus.js`; loaded after `app.js` and shares its globals |
@@ -53,7 +55,7 @@ One global `state` object holds tasks, projects, settings and the active view. R
 Nothing loads from another host by itself: fonts and icons are in `fonts/` and cached by `sw.js`. `backend/main.py` names the `.woff2` type, which a slim image does not know. The releases page on GitHub opens only when its link is pressed.
 
 ## Task form
-Date and time fields read `dd/mm/yyyy` and a 24-hour clock in any browser language (`datefields.js`). The native input stays, hidden, and holds the ISO value the rest of the app reads and sets (its `value` property is wrapped so the text follows); the button beside the text box opens its picker. What is typed reaches the native input at once but announces itself only on change. A value that is no date, or outside `min` and `max`, blocks the form with what to type. Fields made later, such as the planner's, are passed to `enhanceDateField`.
+Date and time fields read `dd/mm/yyyy` and a 24-hour clock in any browser language (`datefields.js`). The native input stays, hidden, and holds the ISO value the rest of the app reads and sets (its `value` property is wrapped so the text follows); the button beside the text box opens its picker. What is typed reaches the native input at once but announces itself only on change. A day typed without a year is in the current one, or in the field's `data-year`. A value that is no date, or outside `min` and `max`, blocks the form with what to type. Fields made later, such as the planner's, are passed to `enhanceDateField`.
 
 The edit form shows the due date, one time (`due_time`, else the time in the deadline) and, while the deadline box is checked, a deadline date, empty when the deadline follows the due date (`deadlineFormDate`). Saving keeps the task's deadline as it is unless one of these or the box changes; a deadline on its own day stays there when the due date changes (`resolveDeadline`). The time of such a deadline is not saved as a due time when the task has none (`resolveDueTime`). A checked box with no deadline to keep takes the deadline date or due date and the time, or `23:59` when all are empty. How it is written: [[Task Line Format]]. The form opens at once with the sections already known, and the list is completed when the server answers; cancelling a new section keeps the one chosen before. The section field is hidden for Inbox but still holds the task's section, so an edit leaves it under its heading.
 
@@ -62,7 +64,7 @@ Title, project, due date and priority come first; section, time, hard deadline, 
 The edit form also lists the task's subtasks at every depth, ticked ones too but not archived ones (`renderModalSubtasks`); pressing one opens it. "Add subtask", there and in the task menu of a task not completed, opens the add form for a child (`openAddSubtaskModal`): project and section are the parent's and disabled, and quick add leaves the words for them in the title. It saves through `POST …/subtasks`; a refusal keeps the form and what was typed. Leaving the open task this way asks first if it would lose changes (`leaveOpenTask`).
 
 ## Saving
-Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. That reason comes from `whyRefused`, which the alerts and the sign-in screen use too: a 422 lists the fields the server did not accept, and says that the app and the server may be different versions. The toast says how it went (`sayChange`, `reportChanges`). The task, project and template forms, and the Year's, show a refusal above their buttons and stay open, and Save is off until the server has answered. Until then the form cannot be dismissed either (Cancel, the close button, `Escape`, the backdrop, Back), and a save waits 20 s at most (`SAVE_TIMEOUT_MS`). A new task keeps one ID while its form is open (`forms.task.newId`), so saving again after a lost answer updates the task the server already made (#304). That later save also sends the first one's payload (`first_sent`), so only what differs from it is written ([[Task and Project Routes#Task service]], #312). The task form is read in full before the first wait, and a late answer closes only the form it was sent from (`forms`). A section the server refuses under "+ Create New Section..." is not added to the list, and the one chosen before stays.
+Changes go through `sendChange`, which answers with the server's reply or with why nothing was changed. That reason comes from `whyRefused`, which the alerts and the sign-in screen use too: a 422 lists the fields the server did not accept, and says that the app and the server may be different versions. The toast says how it went (`sayChange`, `reportChanges`). The task, project and template forms, and the Year's, show a refusal above their buttons and stay open, and Save is off until the server has answered. Until then the form cannot be dismissed either (Cancel, the close button, `Escape`, the backdrop, Back), and a save waits 20 s at most (`SAVE_TIMEOUT_MS`). A new task keeps one random 12-character ID while its form is open (`forms.task.newId`), so saving again after a lost answer updates the task the server already made (#304). That later save also sends the first one's payload (`first_sent`), so only what differs from it is written ([[Task and Project Routes#Task service]], #312). The task form is read in full before the first wait, and a late answer closes only the form it was sent from (`forms`). A section the server refuses under "+ Create New Section..." is not added to the list, and the one chosen before stays.
 
 The app sends a whole task, and with it `loaded`, the copy the change was made on: the server writes only the fields that differ, so an out-of-date screen keeps what was written elsewhere ([[Task and Project Routes#Task service]], #300). Changes of its own would still undo each other, so drops, Reschedule, the task menu and the matrix therefore save through `saveInTurn`: one save at a time, each made from the task as the last one left it (`applySaved`). A refused save takes only itself back. A move can give the task a new ID, which the answer holds; the saves, completions and deletes still waiting then follow the task. A drop is compared with where the task will be once those saves are done (`asChanged`).
 
@@ -98,12 +100,13 @@ Motion never delays a change: a view is drawn first, and the animation runs over
 
 ## Phone and touch
 `isPhone` in `app.js` and the 576px media query in `styles.css` are the one phone breakpoint. The Priority Matrix also counts a phone turned sideways ([[View Rules#Matrix on a phone]]).
-- The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button, drawn on a card so it does not outshine the content. From 577px to 992px the header has an Add Task; above that only the sidebar does.
+- The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button, drawn on a card so it does not outshine the content. From 577px to 992px the header has an Add Task; above that only the sidebar does. Above 576px the views that scroll as a page end with room to bring the last row out from under that button; the matrix, the calendar, the Year and a project's columns are laid out to fill the viewport and have none (#336).
 - The hamburger, the row and project menu buttons, the checkbox's hit area and the task menu entries are 44px.
 - A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.
 - At 576px and narrower the backup table is a card per backup, so Restore stays on screen.
 - The task menu's submenus open under their entry on a tap, not beside it on hover.
 - At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it, as does widening past 992px. Closed, it is `visibility: hidden`, so Tab skips it. Opening it focuses the Inbox entry, and closing it with the focus inside hands the focus back to the menu button.
+- The drawer and the sidebar scroll as a whole when their parts do not fit. With four projects or more the project list keeps at least 240px, so saved filters do not leave it one row (#335).
 - The floating buttons and the chat panel stack below the scrim, and the drawer below the modals.
 
 ## Rendering rules

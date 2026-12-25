@@ -503,6 +503,10 @@ function openSpanForm({ item = null, kind = 'span', first = '', last = '', month
     if (!values.months) spanInput('months').value = '1';
     if (!values.quarter) spanInput('quarter').value = '1';
     spanInput('pencilled').checked = values.pencilled;
+    // A day typed without a year is in the year on screen, not in the current one
+    for (const name of ['first', 'last']) {
+        spanInput(name).dataset.year = values[name]?.slice(0, 4) || editingSpan?.year || yearShown;
+    }
     const taken = yearItems().some(i => i.kind === 'deed' && i.year === yearShown && i.id !== item?.id);
     spanInput('kind').querySelector('[value="deed"]').disabled = taken;
 
@@ -544,14 +548,22 @@ async function submitSpanForm(e) {
     e.preventDefault();
     if (isSaving('span')) return;
     const form = readSpanForm();
+    const sent = forms.span.firstSent;
     const body = {
-        id: editingSpan?.id ?? null, year: editingSpan?.year ?? yearShown, kind: form.kind, title: form.title,
+        id: editingSpan?.id ?? null, year: editingSpan?.year ?? sent ?? yearShown, kind: form.kind, title: form.title,
         first: form.first || null, last: form.last || form.first || null, category: form.category || null,
         pencilled: form.pencilled && Boolean(form.first),
         months: form.kind === 'raid' ? Number(form.months) : null,
         quarter: form.kind === 'oath' ? Number(form.quarter) : null,
     };
+    // As with a task, a new one keeps its ID while the form is open: the server may have saved it
+    // though no answer came, in the note of the year it was first sent to.
+    if (!editingSpan) {
+        body.new_id = forms.span.newId ||= newItemId();
+        forms.span.firstSent ??= body.kind === 'span' && body.first ? Number(body.first.slice(0, 4)) : body.year;
+    }
     const stillOpen = startSaving('span');
+    if (body.kind === 'deed') await finishDeletions(); // one waiting for Undo still holds the place
     const { error } = await sendChange('/year/items', body);
     const open = stillOpen();
     if (error && open) showFormError('span-form-error', `Could not save: ${error}`);
@@ -561,6 +573,8 @@ async function submitSpanForm(e) {
     if (yearHidden.has(body.category)) setCategoryHidden(body.category, false); // or it would seem lost
     await refreshYear();
 }
+
+const newItemId = () => Math.random().toString(36).substring(2, 8);
 
 function deleteSpan() {
     const item = editingSpan;
@@ -682,6 +696,7 @@ function setupYear() {
         const first = spanInput('first').value;
         if (!first) spanInput('last').value = '';
         else if (spanInput('last').value < first) spanInput('last').value = first;
+        if (first) spanInput('last').dataset.year = spanInput('last').value.slice(0, 4);
         updateSpanForm();
     };
     const sheet = document.getElementById('year-days-sheet');

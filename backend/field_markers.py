@@ -29,6 +29,8 @@ _LINE = re.compile(r"(\s*- \[.\]\]?\s*)(.*?)(\s*\^[^\s^]+)?(\s*)", re.DOTALL)
 _KEPT = re.compile(r"\[\[[^\]]*\]\]|\[[^\[\]]*\]\([^)]*\)|`[^`]*`")
 _DATE = r"\d{4}-\d{2}-\d{2}"
 _TIME = r"\d{2}:\d{2}"
+# An emoji after a word joiner was shared from another app, and is text (#325).
+_LITERAL = "(?<!\u2060)"
 
 
 def convert_line(line: str) -> str:
@@ -51,10 +53,11 @@ def convert_line(line: str) -> str:
     def take(pattern, everywhere=False):
         """The match of `pattern`, which leaves the text."""
         nonlocal text, found
+        pattern = f"{_LITERAL}(?:{pattern})"
         match = re.search(pattern, text)
         if match:
             found = True
-            text = text.replace(match[0], "") if everywhere else text[:match.start()] + " " + text[match.end():]
+            text = re.sub(pattern, "", text) if everywhere else text[:match.start()] + " " + text[match.end():]
         return match
 
     def field(name):
@@ -72,7 +75,7 @@ def convert_line(line: str) -> str:
     due_date, due_time = (((due[1] if due else field("due")) or "").split() + [None, None])[:2]
     repeated = "[repeated::" in text
     text = re.sub(r"\s*\[repeated::[^\]]*\]", "", text)
-    marked = "⏰" in text or "🚨" in text
+    marked = bool(re.search(f"{_LITERAL}[⏰🚨]", text))
     hard = take(rf"[⏰🚨]\ufe0f?\s*({_DATE}\s+{_TIME}|{_TIME}|{_DATE})") if marked else None
     deadline = hard[1] if hard else field("deadline")
     priority = 4
@@ -84,7 +87,7 @@ def convert_line(line: str) -> str:
         written = field("priority")
         priority = int(written) if written and written.isdecimal() else 4
     # A rule with brackets cannot go inside a field. It was never one the app knew, so it stays.
-    rule = None if re.search(r"🔁[^🎰📅🔺⭐🔵^\0]*[\[\]]", text) else take(r"🔁\ufe0f?\s*([^🎰📅🔺⭐🔵^\0]+)")
+    rule = None if re.search(_LITERAL + r"🔁[^🎰📅🔺⭐🔵^\0]*[\[\]]", text) else take(r"🔁\ufe0f?\s*([^🎰📅🔺⭐🔵^\0]+)")
     recurring = rule[1].strip() if rule else field("repeat")
     if not found:
         return line

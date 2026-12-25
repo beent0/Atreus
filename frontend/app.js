@@ -13,6 +13,11 @@ const state = {
     stats: null,
     backups: [],
     offline: false, // the last fetch of the tasks got no usable answer
+    fetchedAt: 0, // when the tasks on screen were read from the server
+    showsCopy: false, // they are the stored copy: nothing may be sent from them
+    waiting: [], // the changes made offline that the server does not have (offline.js)
+    takes: null, // the kinds of change the server takes, once it has said
+    sendProblem: '', // why none of them can be sent
     ws: null
 };
 
@@ -174,6 +179,18 @@ function sharedTask({ title, text, url }) {
     const first = link || (words.match(SHARE_LINK) || [''])[0];
     const rest = head.includes(first) || first.length > SHARE_KEPT_LENGTH ? '' : first;
     return { title: [head && `${head}…`, rest].filter(Boolean).join(' '), note, cut };
+}
+
+// An invisible word joiner keeps another app's words from being read back from the task line as a
+// label, a field, an emoji date or an ID (#325). It shows as written, also in Obsidian.
+function literalTitle(title) {
+    return title.replace(/\S+/g, (word) => {
+        const marked = word
+            .replace(/^(?=[#^].)/, '\u2060')
+            .replace(/\[(completion|due|section|repeated|deadline|priority|repeat|duration|spent)::/g, '[$1\u2060::');
+        // A link stays whole
+        return word.includes('://') ? marked : marked.replace(/[✅📅⏰🚨🔺⭐🔵🔁]/gu, '\u2060$&');
+    });
 }
 
 function waitingShares() {
@@ -401,6 +418,7 @@ async function sayChange(result, done, failed) {
 async function changeTask(taskId, updates, done, failed) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     const result = await saveInTurn(task, copy => ({ ...copy, ...updates }));
     if (!result.error) renderTasksChanged(); // the sync may fail
     await sayChange(result, `${done} \u201c${task.title}\u201d`, `${failed} \u201c${task.title}\u201d`);
@@ -418,23 +436,36 @@ let reportedUnsent = false;
 
 // False when the server could not be read.
 async function syncAllData() {
+    // What waits is sent before the tasks are read, so that they hold it. With nothing ever
+    // kept, the tasks are asked for at once.
+    if (localStorage.getItem(WAITING_MARK)) {
+        await sendWaiting();
+        await loadWaiting();
+    }
     const sync = ++lastSync;
     // Asked for every time, as another device may have changed them.
     const settings = fetchSettings();
+    let refused = false; // the server asks who this is
     try {
         const tasksRes = await read('/tasks');
+        refused = tasksRes.status === 401;
         if (!tasksRes.ok) throw new Error(`tasks: HTTP ${tasksRes.status}`);
         const tasks = await tasksRes.json();
         // A slow answer may still hold a task completed or deleted since it was asked for.
         if (sync <= newestSync) return true;
         appliedSync = sync;
         // A save says which note its task was read from, as two notes may share an ID.
-        state.tasks = hideCompleting(tasks.map(t => ({ ...t, loaded_from: t.project, loaded_recurring: t.recurring })));
+        state.tasks = overlay(hideCompleting(tasks.map(asRead)), state.waiting);
         state.offline = false;
+        state.showsCopy = false;
+        const fetchedAt = state.fetchedAt = Date.now();
+        renderOfflineBar();
         newestSync = sync;
         learnSignIn(); // not known yet if the server was away at the start
         // Together, so that the longest wait is that of one. None of them is needed to show the tasks.
-        await Promise.all([settings, fetchProjects(), fetchFilters(), fetchActiveSections(), fetchStats()]);
+        await Promise.all([settings, fetchProjects(), fetchFilters(), fetchActiveSections(), fetchStats(), fetchTakes()]);
+        // A newer sync keeps its own
+        if (sync === appliedSync) keepCopy(SERVER_URL, copyOf(tasks, fetchedAt));
         
         if (!reportedUnsent) {
             reportedUnsent = true;
@@ -447,14 +478,191 @@ async function syncAllData() {
         return true;
     } catch (err) {
         console.error("Error syncing data:", err);
+        // Nothing read yet: what was kept from last time, but not to someone not signed in
+        const copy = !appliedSync && !refused && !state.showsCopy && await readCopy(SERVER_URL);
         // A newer sync may have been answered while this one was failing.
         if (sync >= newestSync) {
             state.offline = true;
+            if (copy && !appliedSync) showCopy(copy);
+            else state.tasks = overlay(state.tasks, state.waiting);
+            renderOfflineBar();
             renderActiveView();
             renderDayStatus();
         }
         return false;
     }
+}
+
+function copyOf(tasks, savedAt) {
+    return { savedAt, tasks: tasks.filter(t => !t.completed), projects: state.projects, takes: state.takes };
+}
+
+function showCopy(copy) {
+    state.showsCopy = true;
+    state.fetchedAt = copy.savedAt;
+    state.tasks = overlay(hideCompleting(copy.tasks.map(asRead)), state.waiting);
+    state.projects = copy.projects;
+    state.takes ??= copy.takes;
+    renderSidebar();
+}
+
+// A save says which note its task was read from, as two notes may share an ID.
+function asRead(task) {
+    return { ...task, loaded_from: task.project, loaded_recurring: task.recurring };
+}
+
+let takesAsked = false;
+
+// Asked once a start, and again before anything is sent
+async function fetchTakes() {
+    if (takesAsked) return;
+    const takes = await askChanges();
+    if (!takes) return;
+    takesAsked = true;
+    state.takes = takes;
+}
+
+async function loadWaiting() {
+    state.waiting = await readWaiting(SERVER_URL);
+    state.tasks = overlay(state.tasks, state.waiting);
+    renderWaiting();
+}
+
+// The server has it now: the row is its task
+function changeSent(change, task) {
+    state.waiting = state.waiting.filter(c => c.seq !== change.seq);
+    state.tasks = state.tasks.map(t => t.waiting && sameTask(t, change.task) ? asRead(task) : t);
+    renderWaiting();
+    renderTasksChanged();
+}
+
+let drawnWaiting = '';
+
+function renderWaiting() {
+    const box = document.getElementById('waiting-changes');
+    const count = state.waiting.length;
+    box.hidden = !count;
+    // Redrawn only on change, so that the focus stays where it is
+    const drawn = JSON.stringify([state.waiting, state.sendProblem]);
+    if (drawn === drawnWaiting) return;
+    drawnWaiting = drawn;
+    box.querySelector('summary').textContent = `${count} ${count === 1 ? 'change' : 'changes'} waiting`;
+    document.getElementById('waiting-problem').textContent = state.sendProblem;
+    document.getElementById('waiting-list').replaceChildren(...state.waiting.map(waitingRow));
+}
+
+function waitingRow(change) {
+    const row = document.createElement('li');
+    const what = document.createElement('span');
+    what.textContent = `Add \u201c${change.values.title}\u201d to ${change.task.project}`;
+    const how = document.createElement('span');
+    how.className = 'waiting-state';
+    how.textContent = change.error ? `Not sent: ${change.error}` : 'Waiting';
+    row.append(what, how);
+    if (change.refused) {
+        const discard = document.createElement('button');
+        discard.type = 'button';
+        discard.className = 'btn btn-secondary-sm';
+        discard.textContent = 'Discard';
+        discard.setAttribute('aria-label', `Discard ${change.values.title}`);
+        discard.onclick = async () => {
+            if (!confirm(`Discard \u201c${change.values.title}\u201d? The server never took it.`)) return;
+            await dropChange(change.seq);
+            await loadWaiting();
+            renderTasksChanged();
+        };
+        row.append(discard);
+    }
+    return row;
+}
+
+// Keeps a new task on this device until the server takes it. The form stays if it cannot be kept.
+async function keepForLater(payload) {
+    const { id, project, completed, indent_level, loaded_from, loaded_recurring, ...values } = payload;
+    const finishSaving = startSaving('task');
+    let failed = '';
+    try {
+        await queueChange({ server: SERVER_URL, change_id: randomId(22), kind: 'add',
+            task: { id, project }, base: null, values, day: getTodayISO() });
+    } catch (err) {
+        console.error("Could not keep the task:", err);
+        failed = 'The task was not saved: the server did not answer, and this device could not keep it.';
+    }
+    const stillOpen = finishSaving();
+    if (failed) {
+        if (stillOpen) showFormError('task-form-error', failed);
+        else reportChanges(null, failed);
+        return;
+    }
+    if (stillOpen) closeTaskModal();
+    commitPending(); // its Undo would be written over
+    await loadWaiting();
+    renderTasksChanged();
+    reportChanges(`Saved on this device: \u201c${values.title}\u201d. It is sent when the server answers.`);
+    syncAllData(); // it may be back already
+}
+
+// Says why a task still waiting to be sent cannot be changed.
+function notSentYet(task) {
+    if (!task?.waiting) return false;
+    showToast(`\u201c${task.title}\u201d has not been sent yet: it can be changed once the server has it.`);
+    return true;
+}
+
+async function copyText(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch (err) {
+        console.error("Could not use the clipboard:", err);
+        // Over plain http there is none: the text is shown, selected, to be copied by hand
+        const field = document.getElementById('unsent-text');
+        field.value = text;
+        field.hidden = false;
+        field.select();
+        return document.execCommand('copy');
+    }
+    return true;
+}
+
+// Whether the server may be left. With nothing kept the answer comes at once.
+function mayLeaveServer() {
+    return localStorage.getItem(WAITING_MARK) ? askBeforeLosing() : mayForgetLogbookDrafts();
+}
+
+// What can be sent is, and the rest is asked about, once.
+async function askBeforeLosing() {
+    await Promise.race([sendWaiting(), new Promise(done => setTimeout(done, FINISH_MS))]);
+    const waiting = await readWaiting();
+    if (!waiting.length) return mayForgetLogbookDrafts();
+    const count = waiting.length === 1 ? '1 change has' : `${waiting.length} changes have`;
+    const dialog = document.getElementById('unsent-dialog');
+    document.getElementById('unsent-message').textContent =
+        `${count} not been sent and will be lost.` + (logbookUnsent() ? ` ${LOGBOOK_WARNING}` : '');
+    const copy = document.getElementById('unsent-copy');
+    copy.textContent = 'Copy as text';
+    copy.onclick = async () => {
+        if (await copyText(waitingAsText(waiting))) copy.textContent = 'Copied';
+    };
+    document.getElementById('unsent-text').hidden = true;
+    dialog.onkeydown = e => e.stopPropagation(); // the app's shortcuts are for what is under it
+    dialog.inert = false; // the sign-in screen makes all else inert
+    dialog.returnValue = '';
+    dialog.showModal();
+    return new Promise(done => { dialog.onclose = () => done(dialog.returnValue === 'leave'); });
+}
+
+// Says how old the tasks on screen are while the server cannot be reached.
+function renderOfflineBar() {
+    let text = '';
+    if (state.offline && state.fetchedAt) {
+        const read = new Date(state.fetchedAt);
+        const time = read.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const day = toLocalISO(read);
+        text = `Not connected · tasks as of ${day === getTodayISO() ? time : `${formatDateDMY(day)} ${time}`}`;
+    }
+    const bar = document.getElementById('offline-bar');
+    // Written only on change, so a screen reader is not told again at every sync.
+    if (bar.textContent !== text) bar.textContent = text;
 }
 
 async function fetchProjects() {
@@ -1912,6 +2120,9 @@ function dateTags(task, impliedDate = null) {
         `;
     }
     
+    if (task.waiting) {
+        tags += '<span class="task-tag waiting-tag"><i class="fa-solid fa-cloud-arrow-up"></i> Not sent yet</span>';
+    }
     return tags + deadlineTag(task) + durationTag(task);
 }
 
@@ -3320,6 +3531,7 @@ function restoreTask(entry) {
 async function toggleTaskComplete(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     if (!task.completed) {
         completeTask(task);
         return;
@@ -3331,6 +3543,7 @@ async function toggleTaskComplete(taskId) {
 let lastCompletionAt = 0;
 
 function completeTask(task) {
+    if (notSentYet(task)) return;
     // The row goes at once, so the second tap of a double tap would tick the next one.
     if (Date.now() - lastCompletionAt < 350) return;
     lastCompletionAt = Date.now();
@@ -3561,6 +3774,7 @@ function asChanged(taskId) {
 // last save left it, so no change undoes another, and one that is refused takes only itself back.
 // Returns the server's answer, with the task as it was `before`, or with `gone`.
 function saveInTurn(task, change, entry = { task, change }) {
+    if (notSentYet(task)) return Promise.resolve({ error: 'it has not been sent yet' });
     unsaved.add(entry);
     // What is sent from now on waits for this, so only what was sent before is waited for here.
     const sent = Promise.all([saving, committing]).then(async () => {
@@ -3737,6 +3951,7 @@ async function triggerDeleteTask(project, taskId, confirmed = () => {}, stillWan
     if (!await completionsSaved(project) || !stillWanted()) return;
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     const ids = idsWithSubtasks(task, state.tasks);
     const name = `\u201c${task.title}\u201d`;
     let target = task;
@@ -3799,7 +4014,8 @@ async function updateSectionsDropdownForProject(projectName, selectedSection = '
     }
     select.value = select.dataset.chosen = selectedSection || 'Default';
     
-    let sections = ['Default'];
+    // Without an answer, those the projects were last read with
+    let sections = known.length ? known : ['Default'];
     if (projectName) {
         try {
             const res = await read(`/projects/${encodeURIComponent(projectName)}/sections`);
@@ -4113,6 +4329,7 @@ function resolveDueTime(form, task) {
 async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     
     newForm('task');
     activeEditingTask = structuredClone(task);
@@ -4647,8 +4864,9 @@ function setupEventListeners() {
         // A new task keeps its ID while the form is open: the server may have saved it though
         // no answer came, and saving again must then update that one.
         const id = document.getElementById('task-input-id').value
-            || (forms.task.newId ||= '^' + Math.random().toString(36).substring(2, 8));
-        const title = quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+            || (forms.task.newId ||= '^' + randomId(12));
+        const title = shownShare ? literalTitle(titleInput.value.trim())
+            : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
@@ -4706,6 +4924,11 @@ function setupEventListeners() {
             loaded_recurring: activeEditingTask?.loaded_recurring
         };
         
+        // Without the server a new task waits here, if this server is known to take it later
+        if (!activeEditingTask && !subtaskParent && state.offline && state.takes?.includes('add')) {
+            return keepForLater(taskPayload);
+        }
+
         // Everything is read from the form by now: it may be gone after a wait.
         const opened = activeEditingTask;
         const parent = subtaskParent;
@@ -4864,12 +5087,13 @@ function setupEventListeners() {
                     : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
-            if (!mayForgetLogbookDrafts()) return;
+            if (!await mayLeaveServer()) return;
             localStorage.removeItem('atreus_token'); // it belongs to the server being left
             localStorage.setItem('atreus_server_url', newServerUrl);
             writeFocusTimer(null); // its task is the old server's
             forgetLogbookDrafts();
             storeShares([]);
+            await forgetOffline();
             alert("Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;
@@ -5271,6 +5495,7 @@ let applyReschedule = null; // what to do with the day that is picked
 function openRescheduleSheet(taskId, apply = updates => updateTaskSingleField(taskId, updates)) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     reschedulingTaskId = taskId;
     applyReschedule = apply;
     document.getElementById('reschedule-task-title').textContent = task.title;
@@ -5315,6 +5540,7 @@ function setupRescheduleSheet() {
 async function duplicateTask(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     // The server copies the whole block: the API cannot create a subtask.
     const url = `/tasks/${encodeURIComponent(task.project)}/${task.id}/duplicate`;
     await sayChange(await sendChange(url),
@@ -5409,6 +5635,7 @@ function bindMenuActions(menuEl, actions) {
 function showTaskContextMenu(e, taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
+    if (notSentYet(task)) return;
     
     const menuEl = getContextMenuElement();
     

@@ -17,6 +17,7 @@ JSON over HTTP under `/api`, plus one WebSocket at `/ws`. Without a password or 
 | Group | Detail |
 | --- | --- |
 | Tasks, archive, projects, sections | [[Task and Project Routes]] |
+| Changes made offline | [[Offline Change Routes]] |
 | Backups, templates | [[Backups and Templates]] |
 | Settings, stats, activity | [[Settings and Activity]] |
 | The Year | [[Year Note#Routes]] |
