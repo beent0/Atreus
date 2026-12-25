@@ -16,7 +16,8 @@ def generate_block_id() -> str:
     chars = string.ascii_lowercase + string.digits
     return "".join(random.choice(chars) for _ in range(6))
 
-FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+# It may open on a list item's line, as in "- ```".
+FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?=[^`]*$)|~{3,})")
 LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])(?:\s|$)")
 
 def _item_indent(lines: List[str], index: int):
@@ -35,7 +36,8 @@ def _item_indent(lines: List[str], index: int):
 def fenced_lines(lines: List[str]) -> Dict[int, int]:
     """The lines of fenced code blocks, each with the block's last line. What they hold
     is text, not headings or tasks. A block inside a list item ends where the item does;
-    any other fence that is never closed hides nothing."""
+    any other fence that is never closed hides nothing, and neither does one on the line
+    of the item itself, which may be a comment someone typed."""
     fenced = {}
     i = 0
     while i < len(lines):
@@ -43,11 +45,12 @@ def fenced_lines(lines: List[str]) -> Dict[int, int]:
         if opening:
             mark = opening[1]
             closing = re.compile(rf"\s*{mark[0]}{{{len(mark)},}}\s*$")
-            item = _item_indent(lines, i)
+            bullet = LIST_ITEM.match(lines[i])
+            item = indent_of(lines[i]) if bullet else _item_indent(lines, i)
             last, end = i, None
             for j in range(i + 1, len(lines)):
                 if item is not None and lines[j].strip() and indent_of(lines[j]) <= item:
-                    end = last
+                    end = None if bullet else last
                     break
                 if closing.match(lines[j]):
                     end = j
@@ -55,7 +58,7 @@ def fenced_lines(lines: List[str]) -> Dict[int, int]:
                 if lines[j].strip():
                     last = j
             else:
-                if item is not None:
+                if item is not None and not bullet:
                     end = last
             if end is not None:
                 fenced.update(dict.fromkeys(range(i, end + 1), end))
