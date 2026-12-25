@@ -35,7 +35,7 @@ A parent's estimate is the whole job (`timeOfTasks`).
 - Each subtask counts on its own day, and the parent's day carries what is left of the estimate, never below 0. A parent without an estimate adds nothing of its own.
 - A subtask without an estimate takes the 30m guess from its parent. One with subtasks takes the larger of its estimate and theirs.
 - A row of a parent shows its total: its estimate, or what its subtasks take if that is larger or it has none.
-- A completed subtask still takes its time. Archiving one, which removes it from the note, adds that time to the parent's `[spent::]` ([[Task Line Format]]), so completing never raises what is left. A recurring subtask's next occurrence takes its place instead. Deleting a subtask, or moving it away, does raise it. A task unarchived from there is top level, and counts by itself while `spent` still holds it.
+- A completed subtask still takes its time. Archiving one, which removes it from the note, adds that time to the parent's `[spent::]` ([[Task Line Format]]), so completing never raises what is left. A recurring subtask's next occurrence takes its place instead. A subtask under a repeating task is not archived before it ([[Task and Project Routes#Recurring tasks]]). Deleting a subtask, or moving it away, does raise it. A task unarchived from there is top level, and counts by itself while `spent` still holds it.
 
 ## Matrix on a phone
 A phone here is 576px wide or less, or a touch screen 500px high or less, which is one turned sideways (`MATRIX_PHONE` in `app.js`, the same query in `styles.css`).
@@ -60,7 +60,7 @@ The time to press Undo does not run while the toast has the focus, or a mouse is
 
 - A second tick within 350 ms is ignored, as the row below has just moved under the finger.
 The server call is delayed, never reversed: unarchiving would lose the task's section and parent.
-- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task, or only ticks it in its note if `auto_archive_completed` is off or the settings could not be read. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
+- The row goes at once (`completeTask`) and a toast (`#undo-toast`) offers Undo for 6 s (`UNDO_MS`). Then `commitPending` archives the task (the server only ticks a subtask of a repeating one), or only ticks it in its note if `auto_archive_completed` is off or the settings could not be read. For a recurring task the answer's `next_due` is then shown in the toast, unless a later completion is waiting there ([[Task and Project Routes#Recurring tasks]]).
 - One completion can be undone at a time: a new one commits the one before.
 - Until the server answers, every sync leaves the task out (`hideCompleting`, `applyPendingCompletion`), and the Today header already counts it as done. An answer to a sync asked for before the completion was confirmed is dropped.
 - Hiding or leaving the page commits at once, with a `keepalive` request.

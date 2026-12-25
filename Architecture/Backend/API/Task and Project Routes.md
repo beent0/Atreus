@@ -19,7 +19,7 @@ sources:
 | `POST /api/tasks/{id}/toggle` | Set completion to `?completed=`, or flip it without the parameter, as an older app does. A task already so is left as it is |
 | `DELETE /api/tasks/{project}/{id}` | Delete |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
-| `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on its parent ([[View Rules#Parents and subtasks]]) |
+| `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on its parent ([[View Rules#Parents and subtasks]]). A subtask of a repeating task is only ticked ([[#Recurring tasks]]) |
 | `POST /api/tasks/{project}/{id}/unarchive` | Restore as incomplete |
 | `GET /api/archive` | Archived tasks, newest completion first |
 | `GET, POST /api/projects` | List, create |
@@ -53,6 +53,7 @@ Completing an open task creates its next occurrence, whichever way the app does 
 - The date steps from the scheduled one (due, else the deadline's) until it is after today, on the server's clock. A month end is clamped (31 January to 28 February); the next one is counted from that date, so it stays on the 28th. With no date, it counts from today and becomes the due date.
 - A deadline moves with the due date. With a weekday rule, other dates keep their distance from the due date.
 - The completed task is marked `[repeated:: yes]`, and it and the subtasks left with it lose their `repeat` fields, so unticking and ticking it again, or archiving it, creates nothing more. Unticking it does not remove the new one.
+- Archiving a subtask under an open task with a known rule, at any depth, only ticks it, so that the next occurrence still has it; it goes to the archive with its parent. One that leaves or left its own next occurrence is archived at once. A subtask archived before its parent repeated, or by a version without this, is not brought back.
 
 ## Behaviour
 - Changes call `trigger_broadcast_sync()`; most also call `log_action()`.
