@@ -582,9 +582,8 @@ function dateNamed(text) {
 const HOURS = '(\\d+(?:\\.\\d+)?)(?:h|\\s*(?:hrs?|hours?))';
 const MINUTES = '(\\d+)(?:m|\\s*(?:mins?|minutes?))';
 const DURATION = new RegExp(`^(?=\\d)(?:${HOURS})?\\s*(?:${MINUTES})?$`, 'i');
-// Quick add reads one only after "for" and at the end, so "for 2h exam" stays a title.
-const QUICK_DURATION = new RegExp(
-    `(?<!\\S)for\\s+(${HOURS}(?:\\s*${MINUTES})?|${MINUTES})(?=[\\s.,;:!?)]*$)`, 'i');
+// Quick add reads one only after "~", in lowercase, so "for 500m" and "~2M" stay text.
+const QUICK_DURATION = '~(\\d+(?:\\.\\d+)?h(?:\\d+m)?|\\d+m)';
 
 // The minutes a written length is, or 0 when Atreus cannot tell.
 function durationMinutes(text) {
@@ -696,9 +695,9 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
         }
     }
 
-    // 7. A time estimate ("for 30m"), last so that what follows it is already gone
+    // 7. A time estimate (~30m)
     let duration = null;
-    const lasting = !keep.has('duration') && title.match(QUICK_DURATION);
+    const lasting = !keep.has('duration') && title.match(quickAddWord(QUICK_DURATION, 'u'));
     const minutes = lasting ? durationMinutes(lasting[1]) : 0;
     if (minutes && minutes <= 24 * 60) {
         cut(lasting);
@@ -1159,8 +1158,9 @@ function renderDayStatus() {
     const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
     const length = totalDuration(state.tasks.filter(t => !t.completed && t.due_date && t.due_date <= today));
-    const planned = !state.offline && length ? ` · ${length} planned` : '';
-    document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress + planned;
+    document.getElementById('current-view-subtitle').textContent = formatDateLong(today) + progress;
+    // Beside the title, not in the subtitle, which a phone would wrap over the ridge.
+    document.getElementById('day-planned').textContent = !state.offline && length ? `${length} planned` : '';
     // Written only on change, so a screen reader is not told again at every sync.
     const gloss = document.getElementById('rune-gloss');
     if (gloss.textContent !== phrase) {

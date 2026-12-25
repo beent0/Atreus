@@ -22,7 +22,7 @@ No emoji does functional work; one in a title is text.
 | `#tag` | label (all-digit tags stay in the title) | |
 | `[due:: date [time]]` | due | |
 | `[deadline:: date or time]` | hard deadline | |
-| `[duration:: 1h30m]` | time estimate, kept as written, whatever it says; the server drops `[` and `]` from one sent to it, and keeps the file's when a save does not name the field (an app older than it) | |
+| `[duration:: 1h30m]` | time estimate, kept as written. Read only if exactly one such field on the line is hours and minutes (`is_estimate`); any other stays in the title as written. The server writes only an estimate, and keeps the file's when a save does not name the field (an app older than it) | |
 | `[priority:: n]` | priority 1, 2, 3 (none = 4) | |
 | `[repeat:: rule]` | recurrence | |
 | `[completion:: date]` | completion date | |

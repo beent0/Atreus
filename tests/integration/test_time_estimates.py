@@ -1,6 +1,8 @@
 """An optional duration on a task, as `[duration:: 1h30m]` on its line (#270)."""
 from datetime import date
 
+import pytest
+
 from backend.note import read_task_line, task_line
 
 from test_api import ok, tasks
@@ -19,11 +21,22 @@ def test_line_round_trip():
     assert task_line({**task, "project": "Inbox"}) == line
 
 
-def test_a_value_atreus_cannot_add_up_is_kept_as_written():
-    line = "- [ ] Run [duration:: a while] ^abc123"
-    task = read_task_line(line)
-    assert task["duration"] == "a while"
-    assert task_line({**task, "project": "Inbox"}) == line
+@pytest.mark.parametrize("hand", [
+    "[duration:: [x]]", "[duration:: ]", "[duration::]", "[duration:: a while]", "[duration:: [2h]]",
+    "[duration:: 30m] [duration:: 2h]", "[duration:: soon] [duration:: later]",
+])
+def test_a_field_that_is_not_one_estimate_survives_a_save(client, vault, hand):
+    put(vault, f"- [ ] Run {hand} ^abc123")
+    task = tasks(client)["abc123"]
+    assert task["duration"] is None
+    ok(client.post("/api/tasks", json=task))
+    assert (vault / "Inbox.md").read_text() == f"## Tasks\n- [ ] Run {hand} ^abc123\n"
+
+
+def test_an_estimate_beside_a_field_that_is_none_is_read(client, vault):
+    put(vault, "- [ ] Run [duration:: soon] [duration:: 30m] ^abc123")
+    task = tasks(client)["abc123"]
+    assert (task["title"], task["duration"]) == ("Run [duration:: soon]", "30m")
 
 
 def test_reading_leaves_the_file_untouched(client, vault):

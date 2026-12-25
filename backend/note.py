@@ -108,6 +108,13 @@ def section_tag(name: str) -> str:
     escaped = name.replace("]", "\\]")
     return f"[section:: {escaped}]"
 
+# The values of a duration field that Atreus reads: 30m, 2h, 1h30m, 1.5 hours.
+ESTIMATE = re.compile(r"(?=\d)(?:\d+(?:\.\d+)?(?:h|\s*(?:hrs?|hours?)))?\s*(?:\d+(?:m|\s*(?:mins?|minutes?)))?", re.I)
+DURATION_FIELD = re.compile(r"\[duration::([^\]]*)\]")
+
+def is_estimate(value: str) -> bool:
+    return bool(ESTIMATE.fullmatch(value) and re.search(r"[1-9]", value))
+
 def task_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
@@ -145,9 +152,9 @@ def task_line(task: Dict[str, Any]) -> str:
             value += f" {time}"
         due = f" [due:: {value}]"
         
-    # Time estimate. A bracket in it would end the field early or start another.
-    length = re.sub(r"[\[\]]", "", task.get("duration") or "").strip()
-    length = f" [duration:: {length}]" if length else ""
+    # Time estimate
+    length = (task.get("duration") or "").strip()
+    length = f" [duration:: {length}]" if is_estimate(length) else ""
 
     # Completion
     comp = ""
@@ -213,7 +220,13 @@ def read_task_line(line: str) -> Dict[str, Any]:
     except ValueError:
         pass
     recurring = take("repeat") or None
-    duration = take("duration") or None  # as written, such as 1h30m
+    # Read only when one field is an estimate. Any other was written by hand and stays in the title.
+    duration = None
+    estimates = [m for m in DURATION_FIELD.finditer(text) if is_estimate(m[1].strip())]
+    if len(estimates) == 1:
+        match = estimates[0]
+        duration = match[1].strip()
+        text = text[:match.start()].strip() + " " + text[match.end():].strip()
 
     labels, title = [], []
     for word in text.split():
