@@ -3616,4 +3616,5 @@ body {
 .search-status { color: var(--text-secondary); font-size: 13px; margin: 8px 0; }
 .search-status:empty { margin: 0; }
 #search-archive { margin-top: 24px; }
+#search-results .task-details,
 #search-archive-results .task-details { min-width: 0; overflow-wrap: anywhere; }

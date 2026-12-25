@@ -115,3 +115,37 @@ def test_the_drawer_opens_search_on_a_phone(vault, open_page):
     expect(phone.locator("#app-sidebar")).not_to_have_class("sidebar active")
     search(phone, "weekend")
     expect(phone.locator(f"{RESULTS} .task-title")).to_have_text("Mow")
+
+
+def test_only_the_first_matches_are_drawn_and_the_rest_counted(server, open_page):
+    lines = "".join(f"- [ ] Report {i} ^rep{i:04d}\n" for i in range(130))
+    (server.vault / "Inbox.md").write_text(f"# Inbox\n\n## Tasks\n- [ ] Water the plants ^plant1\n{lines}")
+    (server.vault / "Archive").mkdir(exist_ok=True)
+    done = "".join(f"- [x] Report old {i} [completion:: 2026-05-01] ^old{i:04d}\n" for i in range(120))
+    (server.vault / "Archive" / "Inbox.md").write_text(f"# Archive - Inbox\n\n## Tasks\n{done}")
+    page = open_page()
+    page.keyboard.press("s")
+    page.check("#search-archived")
+    search(page, "report")
+    expect(page.locator(RESULTS)).to_have_count(100)
+    expect(page.locator("#search-status")).to_have_text("130 open tasks, 30 more not shown")
+    expect(page.locator(ARCHIVED)).to_have_count(100)
+    expect(page.locator("#search-archive-status")).to_have_text("120 archived tasks, 20 more not shown")
+
+
+def test_a_very_long_word_stays_on_a_narrow_screen(server, open_page):
+    word = "x" * 300
+    (server.vault / "Inbox.md").write_text(f"# Inbox\n\n## Tasks\n- [ ] Water the plants ^plant1\n- [ ] {word} ^long01\n")
+    (server.vault / "Archive").mkdir(exist_ok=True)
+    (server.vault / "Archive" / "Inbox.md").write_text(
+        f"# Archive - Inbox\n\n## Tasks\n- [x] {word} [completion:: 2026-05-01] ^long02\n")
+    page = open_page(viewport={"width": 320, "height": 700}, is_mobile=True, has_touch=True)
+    page.evaluate("openSearch()")
+    page.check("#search-archived")
+    search(page, "xxx")
+    for row, button in ((RESULTS, "More actions"), (ARCHIVED, "Unarchive Task")):
+        expect(page.locator(row)).to_have_count(1)
+        page.locator(row).get_by_title(button).scroll_into_view_if_needed()
+        expect(page.locator(row).get_by_title(button)).to_be_in_viewport(ratio=1)
+    assert page.evaluate("""() => { const v = document.getElementById('view-viewport');
+        return v.scrollWidth - v.clientWidth }""") <= 0

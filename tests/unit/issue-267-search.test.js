@@ -20,3 +20,22 @@ test('anything else does not, nor does text spread over two fields', () => {
 test('a task without labels or comments is read', () => {
     assert.strictEqual(app.matchesSearch({ title: 'Run', project: 'Inbox' }, 'run'), true);
 });
+
+test('accents and the way they were typed do not matter', () => {
+    const bread = { title: 'Café com pão'.normalize('NFD'), project: 'Inbox' };
+    for (const text of ['cafe', 'pao', 'CAFÉ', 'pão'.normalize('NFC')]) {
+        assert.strictEqual(app.matchesSearch(bread, text), true, text);
+    }
+    assert.strictEqual(app.matchesSearch({ title: 'Cafe', project: 'Inbox' }, 'café'), true);
+});
+
+test('a label is found with its #', () => {
+    const run = { title: 'Run', project: 'Inbox', labels: ['mobility'] };
+    assert.strictEqual(app.matchesSearch(run, '#mobility'), true);
+    assert.strictEqual(app.matchesSearch(run, '#run'), false);
+});
+
+test('a Greek final sigma is a sigma', () => {
+    assert.strictEqual(app.matchesSearch({ title: 'ΟΔΟΣ', project: 'Inbox' }, 'οδοσ'), true);
+    assert.strictEqual(app.matchesSearch({ title: 'οδοσ', project: 'Inbox' }, 'ΟΔΟΣ'), true);
+});

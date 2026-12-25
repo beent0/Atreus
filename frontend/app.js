@@ -2323,11 +2323,25 @@ function addToQuery(input, word) {
 }
 
 // ----------------- SEARCH -----------------
-// What a search finds, here and in the archive.
+// Text as a search compares it: without case, accents (however they were typed), or the
+// shape of a Greek sigma at the end of a word.
+function searchForm(text) {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\u03c2/g, '\u03c3');
+}
+
+// What a search finds, here and in the archive. A label is also found with its "#".
 function matchesSearch(task, text) {
-    const wanted = text.trim().toLowerCase();
-    return [task.title, task.project, ...task.labels || [], ...task.comments || []]
-        .some(field => field?.toLowerCase().includes(wanted));
+    const wanted = searchForm(text.trim());
+    return [task.title, task.project, ...(task.labels || []).map(label => `#${label}`), ...task.comments || []]
+        .some(field => field && searchForm(field).includes(wanted));
+}
+
+// Drawing many more rows would hold up the typing.
+const SEARCH_ROWS = 100;
+
+function searchCount(found, word) {
+    const more = found - SEARCH_ROWS;
+    return countOf(found, word) + (more > 0 ? `, ${more} more not shown` : '');
 }
 
 // The archive as last asked for: null until it has come.
@@ -2343,10 +2357,10 @@ async function openSearch() {
 function renderSearch() {
     const text = document.getElementById('search-input').value.trim();
     const found = text ? sortTasks(state.tasks.filter(t => !t.completed && matchesSearch(t, text))) : [];
-    document.getElementById('search-results').replaceChildren(...found.map(t => taskRow(t, { indent: 0 })));
+    document.getElementById('search-results').replaceChildren(...found.slice(0, SEARCH_ROWS).map(t => taskRow(t, { indent: 0 })));
     let status = '';
     if (text && state.offline && !state.tasks.length) status = 'Not connected';
-    else if (text) status = found.length ? countOf(found.length, 'open task') : 'No open tasks match';
+    else if (text) status = found.length ? searchCount(found.length, 'open task') : 'No open tasks match';
     document.getElementById('search-status').textContent = status;
     drawSearchArchive();
 }
@@ -2371,9 +2385,10 @@ function drawSearchArchive() {
     section.hidden = !text || !document.getElementById('search-archived').checked;
     if (section.hidden) return;
     const found = (searchArchive || []).filter(t => matchesSearch(t, text));
-    drawArchiveRows(document.getElementById('search-archive-results'), found,
-        searchArchiveRows, archiveRowKeys(found, searchArchiveRows));
-    let status = found.length ? countOf(found.length, 'archived task') : 'No archived tasks match';
+    const shown = found.slice(0, SEARCH_ROWS);
+    drawArchiveRows(document.getElementById('search-archive-results'), shown,
+        searchArchiveRows, archiveRowKeys(shown, searchArchiveRows));
+    let status = found.length ? searchCount(found.length, 'archived task') : 'No archived tasks match';
     if (searchArchiveFailed) status = 'Could not load the archive';
     else if (!searchArchive) status = 'Loading the archive\u2026';
     document.getElementById('search-archive-status').textContent = status;
