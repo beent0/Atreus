@@ -8,6 +8,9 @@
     "cleartext": true
   },
   "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_atreus"
+    },
     "SystemBars": {
       "style": "DARK",
       "initialViewportFitValueHint": "cover"

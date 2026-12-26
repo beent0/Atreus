@@ -66,6 +66,7 @@ jobs:
           python3 scripts/android_deep_link.py
           python3 scripts/android_share.py
           python3 scripts/android_no_backup.py
+          python3 scripts/android_reminders.py
           echo "apply from: '../../scripts/android-release.gradle'" >> android/app/build.gradle
 
       - name: Build and sign the APK

@@ -13,6 +13,7 @@ sources:
   - scripts/android-release.gradle
   - scripts/android_deep_link.py
   - scripts/android_no_backup.py
+  - scripts/android_reminders.py
   - scripts/android_share.py
   - scripts/MainActivity.java
   - scripts/release_version.py
@@ -31,6 +32,9 @@ The server is usually plain `http` on the LAN or tailnet, so `capacitor.config.j
 `scripts/android_deep_link.py`, run after the sync by the release workflow and `build-apk.sh`, adds the intent filter for `atreus://signed-in`, where Google sign-in ends ([[API#Google]]).
 
 `scripts/android_share.py`, run by the same two builds, lets other apps share a link or text to the app, with `scripts/MainActivity.java` in place of the generated activity ([[Share to Atreus]]). `.gitignore` ignores every folder named `android`, so build sources cannot go in one.
+
+## Reminders
+The app includes `@capacitor/local-notifications` for [[Reminders]]; `capacitor.config.json` names `ic_stat_atreus` as its status bar icon, which is drawn from its shape alone. `scripts/android_reminders.py`, run by the same two builds, writes that icon and asks for `USE_EXACT_ALARM`, granted at installation, so reminders come on time on Android 13 and later. Google Play allows it to alarm and calendar apps only; the APK is not published there. Android 13 asks for leave to notify when the switch in Settings is pressed. The plugin schedules them again after the phone restarts.
 
 ## Backup
 Capacitor's template allows Android to back the app up, which would copy the sign-in token to the cloud or to another phone. `scripts/android_no_backup.py`, run by the same two builds, turns that off: `allowBackup="false"`, and `res/xml/data_extraction_rules.xml` for the move to a new phone, which Android 12 and later decide separately. The rules have no `<cross-platform-transfer>` section (Android 16 QPR2, API 36.1; the build uses 36): it must name an iOS app to hand the data to, and there is none. Everything the app keeps is left behind, so on a new phone set the server address, sign in, and choose the motion setting and what the Year hides again. The tasks and the other settings are on the server. Updating the app over itself keeps everything.
