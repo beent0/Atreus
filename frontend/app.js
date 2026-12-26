@@ -419,6 +419,12 @@ async function changeTask(taskId, updates, done, failed) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     if (notSentYet(task)) return;
+    if (keepsEdits(task)) {
+        if ('project' in updates || 'section' in updates) return showToast(`${failed} \u201c${task.title}\u201d: ${MOVES_NEED_SERVER}.`);
+        const changed = { ...task, ...updates, ...('due_date' in updates && dueDateChange(task, updates.due_date)) };
+        const problem = await keepEdit(task, changed);
+        return problem && reportChanges(null, `${failed} \u201c${task.title}\u201d: ${problem}`);
+    }
     const result = await saveInTurn(task, copy => ({ ...copy, ...updates,
         ...('due_date' in updates && dueDateChange(copy, updates.due_date)) }));
     if (!result.error) renderTasksChanged(); // the sync may fail
@@ -539,12 +545,14 @@ async function loadWaiting() {
 // The server has it now: the row is its task
 function changeSent(change, task) {
     state.waiting = state.waiting.filter(c => c.seq !== change.seq);
-    state.tasks = state.tasks.map(t => t.waiting && sameTask(t, change.task) ? asRead(task) : t);
+    const sent = t => (t.waiting || change.kind === 'edit') && sameTask(t, change.task);
+    state.tasks = overlay(state.tasks.map(t => sent(t) ? asRead(task) : t), state.waiting);
     renderWaiting();
     renderTasksChanged();
 }
 
 let drawnWaiting = '';
+let drawnAsked = 0;
 
 function renderWaiting() {
     const box = document.getElementById('waiting-changes');
@@ -554,34 +562,162 @@ function renderWaiting() {
     const drawn = JSON.stringify([state.waiting, state.sendProblem]);
     if (drawn === drawnWaiting) return;
     drawnWaiting = drawn;
-    box.querySelector('summary').textContent = `${count} ${count === 1 ? 'change' : 'changes'} waiting`;
+    const asked = state.waiting.filter(c => c.decision).length;
+    const rest = count - asked;
+    box.querySelector('summary').textContent = asked
+        ? `${asked} ${asked === 1 ? 'change needs' : 'changes need'} a decision${rest ? ` · ${rest} waiting` : ''}`
+        : `${count} ${count === 1 ? 'change' : 'changes'} waiting`;
+    if (asked > drawnAsked) box.open = true;
+    drawnAsked = asked;
     document.getElementById('waiting-problem').textContent = state.sendProblem;
     document.getElementById('waiting-list').replaceChildren(...state.waiting.map(waitingRow));
 }
 
+const FIELD_NAMES = { title: 'Title', due: 'Date and repeat', priority: 'Priority', duration: 'Time estimate' };
+
+// What one side of a conflict says, in the form's words
+function saidAs(field, values) {
+    if (field === 'title') return values.title;
+    if (field === 'priority') return values.priority < 4 ? `priority ${values.priority}` : 'no priority';
+    if (field === 'duration') return values.duration || 'none';
+    return [values.due_date, values.due_time, values.deadline && `deadline ${values.deadline}`, values.recurring]
+        .filter(Boolean).join(', ') || 'no date';
+}
+
+function decisionText({ state: how, reason, conflicts }) {
+    if (how !== 'conflict') return `Needs a decision: ${reason}.`;
+    return conflicts.map(({ field, mine, theirs }) =>
+        `${FIELD_NAMES[field]}: yours: ${saidAs(field, mine)} · the note's: ${saidAs(field, theirs)}`).join('. ');
+}
+
+// The edit to send when the person says to use theirs: made on what the note says now.
+function useMine(change) {
+    const { decision, ...rest } = change;
+    const theirs = Object.assign({}, ...(decision.conflicts || []).map(c => c.theirs));
+    const mine = Object.assign({}, ...(decision.conflicts || []).map(c => c.mine));
+    const base = { ...change.base, ...theirs };
+    if (decision.state !== 'conflict') base.completed = decision.state === 'completed';
+    // With conflicts, the rest of the edit is in the note already: only they are sent again
+    const values = decision.conflicts ? { ...base, ...mine, is_deadline: change.values.is_deadline } : change.values;
+    return { ...rest, change_id: randomId(22), base, values };
+}
+
+// A task that is gone is added anew, only when asked for, with what was edited after too. Its
+// repeat rule stays behind, as the next occurrence may have it already.
+async function addAgain(change) {
+    const later = (await readWaiting(SERVER_URL))
+        .filter(c => c.kind === 'edit' && c.seq > change.seq && sameTask(c.task, change.task));
+    const all = later.reduce((values, c) => ({ ...values, ...changedValues(c) }), change.values);
+    const { priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, title, section } = all;
+    await settleChange(change, { seq: change.seq, server: change.server, change_id: randomId(22), kind: 'add',
+        task: { id: randomId(12), project: change.task.project }, base: null, day: change.day,
+        values: { title, priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, section } });
+    for (const taken of later) await settleChange(taken, null);
+}
+
 function waitingRow(change) {
     const row = document.createElement('li');
+    const title = change.kind === 'edit' ? change.base.title : change.values.title;
     const what = document.createElement('span');
-    what.textContent = `Add \u201c${change.values.title}\u201d to ${change.task.project}`;
+    what.textContent = change.kind === 'edit'
+        ? `Edit \u201c${title}\u201d in ${change.task.project}` : `Add \u201c${title}\u201d to ${change.task.project}`;
     const how = document.createElement('span');
     how.className = 'waiting-state';
-    how.textContent = change.error ? `Not sent: ${change.error}` : 'Waiting';
+    how.textContent = change.decision ? decisionText(change.decision)
+        + (change.decision.state === 'gone' && change.values.recurring ? ' Added again, it would not repeat.' : '')
+        : change.error ? `Not sent: ${change.error}` : 'Waiting';
     row.append(what, how);
-    if (change.refused) {
-        const discard = document.createElement('button');
-        discard.type = 'button';
-        discard.className = 'btn btn-secondary-sm';
-        discard.textContent = 'Discard';
-        discard.setAttribute('aria-label', `Discard ${change.values.title}`);
-        discard.onclick = async () => {
-            if (!confirm(`Discard \u201c${change.values.title}\u201d? The server never took it.`)) return;
-            await dropChange(change.seq);
+    const button = (label, act, question) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'btn btn-secondary-sm';
+        el.textContent = label;
+        el.setAttribute('aria-label', `${label}${label.startsWith('Use') || label.startsWith('Keep') ? ' for' : ''} ${title}`);
+        el.onclick = async () => {
+            if (question && !confirm(question)) return;
+            try {
+                await act();
+            } catch (err) {
+                console.error("Could not keep the decision:", err);
+                return showToast('This device could not keep that. Try again.');
+            }
             await loadWaiting();
             renderTasksChanged();
+            syncAllData();
         };
-        row.append(discard);
+        row.append(el);
+    };
+    if (change.decision?.state === 'gone') {
+        button('Add it again', () => addAgain(change));
+        button('Discard', () => settleChange(change), `Discard your edit of \u201c${title}\u201d?`);
+    } else if (change.decision) {
+        button('Use mine', () => settleChange(change, useMine(change)));
+        button("Keep the note's", () => settleChange(change));
+    } else if (change.refused) {
+        button('Discard', () => settleChange(change), `Discard \u201c${title}\u201d? The server never took it.`);
     }
     return row;
+}
+
+const MOVES_NEED_SERVER = 'a task can be moved only with the server';
+
+const editsOf = task => state.waiting.filter(c => c.kind === 'edit' && sameTask(c.task, task));
+
+// Whether a change to this task is kept on the device: the server takes edits, and it is away
+// or an earlier edit of the task is still to be sent, and must go first. One that only awaits a
+// decision, or was refused, holds nothing sent from the form now.
+function keepsEdits(task) {
+    return Boolean(state.takes?.includes('edit')
+        && (state.offline || editsOf(task).some(c => !c.decision && !c.refused)));
+}
+
+// Keeps what differs between `task` and `changed` until the server takes it. Returns why it
+// could not be kept, if it could not.
+async function keepEdit(task, changed) {
+    const seen = from => Object.fromEntries(EDITABLE.map(name => [name, from[name] ?? null]));
+    const base = { ...seen(task), labels: task.labels || [], comments: task.comments || [],
+        priority: task.priority || 4, is_deadline: Boolean(task.is_deadline), completed: Boolean(task.completed) };
+    const values = { ...seen(changed), labels: changed.labels || [], comments: changed.comments || [],
+        priority: changed.priority || 4, is_deadline: Boolean(changed.is_deadline) };
+    const change = { server: SERVER_URL, change_id: randomId(22), kind: 'edit',
+        task: { id: plainId(task.id), project: task.project }, under: ancestorsOf(task), base,
+        values: { ...values, section: task.section || 'Default' }, day: getTodayISO() };
+    if (!Object.keys(changedValues(change)).length) return '';
+    try {
+        await queueChange(change);
+    } catch (err) {
+        console.error("Could not keep the edit:", err);
+        return 'the server did not answer, and this device could not keep the edit.';
+    }
+    await loadWaiting();
+    renderTasksChanged();
+    const when = editsOf(task).some(c => c.decision) ? 'once you have decided' : 'when the server answers';
+    reportChanges(`Saved on this device: \u201c${values.title}\u201d. It is sent ${when}.`);
+    syncAllData(); // it may be back already
+    return '';
+}
+
+function ancestorsOf(task) {
+    const ids = [];
+    for (let id = task.parent_id; id && !ids.includes(plainId(id));) {
+        ids.push(plainId(id));
+        id = state.tasks.find(t => t.project === task.project && plainId(t.id) === plainId(id))?.parent_id;
+    }
+    return ids;
+}
+
+// The edit form's Save while the server is away.
+async function saveEditForLater(opened, payload) {
+    if (payload.project !== opened.project || payload.section !== (opened.section || 'Default')) {
+        return showFormError('task-form-error', `The task was not saved: ${MOVES_NEED_SERVER}. `
+            + 'Put the project and section back to save the rest.');
+    }
+    const finishSaving = startSaving('task');
+    const problem = await keepEdit(opened, { ...opened, ...payload });
+    const stillOpen = finishSaving();
+    if (!problem) return stillOpen && closeTaskModal();
+    if (stillOpen) showFormError('task-form-error', `The task was not saved: ${problem}`);
+    else reportChanges(null, `The task was not saved: ${problem}`);
 }
 
 // Keeps a new task on this device until the server takes it. The form stays if it cannot be kept.
@@ -2129,7 +2265,10 @@ function dateTags(task, impliedDate = null) {
         `;
     }
     
-    if (task.waiting) {
+    const edits = editsOf(task);
+    if (edits.some(c => c.decision)) {
+        tags += '<span class="task-tag waiting-tag"><i class="fa-solid fa-circle-question"></i> Needs a decision</span>';
+    } else if (task.waiting || edits.length) {
         tags += '<span class="task-tag waiting-tag"><i class="fa-solid fa-cloud-arrow-up"></i> Not sent yet</span>';
     }
     return tags + deadlineTag(task) + durationTag(task);
@@ -4945,6 +5084,9 @@ function setupEventListeners() {
         // Without the server a new task waits here, if this server is known to take it later
         if (!activeEditingTask && !subtaskParent && state.offline && state.takes?.includes('add')) {
             return keepForLater(taskPayload);
+        }
+        if (activeEditingTask && keepsEdits(activeEditingTask)) {
+            return saveEditForLater(activeEditingTask, taskPayload);
         }
 
         // Everything is read from the form by now: it may be gone after a wait.

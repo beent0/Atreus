@@ -153,3 +153,11 @@ def test_a_task_that_is_gone_is_not_made_again(client, vault, where, reason):
 def test_an_edit_needs_the_copy_it_was_made_on(client, vault):
     assert client.post("/api/changes", json={**edit(priority=1), "base": None}).status_code == 422
     assert inbox(vault) == INBOX
+
+
+def test_an_edit_of_a_subtask_leaves_it_under_its_parent(client, vault):
+    note(vault, "  - use the can\n", "  - use the can\n  - [ ] Fill the can ^sub001\n")
+    seen = {"title": "Fill the can", "priority": 4, "due_date": None, "labels": [], "comments": []}
+    sent = client.post("/api/changes", json=edit(task_id="sub001", base=seen, title="Fill both cans"))
+    assert sent.status_code == 200
+    assert "  - use the can\n  - [ ] Fill both cans ^sub001\n" in inbox(vault)
