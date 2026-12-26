@@ -81,7 +81,7 @@ On a phone (992px or narrower) a swipe to the right opens the drawer in any view
 ## Comments
 Opening a task shows Complete (or Reopen) and Delete in the form's footer; Complete first asks about unsaved changes; Delete keeps the form open until its own question is answered yes. Both look the task up again (`onOpenTask`), as a sync may have moved or removed it. With a finger (`pointer: coarse`) the title is not focused, so no keyboard rises, and on a phone Cancel gives way to the ×.
 
-The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save. Enter in the new-comment box adds the note and does not submit the form (#150).
+The edit form lists a task's comments, each with Edit (a prompt) and Delete. It works on a copy (`draftComments`): comments added, edited or deleted are written only by Save. Enter in the new-comment box adds the note and does not submit the form (#150). Save adds a comment still in the box, and each opening of the form starts with the box empty. A title of only spaces is refused.
 
 ## Changes made elsewhere
 Saving an edit fetches the task again and compares it with how it was when the form opened (`mayOverwrite`). If Obsidian or another device changed it, completed it or deleted it, the app asks before writing over that; a refusal keeps the form open, and a yes writes the whole form. Otherwise, also when the check could not be made or a change lands after it, the form sends the task as opened as `loaded`, so only the fields changed in it are written. Other changes (drag and drop, Reschedule, the task menu) do not ask: they send `loaded` too ([[Frontend#Saving]]).
