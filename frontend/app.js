@@ -1146,7 +1146,8 @@ function evaluateTaskQuery(task, queryStr) {
 
     // Parse Logical Operators
     if (queryStr.includes("|")) {
-        return queryStr.split("|").some(sub => evaluateTaskQuery(task, sub));
+        // A side with nothing on it, as after a tap on the | chip, adds no tasks
+        return queryStr.split("|").filter(sub => sub.trim()).some(sub => evaluateTaskQuery(task, sub));
     }
     if (queryStr.includes("&")) {
         return queryStr.split("&").every(sub => evaluateTaskQuery(task, sub));
