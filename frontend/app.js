@@ -508,7 +508,14 @@ function showCopy(copy) {
 
 // A save says which note its task was read from, as two notes may share an ID.
 function asRead(task) {
-    return { ...task, loaded_from: task.project, loaded_recurring: task.recurring };
+    return { ...task, due_time: paddedTime(task.due_time), deadline: paddedTime(task.deadline),
+        loaded_from: task.project, loaded_recurring: task.recurring };
+}
+
+// A hand-written 9:00 is 09:00 to the sort, the time field and `Date`. The note keeps its
+// spelling, as a save writes only what differs from this copy.
+function paddedTime(value) {
+    return value && value.replace(/(?<![\d:])\d:\d\d$/, '0$&');
 }
 
 let takesAsked = false;
@@ -4601,7 +4608,7 @@ async function mayOverwrite(opened) {
         return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?') && null;
     }
     // An ID's mark comes and goes with other notes: that is no change to this task.
-    const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id,
+    const asOpened = { ...asRead(current), id: opened.id, parent_id: opened.parent_id,
         loaded_from: opened.loaded_from, loaded_recurring: opened.loaded_recurring };
     if (plainId(current.parent_id) === plainId(opened.parent_id)
             && JSON.stringify(asOpened) === JSON.stringify(opened)) return opened;
