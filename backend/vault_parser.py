@@ -551,6 +551,9 @@ def save_task(task: Dict[str, Any], old_project: str = None, repeat=None) -> boo
     task["spent"] = saved["spent"]  # only archiving a subtask changes it
 
     old = note.block(task_id)
+    mark = old[0][old[0].find("- [") + 3]
+    # Such as [/] or [-]: Obsidian's marks for a task still open
+    task["mark"] = None if task.get("completed") or mark in "xXvV" else mark
     note.set_comments(task_id, task.get("comments", []))
     if source != project or not stays_in_place(saved["section"], task.get("section")):
         children = note.take(task_id)

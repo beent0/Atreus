@@ -50,7 +50,13 @@ Offered only with all of `ATREUS_GOOGLE_CLIENT_ID`, `ATREUS_GOOGLE_CLIENT_SECRET
 In the Android app, where Google refuses a web view, the button leaves for the phone's browser with `start?app=<challenge>` (PKCE: the app keeps the verifier). The callback then starts no session: it shows a page whose button opens `atreus://signed-in?code=…`, a two-minute signed code. The app trades it at `POST /api/auth/google/app-token` with its verifier, once, for a bearer token. So another app that catches the link of a sign-in Atreus started gets nothing. It does not stop an app on the phone from starting one of its own, which is why the page asks before handing over. Give the app the https address: over plain http the token crosses the network as sent.
 
 ## Origins
-`backend/origins.py` limits what other websites can do through a visitor's browser. An `Origin` is allowed when:
+`backend/origins.py` limits what other websites can do through a visitor's browser.
+
+### Host names
+Every request, the socket included, gets 403 (1008) unless its `Host` names an IP address, `localhost`, a `*.ts.net` name, or the host of an `ATREUS_ALLOWED_ORIGINS` entry or of `ATREUS_PUBLIC_URL`; the port is not compared. Otherwise anyone could point a domain of their own at the server, and a page on it would have the same origin as its requests. A request with no `Host` is allowed: browsers always send one. The refusal says what to set. The tests add `testserver` to `LOCAL_NAMES`.
+
+### Allowed origins
+An `Origin` is allowed when:
 
 | Case | Rule |
 | --- | --- |
@@ -64,7 +70,7 @@ In the Android app, where Google refuses a web view, the button leaves for the p
 - Pages, files and API answers carry `Content-Security-Policy: frame-ancestors 'self'` plus the listed origins that are plain `http(s)://name:port` (no wildcard, path or non-ASCII name), so another website cannot show the app in a hidden frame and have the visitor click in it. Refusals, preflights and unhandled 500s go without it; they hold nothing to click. A dashboard at another address or port that embeds Atreus must be in `ATREUS_ALLOWED_ORIGINS`, which also lets its pages call the API.
 
 Limits:
-- **DNS rebinding** is not stopped: the `Host` is not checked against known names, because the server is reached by any IP or name. A page whose domain is re-pointed at the server counts as the same origin, for reads too.
+- A `*.ts.net` name is trusted whoever's tailnet it is on.
 - Any page served from `localhost` on port 80 or 443 of the visitor's own machine is taken for the Android app.
 
 Up: [[Backend]]

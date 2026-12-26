@@ -419,7 +419,8 @@ async function changeTask(taskId, updates, done, failed) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     if (notSentYet(task)) return;
-    const result = await saveInTurn(task, copy => ({ ...copy, ...updates }));
+    const result = await saveInTurn(task, copy => ({ ...copy, ...updates,
+        ...('due_date' in updates && dueDateChange(copy, updates.due_date)) }));
     if (!result.error) renderTasksChanged(); // the sync may fail
     await sayChange(result, `${done} \u201c${task.title}\u201d`, `${failed} \u201c${task.title}\u201d`);
 }
@@ -511,7 +512,14 @@ function showCopy(copy) {
 
 // A save says which note its task was read from, as two notes may share an ID.
 function asRead(task) {
-    return { ...task, loaded_from: task.project, loaded_recurring: task.recurring };
+    return { ...task, due_time: paddedTime(task.due_time), deadline: paddedTime(task.deadline),
+        loaded_from: task.project, loaded_recurring: task.recurring };
+}
+
+// A hand-written 9:00 is 09:00 to the sort, the time field and `Date`. The note keeps its
+// spelling, as a save writes only what differs from this copy.
+function paddedTime(value) {
+    return value && value.replace(/(?<![\d:])\d:\d\d$/, '0$&');
 }
 
 let takesAsked = false;
@@ -1149,7 +1157,8 @@ function evaluateTaskQuery(task, queryStr) {
 
     // Parse Logical Operators
     if (queryStr.includes("|")) {
-        return queryStr.split("|").some(sub => evaluateTaskQuery(task, sub));
+        // A side with nothing on it, as after a tap on the | chip, adds no tasks
+        return queryStr.split("|").filter(sub => sub.trim()).some(sub => evaluateTaskQuery(task, sub));
     }
     if (queryStr.includes("&")) {
         return queryStr.split("&").every(sub => evaluateTaskQuery(task, sub));
@@ -3086,7 +3095,7 @@ function dueDateChange(task, due_date) {
     // A deadline without a day of its own takes the due date's, so pin the old one.
     const hasDeadline = task.is_deadline || task.deadline;
     // A recurring task's time-only deadline belongs to whichever day it is due.
-    if (hasDeadline && task.due_date && !task.recurring && !(task.deadline || '').includes('-')) {
+    if (hasDeadline && task.due_date && due_date !== task.due_date && !task.recurring && !(task.deadline || '').includes('-')) {
         change.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
     }
     return change;
@@ -4077,6 +4086,7 @@ function fillProjectSelect(chosen) {
 
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     newForm('task');
+    document.getElementById('task-new-comment-input').value = '';
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
     document.getElementById('task-open-actions').hidden = true;
@@ -4207,6 +4217,11 @@ function writeTaskForm(form) {
                 updateSectionsDropdownForProject(form.project, form.section || 'Default');
             }
         } else if (input.type === 'checkbox') input.checked = form[field];
+        // A project made since the form opened is not among its choices yet
+        else if (field === 'project' && form[field] && ![...input.options].some(o => o.value === form[field])) {
+            input.add(new Option(form[field], form[field], false, true));
+            projectChanged = true;
+        }
         else if (input.value !== String(form[field] ?? '')) {
             input.value = form[field] ?? '';
             // The sections offered are those of the chosen project
@@ -4339,6 +4354,7 @@ async function openEditTaskModal(taskId) {
     newForm('task');
     activeEditingTask = structuredClone(task);
     draftComments = [...(task.comments || [])];
+    document.getElementById('task-new-comment-input').value = '';
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
@@ -4606,7 +4622,7 @@ async function mayOverwrite(opened) {
         return confirm('This task is no longer there: it was completed or deleted since you opened it. Save it anyway?') && null;
     }
     // An ID's mark comes and goes with other notes: that is no change to this task.
-    const asOpened = { ...current, id: opened.id, parent_id: opened.parent_id,
+    const asOpened = { ...asRead(current), id: opened.id, parent_id: opened.parent_id,
         loaded_from: opened.loaded_from, loaded_recurring: opened.loaded_recurring };
     if (plainId(current.parent_id) === plainId(opened.parent_id)
             && JSON.stringify(asOpened) === JSON.stringify(opened)) return opened;
@@ -4865,6 +4881,7 @@ function setupEventListeners() {
         const typed = document.getElementById('task-input-title');
         if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+@\s*$/, ''); // the @ chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
+        addModalComment(); // one typed and not yet added is saved too
         
         // A new task keeps its ID while the form is open: the server may have saved it though
         // no answer came, and saving again must then update that one.
@@ -4872,6 +4889,7 @@ function setupEventListeners() {
             || (forms.task.newId ||= '^' + randomId(12));
         const title = shownShare ? literalTitle(titleInput.value.trim())
             : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+        if (!title) return showFormError('task-form-error', 'Write a title for the task.');
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;

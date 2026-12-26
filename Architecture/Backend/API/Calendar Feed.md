@@ -19,7 +19,7 @@ A read-only `.ics` address for a calendar app on the same network. Off until tur
 | `GET, HEAD /calendar/{token}.ics` | The feed; 404 while off or for another token |
 
 ## Access
-- The `/api/calendar-feed` routes follow the sign-in and origin rules of every route ([[API#Sign-in]], [[API#Origins]]). The feed is outside `/api`, so the sign-in does not ask it for a session: the token is the whole key, and opens that `GET` (and its `HEAD`) only.
+- The `/api/calendar-feed` routes follow the sign-in and origin rules of every route ([[API#Sign-in]], [[API#Origins]]). The feed is outside `/api`, so the sign-in does not ask it for a session: the token is the whole key, and opens that `GET` (and its `HEAD`) only. A calendar must still use a host name the server answers to ([[API#Host names]]).
 - A new password or Google address list does not change the token. New address or Turn off does.
 - The token is kept readable in the settings table (`calendar_feed_token`), as Settings shows the address again. Backups hold the database, so they hold it ([[Settings and Activity#Where they live]]).
 - `HideToken` writes `/calendar/[hidden]` in Uvicorn's log, for requests and WebSocket upgrades, however the path is encoded, and `sw.js` does not cache the feed. A reverse proxy's own log still has the address, and over plain http it crosses the network as sent.

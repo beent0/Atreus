@@ -591,6 +591,7 @@ async function makeOathTask() {
     closeSpanForm();
     await openAddTaskModal(start > getTodayISO() ? start : getTodayISO());
     document.getElementById('task-input-title').value = title;
+    quickAddTitle = title; // a name, not shortcuts, until it is edited
     document.getElementById('task-input-recurring').value = 'every day';
     document.getElementById('task-more-options').open = true;
 }

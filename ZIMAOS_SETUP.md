@@ -20,6 +20,8 @@ The timezone decides which day it is for completions, repeats and the assistant;
 docker compose pull && docker compose up -d
 ```
 
+To open it by a name instead, such as `http://zimaboard.local:8000`, list the name first (see [Names and reverse proxy](#names-reverse-proxy-and-other-origins)).
+
 Tasks are Markdown files in `./data/vault`, which you can open in Obsidian. Settings, backups and templates are also under `./data`. To back up the server, run `docker compose stop`, copy `data`, `.env` and `docker-compose.yml` to another disk, then run `docker compose start`. The zips on the Backups page are on the same disk, and leave out templates.
 
 ## Require signing in
@@ -56,15 +58,18 @@ docker compose exec atreus id   # should show your own uid
 
 Create the folders before the first start: Docker makes a missing one as root, which your user cannot write to. To go back to root, remove the two lines from `.env`.
 
-## Reverse proxy and other origins
-Other websites cannot change your tasks through your browser. The app served by Atreus and the Android APK need no setup.
+## Names, reverse proxy and other origins
+Other websites cannot change your tasks through your browser.
 
-A reverse proxy must pass the `Host` header through (in nginx, `proxy_set_header Host $http_host;`, plus the usual `Upgrade` and `Connection` headers for `/ws`). If it cannot, or if you open the app from one address and set its server URL in Settings to another, list the address the browser shows under `environment` in `docker-compose.yml`:
+Atreus answers to an IP address, `localhost` and Tailscale's `*.ts.net` names without setup, and to the name in `ATREUS_PUBLIC_URL`. **Any other name must be listed**, such as `zimaboard.local`, a bare host name such as `nas`, or your own domain behind a reverse proxy. This goes for the web app, the Android app, calendar subscriptions and scripts alike; otherwise they get a 403 error. Put the address in `.env`:
 
-```yaml
-      - ATREUS_ALLOWED_ORIGINS=https://tasks.example.com
+```sh
+ATREUS_ALLOWED_ORIGINS='http://zimaboard.local:8000,https://tasks.example.com'
 ```
-Separate several with commas, each with its `http://` or `https://`. Without this, saving can fail with a 403 error and live updates stop. This is not a login.
+
+Separate several with commas, each with its `http://` or `https://`, then run `docker compose up -d`. Your `docker-compose.yml` must pass it on: an update does not change that file, so if it has no `ATREUS_ALLOWED_ORIGINS` line, add `- ATREUS_ALLOWED_ORIGINS=${ATREUS_ALLOWED_ORIGINS:-}` under `environment`. The browser shows which setting to use when it is refused; the Android app only says it cannot reach the server.
+
+A reverse proxy must pass the `Host` header through (in nginx, `proxy_set_header Host $http_host;`, plus the usual `Upgrade` and `Connection` headers for `/ws`). If it cannot, list both the address the browser shows and the one the proxy sends (such as `http://atreus:8000`). If you open the app from one address and set its server URL in Settings to another, list both too. Without this, saving can fail with a 403 error and live updates stop. This is not a login.
 
 A dashboard at another address or port that shows Atreus inside its own page must be listed there too, with its port; otherwise the browser leaves that frame empty. Listing it also lets its pages read and change your tasks, so list only one you trust.
 
@@ -74,6 +79,8 @@ Update the server first, then the Android app: a newer app may not be able to sa
 ```sh
 docker compose pull && docker compose up -d
 ```
+**If you reach Atreus by a name** other than `localhost` or a `*.ts.net` one, [list it](#names-reverse-proxy-and-other-origins) when you update, or it is refused.
+
 Task lines from older versions, which marked dates and priorities with emoji, are rewritten as `[due:: …]` and the like at the first start, after the vault is zipped to a `pre_fields_backup_…` in Backups. Update the Android app too. If something could not be converted, the app says so at the top. While it says it is read-only, do not edit notes in Obsidian.
 
 Keep the same `TZ` across the update, and one `data` folder per vault: it remembers what was done to the vault it was used with.

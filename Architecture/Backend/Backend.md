@@ -33,7 +33,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/` |
 | `backend/frontend_files.py` | Serves `frontend/`: caching and script type |
-| `backend/origins.py` | Which web pages may call the API ([[API#Origins]]) |
+| `backend/origins.py` | Which host names are answered, and which web pages may call the API ([[API#Origins]]) |
 | `backend/task_service.py` | What completing, archiving and saving a task does and logs, between the routes and `vault_parser` ([[Task and Project Routes#Task service]]) |
 | `backend/offline_changes.py` | Applies each change made offline once ([[Offline Change Routes]]) |
 | `backend/vault_parser.py` | Task, project and section storage: the files |
