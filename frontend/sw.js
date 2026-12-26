@@ -1,14 +1,14 @@
 // How long the server has before the cached shell is shown
 const NETWORK_WAIT_MS = 3000;
-const CACHE_NAME = 'atreus-cache-v112';
+const CACHE_NAME = 'atreus-cache-v113';
 const ASSETS = [
   './',
   './index.html',
   './styles.css?v=71',
   './focus.js?v=3',
-  './offline.js?v=4',
+  './offline.js?v=5',
   './auth.js?v=21',
-  './app.js?v=98',
+  './app.js?v=99',
   './focus-timer.js?v=2',
   './datefields.js?v=4',
   './js/year-layout.js?v=1',

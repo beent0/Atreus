@@ -26,11 +26,13 @@ It is shown when the first fetch of a start fails, but not when the server answe
 Signing out, "Use another server" and a new address in Settings delete every copy and every waiting change (`forgetOffline`). A session that expired deletes nothing. A device that cannot store the copy works as before, without it. The design behind this and the changes still to come: `docs/adr/0004-offline-changes-note-wins.md`.
 
 ## Changes made offline
-Only adding a task works without the server, and not a subtask. Edits, completions and the rest refuse as before.
+Adding a task (not a subtask) and editing one work without the server. Completing, deleting, moving, adding a subtask, projects and sections refuse as before.
 
 **Kept.** While `state.offline` is set, the add form's Save keeps the task in the `changes` store (`keepForLater`), if this server has said that it takes adds: each start asks `GET /api/changes` ([[Offline Change Routes]]), and the answer is in the stored copy, so a server without the routes leaves the device read-only. The form closes and the toast says "Saved on this device" only once the IndexedDB transaction is complete; if it fails, the form stays and says that the task was not saved. Text shared from another app is kept the same way, still literal ([[Share to Atreus]]). The task and change IDs are random (`randomId`).
 
-**Shown.** `overlay` puts the waiting tasks over the server's, marked "Not sent yet". They cannot be edited, completed, moved or deleted until sent (`notSentYet`). A list above every view says "1 change waiting", each one Waiting or why it was not sent.
+**Edits.** Where the server has said that it takes them, the edit form, and a new date or priority from the menus and drags (`changeTask`), are kept the same way while the server is away (`keepsEdits`, `keepEdit`). A change holds `base`, the task as it was on screen, and `values`; an edit that changed nothing is not kept. A change of project or section is refused with "a task can be moved only with the server". While an edit of a task is still to be sent, later ones are kept behind it though the server is back. Overdue "reschedule all", the Weekly Review and Workload do not keep theirs: they refuse as before.
+
+**Shown.** `overlay` puts the waiting tasks over the server's, and over a task the fields its waiting edits changed; both are marked "Not sent yet". An added task cannot be edited, completed, moved or deleted until sent (`notSentYet`); an edited one can. A list above every view says "1 change waiting", each one Waiting or why it was not sent.
 
 **Sent.** Each sync first sends what waits for this address (`sendWaiting`), one at a time and in order, then reads the tasks. It asks `GET /api/changes` before posting anything:
 
@@ -39,9 +41,20 @@ Only adding a task works without the server, and not a subtask. Edits, completio
 | No such route (404, 405), or another version | Nothing is sent; the list says the server needs updating |
 | No answer, 5xx | Everything waits for the next sync |
 | 401 | Everything waits; signing in sends it |
+| An edit applied but for some fields, or 409 with a `state` | It becomes a question (below) |
 | 400, 409, 422 for one change | It stays with the reason and a Discard button, and the ones after it are sent |
 
 A change leaves the store only when the server has answered that it has it. One whose answer was lost is sent again with the same ID, and written once. Nothing is sent while the app is closed.
+
+**Needs a decision.** The server keeps the note's value where both changed a field ([[Offline Change Routes#Edit]]). The list then opens, its heading says "1 change needs a decision", the row shows the note's values marked "Needs a decision", and the question stays in the queue until answered, also over a restart:
+
+| What happened | Asked |
+| --- | --- |
+| Both changed a field | "yours: … · the note's: …": Use mine, or Keep the note's |
+| Completed or reopened meanwhile | Use mine (the tick stays as the note has it), or Keep the note's |
+| Deleted, archived, or gone from that project | Add it again, or Discard |
+
+"Use mine" is a new change, made on what the note said, so a note changed once more is asked about again. "Add it again" is an `add` in the same project and section, with what later edits of the task changed too: it is open, top level, and without the repeat rule. Later changes to that task and to its subtasks wait for the answer (`isHeld`); changes to other tasks are sent. With the server back, the form saves such a task directly, unless a held edit is waiting.
 
 **Leaving.** Signing out, "Use another server" and a new server address first try to send (5 s at most). What is left is asked about in one dialog, with the logbook's warning: "1 change has not been sent and will be lost", with "Copy as text", Cancel and "Delete and continue" (`mayLeaveServer`). Without waiting changes the logbook's question is as before ([[Logbook]]).
 
@@ -55,7 +68,7 @@ Every read at the start and in a sync has 8 s to answer. The settings and the ta
 - Requests to other hosts are left alone.
 - Everything else is network-first, falling back to the cache offline, or when the server has not answered in 3 s (`NETWORK_WAIT_MS`), so a hung server still leaves a page that says [[#Not connected]]. A late answer still refreshes the cache; a file with no cached copy is waited for. A 5xx answer, as from a proxy in front of a stopped server, is replaced by the cached file where there is one. A navigation carrying a share is answered with the page without it ([[Share to Atreus]]).
 - It keeps the app's files only; the tasks shown offline are the [[#Stored copy]].
-- Only added tasks are queued offline ([[#Changes made offline]]). A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
+- Only added and edited tasks are queued offline ([[#Changes made offline]]). A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
 - When changing assets, bump `CACHE_NAME` and the `?v=` query in both `sw.js` and `index.html`.
 
 Up: [[Sync]]
