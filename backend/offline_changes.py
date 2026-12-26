@@ -94,10 +94,9 @@ def _said(value):
     return value
 
 
-def _items(name: str, values: List[str]) -> List[str]:
-    """Labels or comments as a note holds them. The order of labels says nothing."""
-    items = [text for text in (one_line(value).strip() for value in values or []) if text]
-    return sorted(items) if name == "labels" else items
+def _items(values: List[str]) -> List[str]:
+    """Labels or comments as a note holds them."""
+    return [text for text in (one_line(value).strip() for value in values or []) if text]
 
 
 def _both(base: List[str], mine: List[str], note: List[str]) -> List[str]:
@@ -121,11 +120,14 @@ def _merge(base: Dict[str, Any], mine: Dict[str, Any], saved: Dict[str, Any]):
         names = [name for name in names if name in mine]
         if field in MERGED:
             for name in names:
-                was, now, there = (_items(name, values.get(name)) for values in (base, mine, saved))
-                merged = now if there == was else _both(was, now, there)
-                if now != was and merged != there:
-                    write[name] = [text for text in map(str.strip, map(one_line, mine[name])) if text] \
-                        if there == was else merged
+                was, now, there = (_items(values.get(name)) for values in (base, mine, saved))
+                # The order of labels says nothing
+                same = sorted if name == "labels" else list
+                if same(now) == same(was):
+                    continue
+                merged = now if same(there) == same(was) else _both(was, now, there)
+                if same(merged) != same(there):
+                    write[name] = merged
             continue
         was, now, there = ([_said(values.get(name)) for name in names] for values in (base, mine, saved))
         if now == was or now == there:

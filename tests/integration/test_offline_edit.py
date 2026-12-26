@@ -161,3 +161,9 @@ def test_an_edit_of_a_subtask_leaves_it_under_its_parent(client, vault):
     sent = client.post("/api/changes", json=edit(task_id="sub001", base=seen, title="Fill both cans"))
     assert sent.status_code == 200
     assert "  - use the can\n  - [ ] Fill both cans ^sub001\n" in inbox(vault)
+
+
+def test_a_label_added_on_the_device_leaves_the_notes_labels_in_their_order(client, vault):
+    note(vault, "#home", "#zebra #home")
+    client.post("/api/changes", json=edit(labels=["home", "weekly"]))
+    assert "Water the plants #zebra #home #weekly [" in inbox(vault)

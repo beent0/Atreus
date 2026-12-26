@@ -595,11 +595,10 @@ function useMine(change) {
     const { decision, ...rest } = change;
     const theirs = Object.assign({}, ...(decision.conflicts || []).map(c => c.theirs));
     const mine = Object.assign({}, ...(decision.conflicts || []).map(c => c.mine));
-    const base = { ...change.base, ...theirs };
-    if (decision.state !== 'conflict') base.completed = decision.state === 'completed';
-    // With conflicts, the rest of the edit is in the note already: only they are sent again
-    const values = decision.conflicts ? { ...base, ...mine, is_deadline: change.values.is_deadline } : change.values;
-    return { ...rest, change_id: randomId(22), base, values };
+    // With conflicts, the rest of the edit is in the note already: only they differ from the base
+    const base = decision.conflicts ? { ...change.values, completed: change.base.completed, ...theirs }
+        : { ...change.base, completed: decision.state === 'completed' };
+    return { ...rest, change_id: randomId(22), base, values: { ...change.values, ...mine } };
 }
 
 // A task that is gone is added anew, only when asked for, with what was edited after too. Its
