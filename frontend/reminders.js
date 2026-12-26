@@ -32,16 +32,14 @@ function reminderTime({ day, time, deadline }, morning) {
     return at;
 }
 
-// The notifications to have scheduled: one for each minute, the earliest first.
-function planReminders(tasks, { now, morning }) {
-    const last = new Date(now);
-    last.setDate(last.getDate() + REMINDER_DAYS);
+// The tasks to remind of in each minute, past ones too, by the number of that minute
+function reminderMinutes(tasks, morning) {
     const minutes = new Map();
     for (const task of tasks) {
         if (task.completed) continue;
         for (const moment of reminderMoments(task)) {
             const at = reminderTime(moment, morning);
-            if (!at || at <= now || at > last) continue;
+            if (!at) continue;
             const id = Math.floor(at.getTime() / 60000);
             const kind = moment.deadline ? 'Deadline' : 'Due';
             const when = moment.time ? `at ${moment.time}` : 'today';
@@ -49,7 +47,21 @@ function planReminders(tasks, { now, morning }) {
             minutes.get(id).items.push({ task, what: `${kind} ${when}` });
         }
     }
-    return [...minutes.values()].sort((a, b) => a.id - b.id).slice(0, REMINDER_MAX).map(({ id, at, items }) => {
+    return minutes;
+}
+
+// Of the notifications shown, those no open task is at any more: ticked, moved or deleted
+function outdatedReminders(tasks, shown, { morning }) {
+    const minutes = reminderMinutes(tasks, morning);
+    return shown.filter(id => !minutes.has(id));
+}
+
+// The notifications to have scheduled: one for each minute, the earliest first.
+function planReminders(tasks, { now, morning }) {
+    const last = new Date(now);
+    last.setDate(last.getDate() + REMINDER_DAYS);
+    const ahead = [...reminderMinutes(tasks, morning).values()].filter(({ at }) => at > now && at <= last);
+    return ahead.sort((a, b) => a.id - b.id).slice(0, REMINDER_MAX).map(({ id, at, items }) => {
         const tasks = items.map(({ task }) => ({ id: task.id, project: task.project }));
         if (items.length === 1) {
             const [{ task, what }] = items;
@@ -82,6 +94,7 @@ let remindersChanged = false;
 // follows when it was asked for meanwhile.
 function refreshReminders() {
     if (!reminderPlugin()) return Promise.resolve();
+    if (state.fetchedAt) tasksRead();
     remindersChanged = true;
     refreshingReminders ||= (async () => {
         try {
@@ -121,6 +134,53 @@ async function scheduleReminders(plugin) {
     const changed = wanted.filter(w => !remindersStarted || had.get(w.id) !== w.extra.sig);
     if (changed.length) await plugin.schedule({ notifications: changed });
     remindersStarted = true;
+    await removeOutdated(plugin);
+}
+
+async function removeOutdated(plugin) {
+    const { notifications } = await plugin.getDeliveredNotifications();
+    // Android may add one of its own over several, to group them
+    const shown = notifications.filter(n => !n.groupSummary).map(n => n.id);
+    const ids = outdatedReminders(state.tasks, shown, { morning: reminderMorning() });
+    if (ids.length) await plugin.removeDeliveredNotificationsById({ ids });
+}
+
+// ================= A NOTIFICATION PRESSED =================
+const REMINDER_OPENED_KEY = 'atreus_reminder_opened'; // the last one answered
+
+let tasksRead;
+const whenTasksRead = new Promise(done => { tasksRead = done; });
+let pressedReminder = null; // waiting until nothing is open
+
+function takeReminderPress({ actionId, notification }) {
+    // Android hands the same press over again when it restores the app
+    if (actionId !== 'tap' || !notification
+        || localStorage.getItem(REMINDER_OPENED_KEY) === String(notification.id)) return;
+    localStorage.setItem(REMINDER_OPENED_KEY, notification.id);
+    pressedReminder = notification;
+    openPressedReminder();
+}
+
+// Today, and over it the task when there is one. Never over a dialog, where something may be
+// typed: each one that closes asks again (focus.js).
+async function openPressedReminder() {
+    if (!pressedReminder) return;
+    await whenTasksRead;
+    // Another device may have ticked it since
+    await syncAllData();
+    if (!pressedReminder || openDialogs.length || !document.getElementById('sign-in').hidden) return;
+    const { title, extra } = pressedReminder;
+    pressedReminder = null;
+    await switchView('today');
+    const [wanted, ...more] = extra?.tasks || [];
+    if (!wanted || more.length) return;
+    const task = state.tasks.find(t => t.id === wanted.id && t.project === wanted.project)
+        || state.tasks.find(t => t.id === wanted.id);
+    if (!task || task.completed) {
+        showToast(`\u201c${title}\u201d is no longer open: it was completed or deleted elsewhere.`);
+        return;
+    }
+    openEditTaskModal(task.id);
 }
 
 // Takes back everything scheduled and shown, after the round that may be adding to it.
@@ -146,6 +206,8 @@ function forgetReminders() {
 function setupReminderSettings() {
     const plugin = reminderPlugin();
     if (!plugin) return;
+    // The press that started the app is kept for the first to listen
+    plugin.addListener('localNotificationActionPerformed', takeReminderPress);
     const box = document.getElementById('setting-reminders');
     const time = document.getElementById('setting-reminder-time');
     const tip = document.getElementById('reminders-tip');
@@ -179,4 +241,4 @@ function setupReminderSettings() {
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', setupReminderSettings);
 
 // Node loads this file for its tests
-if (typeof module !== 'undefined') module.exports = { planReminders };
+if (typeof module !== 'undefined') module.exports = { planReminders, outdatedReminders };

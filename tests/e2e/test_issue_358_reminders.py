@@ -48,7 +48,14 @@ window.Capacitor = { Plugins: { LocalNotifications: {
     },
     cancelAll: async () => { log('cancelAll'); write('fake.pending', {}); },
     removeAllDeliveredNotifications: async () => log('removeAllDeliveredNotifications'),
+    getDeliveredNotifications: async () => ({ notifications: read('fake.delivered', '[]').map(id => ({ id })) }),
+    removeDeliveredNotificationsById: async ({ ids }) => {
+        log('removeDelivered', ids);
+        write('fake.delivered', read('fake.delivered', '[]').filter(id => !ids.includes(id)));
+    },
 } } };
+window.tap = (id, tasks, title) => listeners.localNotificationActionPerformed(
+    { actionId: 'tap', notification: { id, title, extra: { tasks } } });
 """
 
 
@@ -212,3 +219,60 @@ def test_leaving_the_server_clears_them_for_good(app):
     page.evaluate("async () => { await forgetOffline(); await refreshReminders(); }")
 
     assert pending(page) == [] and calls(page, "removeAllDeliveredNotifications")
+
+
+RENT_TASK = [{"id": "rent01", "project": "Inbox"}]
+
+
+def tap(page, tasks, title="Pay rent", number=1):
+    page.wait_for_function("typeof tap === 'function'")
+    page.evaluate("([number, tasks, title]) => tap(number, tasks, title)", [number, tasks, title])
+
+
+def test_a_press_opens_the_task(app):
+    page = app()
+    tap(page, RENT_TASK)
+
+    expect(page.locator("#task-input-title")).to_have_value("Pay rent")
+    expect(page.locator("h2", has_text="Today")).to_be_visible()
+
+
+def test_a_press_on_several_opens_today(app):
+    page = app()
+    tap(page, RENT_TASK + [{"id": "mum001", "project": "Inbox"}], "2 tasks")
+
+    expect(page.locator("h2", has_text="Today")).to_be_visible()
+    expect(page.locator("#task-input-title")).to_be_hidden()
+
+
+def test_a_press_says_when_the_task_is_gone(app, server):
+    page = app()
+    (server.vault / "Inbox.md").write_text(INBOX.replace("- [ ] Pay rent", "- [x] Pay rent"))
+
+    tap(page, RENT_TASK)
+
+    expect(page.locator("#undo-toast-text")).to_contain_text("Pay rent")
+    expect(page.locator("#undo-toast-text")).to_contain_text("no longer open")
+    expect(page.locator("#task-input-title")).to_be_hidden()
+
+
+def test_a_press_waits_for_an_open_form(app):
+    page = app()
+    page.locator("#fab-add").click()
+    page.locator("#task-input-title").fill("Half typed")
+
+    tap(page, RENT_TASK)
+    expect(page.locator("#task-input-title")).to_have_value("Half typed")
+
+    page.locator("#task-input-title").fill("")
+    page.locator("#btn-task-modal-close").click()
+    expect(page.locator("#task-input-title")).to_have_value("Pay rent")
+
+
+def test_a_shown_reminder_that_is_out_of_date_is_removed(app):
+    minute = lambda iso: int(datetime.fromisoformat(iso).timestamp() // 60)
+    current, stale = minute("2026-03-05T09:00:00+00:00"), minute("2026-03-01T09:00:00+00:00")
+    page = app(delivered=f"[{current}, {stale}]")
+
+    page.wait_for_function("localStorage.getItem('fake.delivered') === JSON.stringify([%d])" % current)
+    assert calls(page, "removeDelivered") == [[stale]]

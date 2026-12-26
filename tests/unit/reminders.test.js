@@ -3,7 +3,7 @@ process.env.TZ = 'UTC';
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { planReminders } = require('../../frontend/reminders.js');
+const { planReminders, outdatedReminders } = require('../../frontend/reminders.js');
 
 const now = new Date('2026-03-04T12:00:00Z');
 const task = (fields) => ({ id: 'a1', title: 'Pay rent', project: 'Home', completed: false, ...fields });
@@ -81,4 +81,15 @@ test('thirty days ahead, and at most a hundred, the earliest first', () => {
     assert.strictEqual(planned.length, 100);
     assert.strictEqual(planned[0], '2026-03-05T00:00');
     assert.strictEqual(planned[99], '2026-03-05T01:39');
+});
+
+test('a shown reminder is out of date when no open task is at its minute any more', () => {
+    const minute = (iso) => Date.parse(iso) / 60000;
+    const shown = ['2026-03-04T09:00Z', '2026-03-04T11:00Z', '2026-03-03T09:00Z'].map(minute);
+    const tasks = [
+        task({ due_date: '2026-03-04' }), // overdue now, and still to be done
+        task({ due_date: '2026-03-04', due_time: '11:00', completed: true }),
+        task({ due_date: '2026-03-10' }), // moved on from the 3rd
+    ];
+    assert.deepStrictEqual(outdatedReminders(tasks, shown, { morning: '09:00' }), shown.slice(1));
 });
