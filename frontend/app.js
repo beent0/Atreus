@@ -4072,6 +4072,7 @@ function fillProjectSelect(chosen) {
 
 async function openAddTaskModal(defaultDate = null, project = null, section = 'Default') {
     newForm('task');
+    document.getElementById('task-new-comment-input').value = '';
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Add Task";
     document.getElementById('task-open-actions').hidden = true;
@@ -4334,6 +4335,7 @@ async function openEditTaskModal(taskId) {
     newForm('task');
     activeEditingTask = structuredClone(task);
     draftComments = [...(task.comments || [])];
+    document.getElementById('task-new-comment-input').value = '';
     
     showFormError('task-form-error', '');
     document.getElementById('task-modal-title').textContent = "Edit Task";
@@ -4860,6 +4862,7 @@ function setupEventListeners() {
         const typed = document.getElementById('task-input-title');
         if (chipWords.has('labels')) typed.value = typed.value.replace(/\s+@\s*$/, ''); // the @ chip, left without a tag
         quickAddIntoForm(); // Enter submits without leaving the title
+        addModalComment(); // one typed and not yet added is saved too
         
         // A new task keeps its ID while the form is open: the server may have saved it though
         // no answer came, and saving again must then update that one.
