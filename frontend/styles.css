@@ -1861,6 +1861,7 @@ body {
 /* ================= SETTINGS ================= */
 
 #calendar-feed-on[hidden] { display: none; }
+#reminder-settings[hidden] { display: none; }
 #calendar-feed-details { margin-top: 12px; }
 
 .calendar-feed-actions {

@@ -78,6 +78,8 @@ python3 scripts/android_deep_link.py
 python3 scripts/android_share.py
 # The sign-in token stays on this phone
 python3 scripts/android_no_backup.py
+# Reminders come on time, with their own status bar icon
+python3 scripts/android_reminders.py
 
 # 4. Compilation Instructions
 echo -e ""

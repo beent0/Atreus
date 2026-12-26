@@ -484,6 +484,7 @@ async function syncAllData() {
         renderSidebar();
         renderActiveView();
         renderDayStatus();
+        window.refreshReminders?.();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
         return true;
     } catch (err) {
@@ -499,6 +500,7 @@ async function syncAllData() {
             renderActiveView();
             renderDayStatus();
         }
+        window.refreshReminders?.();
         return false;
     }
 }
@@ -3673,6 +3675,7 @@ function renderTasksChanged(completedId = null) {
     renderSidebar();
     renderActiveView(completedId);
     renderDayStatus();
+    window.refreshReminders?.();
 }
 
 function restoreTask(entry) {

@@ -23,7 +23,7 @@ When the tasks cannot be fetched (no answer within 8 s, an error status, or a re
 
 It is shown when the first fetch of a start fails, but not when the server answers 401. While it is on screen (`state.showsCopy`), `auth.js` fails every request but a `GET` to the task and project routes, as if the server had not answered: the server may be back before the tasks have been read again, and nothing is to be changed from an old copy. Each change then says it was not made, as with no server. The next fetch that works ends this.
 
-Signing out, "Use another server" and a new address in Settings delete every copy and every waiting change (`forgetOffline`). A session that expired deletes nothing. A device that cannot store the copy works as before, without it. The design behind this and the changes still to come: `docs/adr/0004-offline-changes-note-wins.md`.
+Signing out, "Use another server" and a new address in Settings delete every copy and every waiting change (`forgetOffline`), and take back the phone's [[Reminders]]. A session that expired deletes nothing. A device that cannot store the copy works as before, without it. The design behind this and the changes still to come: `docs/adr/0004-offline-changes-note-wins.md`.
 
 ## Changes made offline
 Adding a task (not a subtask) and editing one work without the server. Completing, deleting, moving, adding a subtask, projects and sections refuse as before.

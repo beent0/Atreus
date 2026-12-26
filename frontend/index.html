@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=71">
+    <link rel="stylesheet" href="styles.css?v=72">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -590,6 +590,12 @@
                             </select>
                             <span class="input-tip">Takes effect at once, on this device only. Android's "Remove animations" turns them off unless you choose Always on.</span>
                         </div>
+                        <div class="form-group-col" id="reminder-settings" hidden>
+                            <label class="search-option"><input type="checkbox" id="setting-reminders"> Reminders</label>
+                            <label for="setting-reminder-time">Morning summary</label>
+                            <input type="time" id="setting-reminder-time" class="form-control">
+                            <span class="input-tip" id="reminders-tip" role="status">Notifications for tasks with a date, on this phone only. A task without a time is in the morning summary, and a deadline with a time comes an hour before. After changes made elsewhere, open the app so that they follow.</span>
+                        </div>
                         <button type="button" class="btn btn-secondary" id="btn-sign-out" hidden>Sign out</button>
                     </div>
 
@@ -1110,10 +1116,11 @@
     </dialog>
 
     <!-- Main JavaScript Logic -->
-    <script src="focus.js?v=3"></script>
-    <script src="offline.js?v=5"></script>
+    <script src="focus.js?v=4"></script>
+    <script src="offline.js?v=6"></script>
     <script src="auth.js?v=21"></script>
-    <script src="app.js?v=100"></script>
+    <script src="app.js?v=101"></script>
+    <script src="reminders.js?v=3"></script>
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=4"></script>
     <script src="js/year-layout.js?v=1"></script>
