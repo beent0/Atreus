@@ -114,7 +114,7 @@ def build_line(item: Dict[str, Any]) -> str:
 def _read(path: str) -> List[str]:
     if not os.path.exists(path):
         return []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # a byte order mark is not text
         return f.read().splitlines()
 
 

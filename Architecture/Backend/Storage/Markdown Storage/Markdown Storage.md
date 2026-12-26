@@ -28,12 +28,13 @@ The vault is an Obsidian-compatible folder. Path, first match wins:
 | `Logbook/2026.md` | The logbook of a year, not a project ([[Logbook Note]]). Other notes in `Logbook/` are projects |
 | `Archive/{project}.md` | Archived tasks; a new project cannot be in a folder named `Archive` |
 | Hidden file or folder (`.trash/`) | Not read; a new project cannot have a name starting with a dot |
-| Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence inside a list item ends where the item does; any other fence never closed counts as ordinary text |
+| Fenced code block | Text: no headings, tasks or comments are read in it, no IDs are added, and it stays with the task above when that is edited, moved or copied. A fence inside a list item ends where the item does; any other fence never closed counts as ordinary text, as does one that opens on a list item's line (`- ```md`) |
 
 ## One model, one writer
 `Note` (`backend/note.py`) reads a note's text into lines and knows its headings, code blocks and tasks. A task's block is its line and every deeper line under it. Every operation reads a note (`read_note`), calls methods of `Note` and writes `Note.text()` back (`write_note`); none edits the text itself.
 
 - Lines an operation is not about are written back byte for byte: prose, tables, code, odd indentation. Each keeps its own line ending, and a new line ends as the one above it. A last line with no ending gets one.
+- A byte order mark at the start of a note is not part of its first line, and is written back at the start.
 - Only `\n`, `\r\n` and `\r` end a line. Other separators, such as U+2028, are text.
 - A task is found by the ID at the end of a checkbox line. Other text ending in the same `^id` is never taken for it.
 - A line break in a title, comment or section name is written as a space.

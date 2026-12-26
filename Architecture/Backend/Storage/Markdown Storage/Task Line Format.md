@@ -24,6 +24,7 @@ A title shared from another app ([[Share to Atreus]]) holds a word joiner (U+206
 | Marker | Field | Also read |
 | --- | --- | --- |
 | `[x]` | completed | `[v]` |
+| `[/]`, `[-]` and other marks | open; kept by a save (not by a next occurrence) | |
 | `#tag` | label (all-digit tags stay in the title) | |
 | `[due:: date [time]]` | due | |
 | `[deadline:: date or time]` | hard deadline | |
@@ -35,6 +36,8 @@ A title shared from another app ([[Share to Atreus]]) holds a word joiner (U+206
 | `[repeated:: yes]` | past occurrence of a recurring task; kept from the file on save, dropped if an open one is given a new rule, and removed from exported templates | |
 | `[section:: name]` | section, overrides the heading above; written for any section except `Default` and `Tasks`; in a project file a subtask's is ignored and dropped on save, in an archive file it is read. A `]` in the name is written `\]`; older versions wrote it bare, and a bracketed pair such as `[x]` is still read whole | |
 | `^id` | task ID, last on the line | |
+
+A field whose value the app cannot read stays in the title as written, and a readable field of the same name beside it is the one read (`is_readable`): a priority that is not 1 to 4 (`[priority:: high]`), a `due` of more than a date and a time (`May 5, 2026`), and any value holding `[`, such as a linked date.
 
 An older version does not know `[duration::]`: it shows it in the title and writes it back there, and this version reads it as the field again, wherever it is on the line.
 
