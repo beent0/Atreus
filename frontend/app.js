@@ -419,7 +419,8 @@ async function changeTask(taskId, updates, done, failed) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     if (notSentYet(task)) return;
-    const result = await saveInTurn(task, copy => ({ ...copy, ...updates }));
+    const result = await saveInTurn(task, copy => ({ ...copy, ...updates,
+        ...('due_date' in updates && dueDateChange(copy, updates.due_date)) }));
     if (!result.error) renderTasksChanged(); // the sync may fail
     await sayChange(result, `${done} \u201c${task.title}\u201d`, `${failed} \u201c${task.title}\u201d`);
 }
@@ -3090,7 +3091,7 @@ function dueDateChange(task, due_date) {
     // A deadline without a day of its own takes the due date's, so pin the old one.
     const hasDeadline = task.is_deadline || task.deadline;
     // A recurring task's time-only deadline belongs to whichever day it is due.
-    if (hasDeadline && task.due_date && !task.recurring && !(task.deadline || '').includes('-')) {
+    if (hasDeadline && task.due_date && due_date !== task.due_date && !task.recurring && !(task.deadline || '').includes('-')) {
         change.deadline = [task.due_date, task.deadline || task.due_time].filter(Boolean).join(' ');
     }
     return change;
