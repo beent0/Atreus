@@ -22,7 +22,7 @@ def inbox(vault):
 
 
 def test_the_server_says_which_changes_it_takes(client):
-    assert client.get("/api/changes").json() == {"version": 1, "kinds": ["add", "edit"]}
+    assert client.get("/api/changes").json() == {"version": 1, "kinds": ["add", "edit", "complete", "reopen"]}
 
 
 def test_an_add_writes_the_task_and_answers_with_it(client, vault):

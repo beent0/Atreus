@@ -58,11 +58,11 @@ def test_nothing_is_sent_from_the_stored_copy(open_page, server):
     expect(page.locator("#offline-bar")).to_contain_text("tasks as of")
     before = (server.vault / "Inbox.md").read_text()
 
-    page.evaluate("toggleTaskComplete('plant1'); commitPending()")
-    expect(page.locator("#undo-toast")).to_contain_text("Water the plants")
+    page.evaluate("duplicateTask('plant1')")
+    expect(page.locator("#undo-toast")).to_contain_text("Could not duplicate “Water the plants”")
     expect(page.locator("#tasks-list-content")).to_contain_text("Water the plants")
     assert (server.vault / "Inbox.md").read_text() == before
-    # A new task is nothing from the copy: it goes by its own route (test_offline_add.py)
+    # What is kept on the device goes by its own route, which compares it with the note (test_offline_add.py)
     page.locator("#sidebar-quick-add-btn").click()
     page.locator("#task-input-title").fill("Typed while away")
     page.locator("#task-form button[type=submit]").click()

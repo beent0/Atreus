@@ -431,15 +431,16 @@ def drop_rules(lines: List[str]) -> List[str]:
     return [re.sub(rule, " ", line).rstrip() if i not in fenced and is_checkbox(line) else line
             for i, line in enumerate(lines)]
 
-def plan_repeat(task: Dict[str, Any]):
+def plan_repeat(task: Dict[str, Any], today: date = None):
     """When a recurring task comes round again: (the date, a function that moves its dates there).
-    None if it does not repeat, or its rule or a date is not one the app knows."""
+    None if it does not repeat, or its rule or a date is not one the app knows.
+    `today` is the day it is completed, if not this one."""
     rule = REPEAT_RULE.fullmatch((task.get("recurring") or "").strip())
     if not rule:
         return None
     unit = rule[1].lower()
     deadline = re.match(r"\d{4}-\d{2}-\d{2}", task.get("deadline") or "")
-    today = date.today()
+    today = today or date.today()
     try:
         due = date.fromisoformat(task["due_date"]) if task.get("due_date") else None
         scheduled = due or (date.fromisoformat(deadline[0]) if deadline else today)
@@ -504,17 +505,18 @@ def next_occurrence_lines(block: List[str], tasks: List[Dict[str, Any]], plan) -
     return copied
 
 @one_writer
-def set_completed(task_id: str, completed: bool = None, project: str = None):
+def set_completed(task_id: str, completed: bool = None, project: str = None, day: date = None):
     """Ticks or unticks a task, or flips it. Ticking a recurring one adds its next occurrence in
-    its place, which takes the rule with it, so ticking it again adds no other.
+    its place, which takes the rule with it, so ticking it again adds no other. `day` is when it
+    was ticked, if not today.
     Returns (the task or None, the next occurrence's date or None)."""
     task = find_saved(get_all_tasks(), task_id, project, project)
     if not task:
         return None, None
     completed = not task["completed"] if completed is None else completed
-    plan = plan_repeat(task) if completed and not task["completed"] else None
+    plan = plan_repeat(task, day) if completed and not task["completed"] else None
     task["completed"] = completed
-    task["completion_date"] = date.today().isoformat() if completed else None
+    task["completion_date"] = (day or date.today()).isoformat() if completed else None
     if plan:
         task["recurring"], task["repeated"] = None, True
     save_task(task, repeat=plan)
@@ -720,10 +722,11 @@ def _comes_round_above(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> boo
     return False
 
 @one_writer
-def archive_task(project: str, task_id: str):
+def archive_task(project: str, task_id: str, day: date = None):
     """Moves a task (and its children/comments) from its project file to Archive/{ProjectName}.md.
     A recurring task still open leaves its next occurrence behind.
-    A subtask of one that repeats is only ticked, and goes with it (#288).
+    A subtask of one that repeats is only ticked, and goes with it (#288). `day` is when it was
+    ticked, if not today.
     Returns False if there is no such task, else {"next_due": date or None}."""
     task_id = own_id(task_id, project)
     filepath = project_file(project)
@@ -737,16 +740,17 @@ def archive_task(project: str, task_id: str):
     if not task:
         return False
 
+    ticked = (day or date.today()).isoformat()
     # The time it takes is kept on the nearest task above it that has an estimate (#299).
     owner = _task(tasks, task["parent_id"])
     while owner and not estimate_minutes(owner["duration"]):
         owner = _task(tasks, owner["parent_id"])
     under = time_under(owner, tasks) if owner else 0
-    plan = None if task["completed"] else plan_repeat(task)
+    plan = None if task["completed"] else plan_repeat(task, day)
     # One with its own successor, now or already, may go: that takes its place.
     if not plan and not task["repeated"] and _comes_round_above(task, tasks):
         if not task["completed"]:  # a date on it is from before it was unticked by hand
-            task["completed"], task["completion_date"] = True, None
+            task["completed"], task["completion_date"] = True, ticked
             save_task(task)
         return {"next_due": None}
     successor = next_occurrence_lines(note.block(task_id), tasks, plan) if plan else []
@@ -758,7 +762,7 @@ def archive_task(project: str, task_id: str):
         children = drop_rules(children)
     if not task["completed"]:  # a date on it is from before it was unticked by hand
         task["completed"], task["completion_date"] = True, None
-    task["completion_date"] = task["completion_date"] or date.today().isoformat()
+    task["completion_date"] = task["completion_date"] or ticked
     task["indent_level"] = 0  # archived on its own line, not under whatever is there
 
     archive = _target_note(archive_filepath, f"Archive - {project}", filepath, note)

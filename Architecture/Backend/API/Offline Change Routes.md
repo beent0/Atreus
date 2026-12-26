@@ -13,19 +13,19 @@ Changes a device made while it could not reach the server (#333, [[Server Addres
 
 | Route | Does |
 | --- | --- |
-| `GET /api/changes` | `{version: 1, kinds: ["add", "edit"]}` |
-| `POST /api/changes` | Apply one change: `{change_id, kind, task: {id, project}, base, values, day}`. Answers with `status` and the `task`, with the ID it has; an edit also with `conflicts` |
+| `GET /api/changes` | `{version: 1, kinds: ["add", "edit", "complete", "reopen"]}` |
+| `POST /api/changes` | Apply one change: `{change_id, kind, task: {id, project}, base, values, day}`. Answers with `status` and the `task`, with the ID it has; an edit also with `conflicts`, a tick with `archived` and `next_due` |
 
-Sign-in, origin and upgrade blocks apply as on every route ([[API]]). `day` is accepted and not used yet; `base` is used by `edit`.
+Sign-in, origin and upgrade blocks apply as on every route ([[API]]). `values` are those of an `add` or `edit`. `base` is the task the change was made on, needed by all but `add`. `day` is the day the change was made, used by `complete`.
 
 ## Once each
-`offline_changes.add` and `edit` run under the vault lock and keeps a ledger, the table `applied_changes` in `activity.db` ([[Settings and Activity#Where they live]]):
+`offline_changes.add`, `edit` and `set_completed` run under the vault lock and keep a ledger, the table `applied_changes` in `activity.db` ([[Settings and Activity#Where they live]]):
 
 1. A `change_id` marked `done` gets the stored answer, and nothing is written, even if the task has since been edited or deleted.
 2. `started` is recorded, with the task's ID, before the note is written, and `done` after. A change found `started` is taken as written if that ID is in a note or the archive, and else applied again.
 3. A write that fails leaves it `started`, so it can be sent again.
 
-An edit records only `done`: merged into its own result it changes nothing, so one cut off after writing is safely merged again, unless the note was put back by hand in between. A 409 records nothing.
+An edit or a tick records only `done`. A task found ticked already is left alone; an edit merged into its own result changes nothing, so one cut off after writing is safely merged again, unless the note was put back by hand in between. A 409 records nothing.
 
 ## Add
 - It never changes a task that is there. If the note uses the ID, the new task gets another. The one exception writes nothing: a task in that project with the ID, whose title, labels, priority, dates, rule and estimate read the same, is this add, sent before by the task form without an answer.
@@ -45,6 +45,14 @@ The task is the one with that ID in that project, and each field is compared thr
 - A past occurrence is not given a repeat rule again.
 
 A task completed or reopened since `base` was read, or not in that project any more, is 409 with `state` (`completed`, `reopened`, `gone`) and the reason: nothing is written, and a task is never created by an edit. With nothing to write, the note is not touched. A written edit is logged as `edited`.
+
+## Complete and reopen
+`complete` ticks the task as on `day`: that is its completion date, and a repeating task's next occurrence is the first after it, so one ticked days ago may come back already overdue. Without `day`, or with one later than tomorrow (the device's clock is wrong), it is today. The server archives it or leaves it ticked in its note as `auto_archive_completed` says, by the same code as the other routes ([[Task and Project Routes#Recurring tasks]]).
+
+- A task already completed or archived is `done`: nothing is written and it does not repeat twice. The same goes for reopening an open one.
+- One that repeats, in the note or on the device, and whose date, time, deadline or rule differs from `base` is 409 with `state: "moved"` and `theirs`, what the note says. One that does not repeat is ticked whatever was changed.
+- One that is gone, or for `reopen` archived, is 409 with `state: "gone"`.
+- It is logged as `completed` or `uncompleted`, at the time the server took it.
 
 Related: [[Task and Project Routes]], [[Markdown Storage]]
 

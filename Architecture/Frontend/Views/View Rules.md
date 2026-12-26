@@ -69,5 +69,6 @@ The server call is delayed, never reversed: unarchiving would lose the task's se
 - If the commit fails, or gets no answer in 20 s, the row returns with a message, unless the next sync shows that the server did it after all. Ticks and unticks say which they are (`toggle?completed=`), so ticking again after a lost answer does not reopen the task ([[Task and Project Routes]]). A server older than that parameter flips it. A task no longer listed at all, as a subtask archived with its parent, is not a failure.
 - A commit is written to `localStorage.atreus_unsent_completions` until the server answers or Undo is used. One that got no answer as the page was closing or hidden is named in a toast ("May not have been saved") after the first load of the next start (`reportUnsentCompletions`), unless the task is by then completed, gone or due another day. It is never sent again, as the task may since have been undone or restored.
 - Unticking a completed task acts at once.
+- Without the server, both are kept on the device instead ([[Server Address and Offline#Changes made offline]]).
 
 Up: [[Views]]

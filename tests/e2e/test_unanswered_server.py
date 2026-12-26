@@ -131,21 +131,27 @@ def keep_completed(page):
     }""")
 
 
+@pytest.mark.parametrize("takes_ticks", [True, False])
 @pytest.mark.parametrize("repeat", ["", "[due:: 2026-03-04] [repeat:: every day] "])
-def test_ticking_again_after_a_lost_answer_leaves_it_completed(open_page, server, repeat):
+def test_ticking_again_after_a_lost_answer_leaves_it_completed(open_page, server, repeat, takes_ticks):
     note = server.vault / "Inbox.md"
     note.write_text(f"## Tasks\n- [ ] Water the plants {repeat}^plant1\n")
     page = open_page()
     keep_completed(page)
+    if not takes_ticks:  # an older server
+        page.route("**/api/changes", lambda route: route.fulfill(json={"version": 1, "kinds": ["add"]}))
     page.reload()
     expect(page.get_by_text("Water the plants").first).to_be_visible()
+    page.wait_for_function("state.takes")
     # The server does it, and the answer is lost; the list is not read again before the second tick
     page.route("**/toggle*", lambda route: (route.fetch(), route.abort()))
     page.route("**/api/tasks", lambda route: route.abort())
     tick(page)
     expect(page.locator("#undo-toast-text")).to_contain_text("Could not complete")
     page.unroute("**/toggle*")
-    with page.expect_response(re.compile("/toggle")) as answer:
+    # Not reading the tasks, the app takes the server to be away, and keeps the tick to send it
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/changes") if takes_ticks
+                              else "/toggle" in r.url) as answer:
         tick(page)
     assert answer.value.ok
     lines = note.read_text().splitlines()

@@ -134,21 +134,25 @@ function changedValues({ base, values }) {
     return Object.fromEntries(changed.map(name => [name, values[name]]));
 }
 
-// The task with an edit over it. What it was is kept, hidden from a copy or a save, so that the
-// edit can be taken off again.
-function edited(task, change) {
-    const shown = { ...task, ...changedValues(change) };
+const isTick = change => change.kind === 'complete' || change.kind === 'reopen';
+
+// The task with a change over it. What it was is kept, hidden from a copy or a save, so that the
+// change can be taken off again.
+function withChange(task, change) {
+    const done = change.kind === 'complete';
+    const values = isTick(change) ? { completed: done, completion_date: done ? change.day : null } : changedValues(change);
+    const shown = { ...task, ...values };
     Object.defineProperty(shown, 'before', { value: task.before || task });
     return shown;
 }
 
-// The server's tasks with what waits to be sent over them. It can be applied again. Where an edit
+// The server's tasks with what waits to be sent over them. It can be applied again. Where a change
 // awaits a decision or was refused, the note's values are shown.
 function overlay(tasks, changes) {
     let theirs = tasks.filter(t => !t.waiting).map(t => t.before || t);
     for (const change of changes) {
-        if (change.kind !== 'edit' || change.decision || change.refused) continue;
-        theirs = theirs.map(t => sameTask(t, change.task) ? edited(t, change) : t);
+        if (change.kind === 'add' || change.decision || change.refused) continue;
+        theirs = theirs.map(t => sameTask(t, change.task) ? withChange(t, change) : t);
     }
     const added = changes
         .filter(c => c.kind === 'add' && !theirs.some(t => sameTask(t, c.task)))
@@ -160,6 +164,7 @@ function overlay(tasks, changes) {
 function waitingAsText(changes) {
     return changes.map(change => {
         const { kind, task } = change;
+        if (isTick(change)) return `- ${kind === 'complete' ? 'Complete' : 'Reopen'} ${change.base.title} (${task.project}), ${change.day}`;
         const values = kind === 'edit' ? changedValues(change) : change.values;
         const labels = (values.labels || []).map(label => ` #${label}`).join('');
         const where = [task.project, values.section !== 'Default' && values.section].filter(Boolean).join(' / ');
@@ -197,6 +202,7 @@ async function askChanges() {
 }
 
 let sendingChanges = null;
+let sendingSeq = null; // the change that is on its way
 
 // Whether an earlier change to this task, or to one it is under, waits for a decision.
 function isHeld(change, changes) {
@@ -205,7 +211,7 @@ function isHeld(change, changes) {
         && c.task.project === change.task.project && ids.includes(plainId(c.task.id)));
 }
 
-// What is left of an edit the server did not apply in full: the person decides.
+// What is left of a change the server did not apply in full: the person decides.
 function toDecide(change, decision) {
     return { ...change, change_id: randomId(22), decision, error: undefined };
 }
@@ -237,6 +243,7 @@ async function sendInOrder() {
             return;
         }
         let response, result;
+        sendingSeq = seq;
         try {
             response = await fetch(`${API_BASE}/changes`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -246,18 +253,20 @@ async function sendInOrder() {
         } catch (err) {
             console.error("A change was not sent:", err);
             return;
+        } finally {
+            sendingSeq = null;
         }
         if (response.ok && result.status === 'success') {
             const conflicts = result.conflicts || [];
             await settleChange(change, conflicts.length ? toDecide(change, { state: 'conflict', conflicts }) : null);
-            changeSent(change, result.task);
+            changeSent(change, result);
         } else if (response.status === 404 || response.status === 405) {
             state.sendProblem = UPDATE_SERVER;
             return;
         } else if (response.status === 401) {
             return; // signing in again sends it
         } else if (response.status === 409 && result.state) {
-            await settleChange(change, toDecide(change, { state: result.state, reason: result.detail }));
+            await settleChange(change, toDecide(change, { state: result.state, reason: result.detail, theirs: result.theirs }));
         } else {
             // What the server will not take holds nothing else up; anything else is tried again
             const refusedNow = [400, 409, 422].includes(response.status);
