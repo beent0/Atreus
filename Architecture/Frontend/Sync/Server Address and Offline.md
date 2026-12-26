@@ -53,7 +53,7 @@ Every read at the start and in a sync has 8 s to answer. The settings and the ta
 ## Service worker (`sw.js`)
 - `/api` and `/ws` are never cached, nor is the calendar feed under `/calendar/`, whose address is a secret ([[Calendar Feed#Access]]).
 - Requests to other hosts are left alone.
-- Everything else is network-first, falling back to the cache offline, or when the server has not answered in 3 s (`NETWORK_WAIT_MS`), so a hung server still leaves a page that says [[#Not connected]]. A late answer still refreshes the cache; a file with no cached copy is waited for. A navigation carrying a share is answered with the page without it ([[Share to Atreus]]).
+- Everything else is network-first, falling back to the cache offline, or when the server has not answered in 3 s (`NETWORK_WAIT_MS`), so a hung server still leaves a page that says [[#Not connected]]. A late answer still refreshes the cache; a file with no cached copy is waited for. A 5xx answer, as from a proxy in front of a stopped server, is replaced by the cached file where there is one. A navigation carrying a share is answered with the page without it ([[Share to Atreus]]).
 - It keeps the app's files only; the tasks shown offline are the [[#Stored copy]].
 - Only added tasks are queued offline ([[#Changes made offline]]). A completion cut off by the app closing is only reported at the next start ([[View Rules#Completing and Undo]]).
 - When changing assets, bump `CACHE_NAME` and the `?v=` query in both `sw.js` and `index.html`.

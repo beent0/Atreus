@@ -84,7 +84,12 @@ self.addEventListener('fetch', (event) => {
   const request = shared ? new Request('./') : event.request;
 
   // Network-First for static assets so user gets latest updates immediately
-  const network = fetch(request).then((networkResponse) => {
+  const network = fetch(request).then(async (networkResponse) => {
+    // A proxy in front of a stopped server answers for it, with an error page
+    if (networkResponse.status >= 500) {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+    }
     if (networkResponse && networkResponse.status === 200) {
       const responseClone = networkResponse.clone();
       caches.open(CACHE_NAME).then((cache) => {
