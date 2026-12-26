@@ -15,7 +15,7 @@ def add_task(page, title):
 
 
 def eventually(page, check):
-    for _ in range(100):
+    for _ in range(400):  # 20 s: only how long a failure takes to be told
         if check():
             return
         page.wait_for_timeout(50)

@@ -433,6 +433,7 @@ let newestSync = 0;  // answers to syncs up to this one are too old to apply
 let appliedSync = 0; // the last sync whose tasks were taken
 let answeredSync = -1; // the last one asked for before a completion was answered
 let reportedUnsent = false;
+const awaitingTasks = new Set(); // told when a sync has given the tasks
 
 // False when the server could not be read.
 async function syncAllData() {
@@ -461,6 +462,8 @@ async function syncAllData() {
         const fetchedAt = state.fetchedAt = Date.now();
         renderOfflineBar();
         newestSync = sync;
+        awaitingTasks.forEach(told => told(true));
+        awaitingTasks.clear();
         learnSignIn(); // not known yet if the server was away at the start
         // Together, so that the longest wait is that of one. None of them is needed to show the tasks.
         await Promise.all([settings, fetchProjects(), fetchFilters(), fetchActiveSections(), fetchStats(), fetchTakes()]);
@@ -3924,8 +3927,10 @@ async function completionsSaved(project) {
                 }
                 commitPending();
             }
+            // The tasks are enough: the rest of a sync, which may be slow, is not waited for.
+            const listed = new Promise(told => awaitingTasks.add(told));
             const read = Promise.all(here().map(entry => entry.sent)).then(() => upToDate() || syncAllData());
-            if (await Promise.race([read, tooLong])) continue;
+            if (await Promise.race([listed, read, tooLong])) continue;
             reportChanges(null, 'Nothing was deleted: the server did not answer');
             return false;
         }

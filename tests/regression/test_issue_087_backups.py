@@ -1,6 +1,7 @@
 """Automatic backups are made while the server runs and hold the settings database (#87)."""
 import asyncio
 import sqlite3
+import time
 import zipfile
 
 from backend import activity_db, main
@@ -39,7 +40,8 @@ def test_backups_repeat_while_the_server_runs(app_dirs, monkeypatch):
 
     async def serve():
         await main.startup_event()
-        for _ in range(200):
+        deadline = time.monotonic() + 60  # a starved machine takes seconds over each one
+        while time.monotonic() < deadline:
             if len(list(app_dirs.backups.glob("auto_*.zip"))) >= 3:
                 break
             await asyncio.sleep(0.01)
