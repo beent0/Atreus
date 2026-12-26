@@ -16,7 +16,8 @@ def generate_block_id() -> str:
     chars = string.ascii_lowercase + string.digits
     return "".join(random.choice(chars) for _ in range(6))
 
-FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+# It may open on a list item's line, as in "- ```".
+FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?=[^`]*$)|~{3,})")
 LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])(?:\s|$)")
 
 def _item_indent(lines: List[str], index: int):
@@ -35,7 +36,8 @@ def _item_indent(lines: List[str], index: int):
 def fenced_lines(lines: List[str]) -> Dict[int, int]:
     """The lines of fenced code blocks, each with the block's last line. What they hold
     is text, not headings or tasks. A block inside a list item ends where the item does;
-    any other fence that is never closed hides nothing."""
+    any other fence that is never closed hides nothing, and neither does one on the line
+    of the item itself, which may be a comment someone typed."""
     fenced = {}
     i = 0
     while i < len(lines):
@@ -43,11 +45,12 @@ def fenced_lines(lines: List[str]) -> Dict[int, int]:
         if opening:
             mark = opening[1]
             closing = re.compile(rf"\s*{mark[0]}{{{len(mark)},}}\s*$")
-            item = _item_indent(lines, i)
+            bullet = LIST_ITEM.match(lines[i])
+            item = indent_of(lines[i]) if bullet else _item_indent(lines, i)
             last, end = i, None
             for j in range(i + 1, len(lines)):
                 if item is not None and lines[j].strip() and indent_of(lines[j]) <= item:
-                    end = last
+                    end = None if bullet else last
                     break
                 if closing.match(lines[j]):
                     end = j
@@ -55,7 +58,7 @@ def fenced_lines(lines: List[str]) -> Dict[int, int]:
                 if lines[j].strip():
                     last = j
             else:
-                if item is not None:
+                if item is not None and not bullet:
                     end = last
             if end is not None:
                 fenced.update(dict.fromkeys(range(i, end + 1), end))
@@ -147,7 +150,7 @@ def counted_time(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> int:
 def task_line(task: Dict[str, Any]) -> str:
     """Builds a standard markdown checkbox line for a task."""
     indent = " " * task.get("indent_level", 0)
-    checkbox = "- [x]" if task.get("completed") else "- [ ]"
+    checkbox = "- [x]" if task.get("completed") else f"- [{task.get('mark') or ' '}]"
     
     # Title & tags
     title = task.get("title", "")
@@ -210,6 +213,15 @@ def id_on(line: str) -> Optional[str]:
     word = (line.split() or [""])[-1]
     return word[1:] if word.startswith("^") and len(word) > 1 else None
 
+def is_readable(name: str, value: str) -> bool:
+    """Whether a field's value is one Atreus can read and write back. Any other stays in the title."""
+    value = value.strip()
+    if "[" in value:  # such as a linked date, which the match would cut short
+        return False
+    if name == "priority":
+        return value in ("", "1", "2", "3", "4")
+    return name != "due" or len(value.split()) <= 2  # a date and a time
+
 def read_task_line(line: str) -> Dict[str, Any]:
     """The fields of a checkbox line. `section` is its own tag's, or None; the note says the project."""
     marker = line.find("- [")
@@ -223,9 +235,9 @@ def read_task_line(line: str) -> Dict[str, Any]:
         text = text[:-len(task_id) - 1].strip()
 
     def take(name):
-        """The value of the first `[name:: value]`, which leaves the text."""
+        """The value of the first readable `[name:: value]`, which leaves the text."""
         nonlocal text
-        match = re.search(rf"\[{name}::([^\]]*)\]", text)
+        match = next((m for m in re.finditer(rf"\[{name}::([^\]]*)\]", text) if is_readable(name, m[1])), None)
         if not match:
             return None
         text = text[:match.start()].strip() + " " + text[match.end():].strip()
@@ -247,11 +259,7 @@ def read_task_line(line: str) -> Dict[str, Any]:
         text = re.sub(r"\s*\[repeated::[^\]]*\]", "", text).strip()
 
     deadline = take("deadline") or None  # a date, a time or both
-    priority = 4  # none; else 1 to 3
-    try:
-        priority = int(take("priority") or 4)
-    except ValueError:
-        pass
+    priority = int(take("priority") or 4)  # 4 is none
     recurring = take("repeat") or None
     # Read only when one field is an estimate. Any other was written by hand and stays in the title.
     def take_estimate(field):
@@ -354,6 +362,9 @@ class Note:
     subtasks and code. The other lines are only moved over, never rewritten."""
 
     def __init__(self, text: str):
+        # A byte order mark belongs to the file, not to its first line
+        self.mark = text[:1] if text.startswith("\ufeff") else ""
+        text = text[len(self.mark):]
         # Only a line ending ends a line; str.splitlines also splits at such as U+2028.
         self.lines = [Line(line, end) for line, end in re.findall(r"([^\r\n]*)(\r\n|\r|\n|$)", text)
                       if line or end]
@@ -366,7 +377,7 @@ class Note:
         for line, own in zip(self.lines, ends):
             end = own or end
             written += [line, end]
-        return "".join(written) or end
+        return self.mark + ("".join(written) or end)
 
     # ---- Reading
 
