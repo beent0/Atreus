@@ -495,7 +495,8 @@ async function syncAllData() {
 }
 
 function copyOf(tasks, savedAt) {
-    return { savedAt, tasks: tasks.filter(t => !t.completed), projects: state.projects, takes: state.takes };
+    return { savedAt, tasks: tasks.filter(t => !t.completed),
+        projects: projectsRead ? state.projects : undefined, takes: state.takes };
 }
 
 function showCopy(copy) {
@@ -673,12 +674,15 @@ function renderOfflineBar() {
     if (bar.textContent !== text) bar.textContent = text;
 }
 
+let projectsRead = false; // from the server, not the stored copy or nothing
+
 async function fetchProjects() {
     try {
         const res = await read('/projects');
         if (!res.ok) throw new Error(`projects: HTTP ${res.status}`);
         const first = !state.projects.length;
         state.projects = hideDeletedProjects(await res.json());
+        projectsRead = true;
         if (first) fillProjectSelect(document.getElementById('task-input-project').value);
     } catch (err) {
         console.error("Error fetching projects:", err);

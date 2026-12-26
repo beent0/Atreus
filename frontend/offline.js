@@ -50,11 +50,18 @@ async function inStore(name, mode, act) {
     });
 }
 
+// What `copy` leaves out was not read this time, and stays as the last copy had it.
 // A device that cannot keep the copy still shows the server's tasks, so no failure goes further.
 async function keepCopy(server, copy) {
     if (copyForgotten) return;
     try {
-        await inStore(COPY_STORE, 'readwrite', store => store.put(copy, server));
+        await inStore(COPY_STORE, 'readwrite', store => {
+            const found = store.get(server);
+            found.onsuccess = () => store.put({ ...copy,
+                projects: copy.projects ?? found.result?.projects ?? [],
+                takes: copy.takes ?? found.result?.takes }, server);
+            return found;
+        });
     } catch (err) {
         console.error("Could not keep a copy of the tasks:", err);
     }

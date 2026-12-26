@@ -287,3 +287,20 @@ def test_what_can_still_be_sent_is_sent_before_signing_out(open_page, server):
     with page.expect_event("load"):
         page.evaluate("void signOut()")
     assert "Buy wax" in inbox(server)
+
+
+@pytest.mark.parametrize("unread", ["changes", "projects"])
+def test_issue_352_what_a_start_could_not_read_stays_in_the_copy(open_page, server, unread):
+    """The signal often goes between the tasks and the rest."""
+    note = server.vault / "Areas/Health.md"
+    note.write_text(note.read_text() + "\n## Running\n")
+    page = open_page()
+    ready(page)
+    page.route(f"**/api/{unread}", lambda route: route.abort())
+    page.evaluate("readCopy(SERVER_URL).then(copy => keepCopy(SERVER_URL, {...copy, savedAt: 1}))")
+    page.reload()
+    until(page, "readCopy(SERVER_URL).then(copy => copy.savedAt > 1)")
+    cold_start(page)
+    expect(page.locator("#offline-bar")).to_contain_text("Not connected")
+    add(page, "Buy shoes", project="Areas/Health", section="Running")
+    expect(page.locator(WAITING)).to_have_text("1 change waiting")
