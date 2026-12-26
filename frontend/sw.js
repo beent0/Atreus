@@ -1,14 +1,14 @@
 // How long the server has before the cached shell is shown
 const NETWORK_WAIT_MS = 3000;
-const CACHE_NAME = 'atreus-cache-v112';
+const CACHE_NAME = 'atreus-cache-v113';
 const ASSETS = [
   './',
   './index.html',
   './styles.css?v=71',
   './focus.js?v=3',
-  './offline.js?v=4',
+  './offline.js?v=5',
   './auth.js?v=21',
-  './app.js?v=98',
+  './app.js?v=99',
   './focus-timer.js?v=2',
   './datefields.js?v=4',
   './js/year-layout.js?v=1',
@@ -84,7 +84,12 @@ self.addEventListener('fetch', (event) => {
   const request = shared ? new Request('./') : event.request;
 
   // Network-First for static assets so user gets latest updates immediately
-  const network = fetch(request).then((networkResponse) => {
+  const network = fetch(request).then(async (networkResponse) => {
+    // A proxy in front of a stopped server answers for it, with an error page
+    if (networkResponse.status >= 500) {
+      const cached = await caches.match(request);
+      if (cached) return cached;
+    }
     if (networkResponse && networkResponse.status === 200) {
       const responseClone = networkResponse.clone();
       caches.open(CACHE_NAME).then((cache) => {
