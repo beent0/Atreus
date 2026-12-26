@@ -21,8 +21,12 @@ The open tasks as the server last sent them, kept on one device for when the ser
 _Avoid_: Cache, offline data; it is not a backup
 
 **Waiting change**:
-A change made while the server could not be reached, kept on the device until the server has it. So far only an added task.
+A change made while the server could not be reached, kept on the device until the server has it. So far an added or edited task.
 _Avoid_: Draft, pending edit; it is already saved, on the device
+
+**Needs a decision**:
+A waiting change that the server did not apply, or not all of it, because the note changed too. The note keeps its value until the person answers.
+_Avoid_: Conflict, merge error
 
 ## Year planning
 
