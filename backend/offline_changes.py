@@ -1,17 +1,33 @@
 """Changes a device made while it could not reach the server, applied once each (#333)."""
-from typing import Any, Dict
+import re
+from typing import Any, Dict, List
 
-from backend import vault_parser
+from backend import task_service, vault_parser
 from backend.activity_db import applied_change, log_action, record_change
-from backend.note import read_task_line, section_name, task_line
+from backend.note import one_line, read_task_line, section_name, task_line
 from backend.vault_parser import block_id, one_writer
 
 # The fields that tell whether a task with the same ID is the one being added.
 TYPED = ("title", "labels", "priority", "due_date", "due_time", "deadline", "recurring", "duration")
 
 
+# What an edit can change. The fields of one entry are one field: they change together.
+FIELDS = {"title": ("title",), "due": ("due_date", "due_time", "deadline", "recurring"),
+          "priority": ("priority",), "duration": ("duration",), "labels": ("labels",), "comments": ("comments",)}
+# Lists, of which what both sides added or removed is kept.
+MERGED = ("labels", "comments")
+
+
 class Gone(Exception):
     """Where the change was to go is no longer there."""
+
+
+class Ask(Exception):
+    """An edit of a task that is not as the device saw it: the person decides."""
+
+    def __init__(self, state: str, reason: str):
+        super().__init__(reason)
+        self.state = state  # "completed", "reopened" or "gone"
 
 
 def _typed(task: Dict[str, Any]):
@@ -69,3 +85,101 @@ def add(change_id: str, task: Dict[str, Any]) -> Dict[str, Any]:
     log_action("created", added["id"], added["title"], added["project"], {"priority": added["priority"]})
     record_change(change_id, "done", added)
     return added
+
+
+def _said(value):
+    """A value as it is compared: nothing is None, and a hand-written 9:00 is 09:00."""
+    if isinstance(value, str):
+        return re.sub(r"(?<![\d:])(\d:\d\d)$", r"0\1", one_line(value).strip()) or None
+    return value
+
+
+def _items(name: str, values: List[str]) -> List[str]:
+    """Labels or comments as a note holds them. The order of labels says nothing."""
+    items = [text for text in (one_line(value).strip() for value in values or []) if text]
+    return sorted(items) if name == "labels" else items
+
+
+def _both(base: List[str], mine: List[str], note: List[str]) -> List[str]:
+    """The note's list without what the device removed, and with what it added.
+    Applied again to its own result, it changes nothing."""
+    merged = list(note)
+    for item in base:
+        if base.count(item) > mine.count(item) and merged.count(item) > mine.count(item):
+            merged.remove(item)
+    for item in mine:
+        if mine.count(item) > base.count(item) and merged.count(item) < mine.count(item):
+            merged.append(item)
+    return merged
+
+
+def _merge(base: Dict[str, Any], mine: Dict[str, Any], saved: Dict[str, Any]):
+    """(the fields to write, the conflicts). Where only the device changed a field its value is
+    written, and where both did, differently, the note keeps its own."""
+    write, conflicts = {}, []
+    for field, names in FIELDS.items():
+        names = [name for name in names if name in mine]
+        if field in MERGED:
+            for name in names:
+                was, now, there = (_items(name, values.get(name)) for values in (base, mine, saved))
+                merged = now if there == was else _both(was, now, there)
+                if now != was and merged != there:
+                    write[name] = [text for text in map(str.strip, map(one_line, mine[name])) if text] \
+                        if there == was else merged
+            continue
+        was, now, there = ([_said(values.get(name)) for name in names] for values in (base, mine, saved))
+        if now == was or now == there:
+            continue
+        if there != was:
+            conflicts.append({"field": field, "mine": {name: mine[name] for name in names},
+                              "theirs": {name: saved.get(name) for name in names}})
+            continue
+        write.update({name: now[i] for i, name in enumerate(names)})
+        if field == "due":
+            write["is_deadline"] = bool(write.get("deadline")) or bool(mine.get("is_deadline"))
+    return write, conflicts
+
+
+def _where_it_went(task_id: str, project: str, title: str) -> str:
+    """Why a task is not in its note, as far as that can be told."""
+    try:
+        vault_parser.read_note(vault_parser.project_file(project))
+    except FileNotFoundError:
+        return f"the project “{project}” is no longer there"
+    if any(block_id(t["id"]) == task_id and t["project"] == project for t in vault_parser.get_archived_tasks()):
+        return "it was completed and archived"
+    # An ID is unique within a note only: the title says that the other one is this task.
+    for t in vault_parser.get_all_tasks():
+        if block_id(t["id"]) == task_id and t["title"] == title:
+            return f"it is now in “{t['project']}”"
+    return "it is no longer there: it was deleted or moved"
+
+
+@one_writer
+def edit(change_id: str, ref: Dict[str, str], base: Dict[str, Any], mine: Dict[str, Any]) -> Dict[str, Any]:
+    """Merges an edit into the task, once however often it is sent. `base` is the task the edit
+    was made on. Returns {"task": as it is now, "conflicts": the fields the note kept}.
+    Nothing is ever created: a task that is not as `base` saw it raises Ask."""
+    before = applied_change(change_id)
+    if before:
+        return before[1]
+    task_id, project = block_id(ref["id"]), ref["project"]
+    tasks = vault_parser.get_all_tasks()
+    saved = next((t for t in tasks if t["project"] == project and block_id(t["id"]) == task_id), None)
+    if not saved:
+        raise Ask("gone", _where_it_went(task_id, project, base["title"]))
+    if saved["completed"] != base["completed"]:
+        state = "completed" if saved["completed"] else "reopened"
+        raise Ask(state, f"it was {state} meanwhile")
+    write, conflicts = _merge(base, mine, saved)
+    # A past occurrence stays without its rule: the next one has it.
+    if saved["completed"] and write.get("recurring") and task_service._is_past(saved, tasks):
+        del write["recurring"]
+    if write:
+        # Nothing else is recorded first: merged into its own result, an edit changes nothing.
+        vault_parser.save_task({**saved, **write, "id": task_id}, old_project=project)
+        saved = _find(task_id, project)
+        log_action("edited", saved["id"], saved["title"], project, {"priority": saved["priority"]})
+    result = {"task": saved, "conflicts": conflicts}
+    record_change(change_id, "done", result)
+    return result
