@@ -36,7 +36,8 @@ A tag `vMAJOR.MINOR.0-testing.N` (MINOR from 1, N from 1 to 99) is for trying a 
 
 ## Watch out
 - The app has no login unless `ATREUS_PASSWORD` is set (see [[API#Sign-in]]). Compose passes it through from the shell or a `.env` file.
-- A reverse proxy must keep the `Host` header, or its public origin must be in `ATREUS_ALLOWED_ORIGINS`, else saving fails with 403 ([[API#Origins]]).
+- A name other than an IP address, `localhost` or `*.ts.net` must be in `ATREUS_ALLOWED_ORIGINS` (or be that of `ATREUS_PUBLIC_URL`), else everything gets 403. Compose passes the setting through ([[API#Host names]]).
+- A reverse proxy must keep the `Host` header, or both its public origin and the address it sends must be in `ATREUS_ALLOWED_ORIGINS`, else saving fails with 403 ([[API#Allowed origins]]).
 
 Related: [[Storage]], [[Backups and Templates]]
 

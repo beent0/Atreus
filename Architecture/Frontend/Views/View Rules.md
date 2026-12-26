@@ -18,6 +18,7 @@ sources:
 - **Workload**: see [[#Workload]].
 - **Deadlines** (`deadlineMoment`): a deadline with no time falls due at local midnight, the start of its day. Under 24 hours ahead the row counts down. The chip is one warning icon (named Deadline) and then the countdown, or the deadline's own day and time (a time alone if it has no day of its own), with the day written as on any date chip (`deadlineTag`, in lists and the Priority Matrix).
 - **Completing** a task: see below.
+- **A new due date** from Reschedule, the task menu, a drop on a day, the weekly review, Move all to today, a matrix drop or Workload leaves the deadline on its day: one with a time and no day gets the old due date (`dueDateChange`), except on a recurring task. The edit form has its own rule ([[Frontend#Task form]]).
 - Tasks can be dragged between projects, sections, days and matrix quadrants. Only a project's sections take a drop within a list: the Inbox, Today and filter results do not, and a drop on the project or section a task is already in changes nothing. The task moves on screen once the server has saved it (`moveTask`), even if the data cannot be fetched after that. A second change made before then builds on the first ([[Frontend]]). Touch screens drag only between quadrants ([[#Moving between boxes]]) and reschedule with the Reschedule button otherwise ([[Views]]).
 
 

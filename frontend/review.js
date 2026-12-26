@@ -140,7 +140,8 @@ const REVIEW_ACTIONS = {
         completeTask(task);
     },
     reschedule(task) {
-        openRescheduleSheet(task.id, updates => saveReviewed(task, updates, 'rescheduled'));
+        openRescheduleSheet(task.id,
+            ({ due_date }) => saveReviewed(task, dueDateChange(task, due_date), 'rescheduled'));
     },
     delete(task) {
         triggerDeleteTask(task.project, task.id, () => review.done.set(reviewKey(task), 'deleted'));

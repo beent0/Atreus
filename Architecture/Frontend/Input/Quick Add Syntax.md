@@ -26,7 +26,8 @@ While a new title is typed, `quickAddPreview` lists under the field what will be
 
 - `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: the words for it stay in the title. Typed tags join the labels already in the form.
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
-- A title quick add has already read is not read again until it is changed, so words left in it (the `monday` of `monday meeting tomorrow`) do not overwrite the first reading.
+- A project made since the form opened joins its list when the title names it.
+- A title quick add has already read, or an Oath's name ([[Year]]), is not read until it is changed, so words left in it (the `monday` of `monday meeting tomorrow`) do not overwrite the first reading.
 - The form opens More options when the text fills a field there.
 - A time is written to the task line only with a due date or a hard deadline, so quick add gives a time typed on its own today's date (not when it is a deadline).
 
