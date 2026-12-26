@@ -1,9 +1,10 @@
 """Changes a device made while it could not reach the server, applied once each (#333)."""
 import re
+from datetime import date, timedelta
 from typing import Any, Dict, List
 
 from backend import task_service, vault_parser
-from backend.activity_db import applied_change, log_action, record_change
+from backend.activity_db import applied_change, get_setting, log_action, record_change
 from backend.note import one_line, read_task_line, section_name, task_line
 from backend.vault_parser import block_id, one_writer
 
@@ -23,11 +24,12 @@ class Gone(Exception):
 
 
 class Ask(Exception):
-    """An edit of a task that is not as the device saw it: the person decides."""
+    """A change to a task that is not as the device saw it: the person decides."""
 
-    def __init__(self, state: str, reason: str):
+    def __init__(self, state: str, reason: str, theirs: Dict[str, Any] = None):
         super().__init__(reason)
-        self.state = state  # "completed", "reopened" or "gone"
+        self.state = state  # "completed", "reopened", "moved" or "gone"
+        self.theirs = theirs  # what the note says, of a task that "moved"
 
 
 def _typed(task: Dict[str, Any]):
@@ -183,5 +185,56 @@ def edit(change_id: str, ref: Dict[str, str], base: Dict[str, Any], mine: Dict[s
         saved = _find(task_id, project)
         log_action("edited", saved["id"], saved["title"], project, {"priority": saved["priority"]})
     result = {"task": saved, "conflicts": conflicts}
+    record_change(change_id, "done", result)
+    return result
+
+
+def _in_note(task_id: str, project: str):
+    return next((t for t in vault_parser.get_all_tasks()
+                 if t["project"] == project and block_id(t["id"]) == task_id), None)
+
+
+def _day_of(day: date = None):
+    """The day of a tick. None, for today, if it has not come yet even east of here: the
+    device's clock is wrong."""
+    return day if day and day <= date.today() + timedelta(days=1) else None
+
+
+def _require_same_date(base: Dict[str, Any], saved: Dict[str, Any]):
+    """Ticking a repeating task moves it on from its date, so that must be the one that was seen."""
+    names = FIELDS["due"]
+    if not (base["recurring"] or saved["recurring"]):
+        return
+    if [_said(base[name]) for name in names] != [_said(saved[name]) for name in names]:
+        when = saved["due_date"] or saved["deadline"]
+        raise Ask("moved", "its date or repeat was changed meanwhile" + (f", and it is now due {when}" if when else ""),
+                  {name: saved[name] for name in names})
+
+
+@one_writer
+def set_completed(change_id: str, ref: Dict[str, str], base: Dict[str, Any], completed: bool,
+                  day: date = None) -> Dict[str, Any]:
+    """Ticks a task as on `day`, archiving it if the settings say so, or unticks it, once however
+    often it is sent. Returns {"task": as it is now, "archived", "next_due"}. One that is so
+    already is left alone, and one that is gone, or repeats from another date, raises Ask."""
+    before = applied_change(change_id)
+    if before:
+        return before[1]
+    task_id, project = block_id(ref["id"]), ref["project"]
+    saved, next_due = _in_note(task_id, project), None
+    archived = None if saved else next((t for t in vault_parser.get_archived_tasks()
+                                        if t["project"] == project and block_id(t["id"]) == task_id), None)
+    if not saved and not (archived and completed):
+        raise Ask("gone", _where_it_went(task_id, project, base["title"]))
+    # Nothing is recorded before the note is written: found as it should be, it is left alone.
+    if saved and saved["completed"] != completed:
+        if completed:
+            _require_same_date(base, saved)
+        if completed and get_setting("auto_archive_completed") != "false":
+            next_due = task_service.archive(project, task_id, _day_of(day))["next_due"]
+        else:
+            next_due = task_service.set_completed(task_id, completed, project, _day_of(day))[1]
+        saved = _in_note(task_id, project)
+    result = {"task": saved or _find(task_id, project), "archived": not saved, "next_due": next_due}
     record_change(change_id, "done", result)
     return result

@@ -1,4 +1,5 @@
 """The rules of a task, between the routes and the vault: what completing one does, and what is logged."""
+from datetime import date
 from typing import Any, Dict, List
 
 from backend import vault_parser
@@ -25,24 +26,24 @@ def _is_past(task: Dict[str, Any], tasks: List[Dict[str, Any]]) -> bool:
 
 
 @one_writer
-def set_completed(task_id: str, completed: bool = None, project: str = None):
-    """Ticks or unticks a task, or flips it.
+def set_completed(task_id: str, completed: bool = None, project: str = None, day: date = None):
+    """Ticks or unticks a task, or flips it. `day` is when it was ticked, if not today.
     Returns (the task or None, the next occurrence's date or None)."""
     saved = vault_parser.find_saved(vault_parser.get_all_tasks(), task_id, project, project)
     if saved and saved["completed"] == completed:  # sent twice, as after a lost answer
         return saved, None
-    task, next_due = vault_parser.set_completed(task_id, completed, project)
+    task, next_due = vault_parser.set_completed(task_id, completed, project, day)
     if task:
         _log("completed" if task["completed"] else "uncompleted", task)
     return task, next_due
 
 
 @one_writer
-def archive(project: str, task_id: str):
-    """Completes a task if it is open, and archives it.
+def archive(project: str, task_id: str, day: date = None):
+    """Completes a task if it is open, and archives it. `day` is when it was ticked, if not today.
     Returns False if there is no such task, else {"next_due": date or None}."""
     task = vault_parser.find_task(vault_parser.get_all_tasks(), task_id, project)
-    archived = vault_parser.archive_task(project, task_id)
+    archived = vault_parser.archive_task(project, task_id, day)
     if archived and task and not task["completed"]:  # one ticked before now was logged then
         _log("completed", task)
     return archived
