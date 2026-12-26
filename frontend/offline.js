@@ -100,6 +100,7 @@ const dropChange = seq => inStore(CHANGE_STORE, 'readwrite', store => store.dele
 async function forgetOffline() {
     copyForgotten = true;
     localStorage.removeItem(WAITING_MARK);
+    await window.forgetReminders?.(); // they hold the tasks' titles
     for (const name of [COPY_STORE, CHANGE_STORE]) {
         try {
             await inStore(name, 'readwrite', store => store.clear());

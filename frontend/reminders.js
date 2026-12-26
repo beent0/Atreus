@@ -64,5 +64,119 @@ function planReminders(tasks, { now, morning }) {
     });
 }
 
+// ================= THE PHONE =================
+const REMINDERS_KEY = 'atreus_reminders';          // on this device: 'on', or nothing
+const REMINDER_TIME_KEY = 'atreus_reminder_time';  // of the morning summary
+const REMINDER_MORNING = '09:00';
+
+const reminderPlugin = () => window.Capacitor?.Plugins?.LocalNotifications;
+const remindersOn = () => localStorage.getItem(REMINDERS_KEY) === 'on';
+const reminderMorning = () => localStorage.getItem(REMINDER_TIME_KEY) || REMINDER_MORNING;
+
+let remindersForgotten = false; // the page is leaving the server: nothing more is scheduled
+let remindersStarted = false;   // all have been scheduled once since the app started
+let refreshingReminders = null;
+let remindersChanged = false;
+
+// Brings what the phone has scheduled up to the tasks. One round runs at a time, and another
+// follows when it was asked for meanwhile.
+function refreshReminders() {
+    if (!reminderPlugin()) return Promise.resolve();
+    remindersChanged = true;
+    refreshingReminders ||= (async () => {
+        try {
+            while (remindersChanged) {
+                remindersChanged = false;
+                await scheduleReminders(reminderPlugin());
+            }
+        } catch (err) {
+            console.error("Could not schedule the reminders:", err);
+        } finally {
+            refreshingReminders = null;
+        }
+    })();
+    return refreshingReminders;
+}
+
+async function scheduleReminders(plugin) {
+    // Nothing until the tasks have been read, from the server or the stored copy
+    if (remindersForgotten || !remindersOn() || !state.fetchedAt) return;
+    // Asking for leave, or for exact alarms, would put a screen of Android's over the app
+    if ((await plugin.checkPermissions()).display !== 'granted') return;
+    const exact = (await plugin.checkExactNotificationSetting()).exact_alarm === 'granted';
+    const wanted = planReminders(state.tasks, { now: new Date(), morning: reminderMorning() })
+        .map(({ at, tasks, ...shown }) => ({
+            ...shown,
+            schedule: { at, allowWhileIdle: true },
+            isExactNotification: exact,
+            // Android does not say the time back in a form to compare, so all of it is kept here
+            extra: { tasks, sig: JSON.stringify([shown, at, tasks, exact]) },
+        }));
+    const { notifications: pending } = await plugin.getAll({ state: 'SCHEDULED' });
+    if (remindersForgotten) return;
+    const had = new Map(pending.map(n => [n.id, n.extra?.sig]));
+    const stale = pending.filter(n => !wanted.some(w => w.id === n.id));
+    if (stale.length) await plugin.cancel({ notifications: stale.map(({ id }) => ({ id })) });
+    // A start schedules all, as Android may have dropped the alarms of what it still lists
+    const changed = wanted.filter(w => !remindersStarted || had.get(w.id) !== w.extra.sig);
+    if (changed.length) await plugin.schedule({ notifications: changed });
+    remindersStarted = true;
+}
+
+// Takes back everything scheduled and shown, after the round that may be adding to it.
+async function clearReminders() {
+    const plugin = reminderPlugin();
+    if (!plugin) return;
+    await refreshingReminders;
+    try {
+        await plugin.cancelAll();
+        await plugin.removeAllDeliveredNotifications();
+    } catch (err) {
+        console.error("Could not clear the reminders:", err);
+    }
+}
+
+// On leaving a server, or signing out: the page reloads after it.
+function forgetReminders() {
+    remindersForgotten = true;
+    return clearReminders();
+}
+
+// The switch and the morning time in Settings, on a phone that can notify.
+function setupReminderSettings() {
+    const plugin = reminderPlugin();
+    if (!plugin) return;
+    const box = document.getElementById('setting-reminders');
+    const time = document.getElementById('setting-reminder-time');
+    const tip = document.getElementById('reminders-tip');
+    const usual = tip.textContent;
+    const refused = 'Allow notifications for Atreus in Android\u2019s settings, then switch this on.';
+    document.getElementById('reminder-settings').hidden = false;
+    box.checked = remindersOn();
+    time.value = reminderMorning();
+    box.onchange = async () => {
+        tip.textContent = usual;
+        if (!box.checked) {
+            localStorage.removeItem(REMINDERS_KEY);
+            return clearReminders();
+        }
+        // Pressing the switch is the one time leave is asked for
+        if ((await plugin.requestPermissions()).display !== 'granted') {
+            box.checked = false;
+            tip.textContent = refused;
+            return;
+        }
+        localStorage.setItem(REMINDERS_KEY, 'on');
+        refreshReminders();
+    };
+    time.onchange = () => {
+        if (time.value) localStorage.setItem(REMINDER_TIME_KEY, time.value);
+        else time.value = reminderMorning();
+        refreshReminders();
+    };
+}
+
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', setupReminderSettings);
+
 // Node loads this file for its tests
 if (typeof module !== 'undefined') module.exports = { planReminders };
