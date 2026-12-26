@@ -4876,6 +4876,7 @@ function setupEventListeners() {
             || (forms.task.newId ||= '^' + randomId(12));
         const title = shownShare ? literalTitle(titleInput.value.trim())
             : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+        if (!title) return showFormError('task-form-error', 'Write a title for the task.');
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
         const is_deadline = document.getElementById('task-input-is-deadline')?.checked || false;
