@@ -17,6 +17,7 @@ module.exports = function loadApp({ now = '2026-03-04T12:00:00Z' } = {}) {
     }
     const context = vm.createContext({
         Date: FrozenDate,
+        crypto: globalThis.crypto,
         localStorage: { getItem: () => null },
         document: { addEventListener() {} },
         window: { addEventListener() {} },

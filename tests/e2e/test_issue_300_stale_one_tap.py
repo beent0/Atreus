@@ -1,14 +1,19 @@
 """A one-tap change from an out-of-date screen keeps comments and title edits made elsewhere (#300)."""
 import pytest
+from playwright.sync_api import expect
 
-from test_app import eventually
+from test_app import eventually, row
 
 ELSEWHERE = ("# Inbox\n\n## Tasks\n- [ ] Water the plants and the herbs ^plant1\n"
              "  - Use the rain barrel\n")
 
 
 def freeze(page, server):
-    """The page hears nothing new, as on a bad link: reads of the tasks fail and no socket."""
+    """The page hears nothing new, as on a bad link: reads of the tasks fail and no socket. Told of
+    a change, it would find that it cannot read, and keep edits on the device instead (#333)."""
+    page.route_web_socket("**/ws", lambda socket: None)
+    page.reload()
+    expect(row(page, "Water the plants")).to_be_visible()
     page.route(server.url + "/api/tasks", lambda route:
                route.abort() if route.request.method == "GET" else route.continue_())
 

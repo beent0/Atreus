@@ -1,6 +1,7 @@
 """The question before a delete counts every task that goes, one ticked just before too (#258)."""
 import re
 
+import httpx
 import pytest
 from playwright.sync_api import expect
 
@@ -28,8 +29,11 @@ def ids(text):
 def app(open_page, server):
     def open_in(archive, text=GYM, refuse=False):
         (server.vault / "Areas/Health.md").write_text(text)
+        # Kept by the server: a sync that answers late would undo a setting made in the page only
+        httpx.post(f"{server.url}/api/settings", json={"obsidian_vault_path": "", "auto_archive_completed": archive}).raise_for_status()
         page = open_page(install_clock=True)
-        page.evaluate("archive => { state.settings.auto_archive_completed = archive; }", archive)
+        # The clock stands still unless a test moves it: the app gives up on a delete after 5 s
+        page.clock.pause_at(page.evaluate("Date.now()") + 3000)
         page.evaluate("switchView('project', 'Areas/Health')")
         expect(row(page, "Stretch")).to_be_visible()
         page.asked, page.deletes = [], []

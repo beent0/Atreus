@@ -35,6 +35,10 @@ The browser tests take about ten minutes one at a time, so GitHub runs them in f
 - A known, unfixed bug has a test marked `xfail(strict=True, raises=AssertionError)`. In Node, the test asserts the wrong result. Either fails once the bug is fixed: update it with the fix.
 - Tests use temporary folders (`tests/conftest.py`, `tests/e2e/serve.py`), never the real vault or backups.
 - Browser tests run in parallel, so each has its own server. The `server_socket` fixture holds the port from before the server starts; a test that needs the port early takes it from there.
+- No two test files share a name, whatever their folders, or plain `pytest` stops with "import file mismatch".
+- A test must pass on a busy machine. Wait for a condition, not for a number of seconds. Set a setting on the server, not only in the page, where a sync that answers late would undo it. Where the app itself gives up after a time, install the page clock and pause it.
+- Playwright leaves an event loop running in the main thread, so a test that needs `asyncio.run` calls it in another thread.
+- A drag test turns motion off and blocks `/ws` (`tests/e2e/test_changes_in_a_row.py`).
 - The CouchDB migration is tested on sample documents, not against a real server.
 
 Related: [[Backend]], [[Frontend]]

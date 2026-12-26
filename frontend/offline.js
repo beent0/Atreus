@@ -50,11 +50,18 @@ async function inStore(name, mode, act) {
     });
 }
 
+// What `copy` leaves out was not read this time, and stays as the last copy had it.
 // A device that cannot keep the copy still shows the server's tasks, so no failure goes further.
 async function keepCopy(server, copy) {
     if (copyForgotten) return;
     try {
-        await inStore(COPY_STORE, 'readwrite', store => store.put(copy, server));
+        await inStore(COPY_STORE, 'readwrite', store => {
+            const found = store.get(server);
+            found.onsuccess = () => store.put({ ...copy,
+                projects: copy.projects ?? found.result?.projects ?? [],
+                takes: copy.takes ?? found.result?.takes }, server);
+            return found;
+        });
     } catch (err) {
         console.error("Could not keep a copy of the tasks:", err);
     }
@@ -87,14 +94,17 @@ async function readWaiting(server) {
     }
 }
 
-// Writes the reason on a change, unless it was discarded while it was being sent
-const noteRefusal = change => inStore(CHANGE_STORE, 'readwrite', store => {
+// Puts `next` where `change` is, or takes it out without one: unless another window, or the
+// person, has dealt with that change meanwhile.
+const settleChange = (change, next) => inStore(CHANGE_STORE, 'readwrite', store => {
     const found = store.get(change.seq);
-    found.onsuccess = () => found.result && store.put(change);
+    found.onsuccess = () => {
+        if (found.result?.change_id !== change.change_id) return;
+        if (next) store.put(next);
+        else store.delete(change.seq);
+    };
     return found;
 });
-
-const dropChange = seq => inStore(CHANGE_STORE, 'readwrite', store => store.delete(seq));
 
 // On leaving a server: every address's copy and changes go.
 async function forgetOffline() {
@@ -115,9 +125,31 @@ function randomId(length) {
     return Array.from(crypto.getRandomValues(new Uint8Array(length)), byte => (byte % 36).toString(36)).join('');
 }
 
-// The server's tasks with what waits to be sent over them. It can be applied again.
+// What an edit can change (FIELDS in backend/offline_changes.py)
+const EDITABLE = ['title', 'priority', 'due_date', 'due_time', 'deadline', 'is_deadline', 'recurring',
+    'duration', 'labels', 'comments'];
+
+function changedValues({ base, values }) {
+    const changed = EDITABLE.filter(name => JSON.stringify(values[name] ?? null) !== JSON.stringify(base[name] ?? null));
+    return Object.fromEntries(changed.map(name => [name, values[name]]));
+}
+
+// The task with an edit over it. What it was is kept, hidden from a copy or a save, so that the
+// edit can be taken off again.
+function edited(task, change) {
+    const shown = { ...task, ...changedValues(change) };
+    Object.defineProperty(shown, 'before', { value: task.before || task });
+    return shown;
+}
+
+// The server's tasks with what waits to be sent over them. It can be applied again. Where an edit
+// awaits a decision or was refused, the note's values are shown.
 function overlay(tasks, changes) {
-    const theirs = tasks.filter(t => !t.waiting);
+    let theirs = tasks.filter(t => !t.waiting).map(t => t.before || t);
+    for (const change of changes) {
+        if (change.kind !== 'edit' || change.decision || change.refused) continue;
+        theirs = theirs.map(t => sameTask(t, change.task) ? edited(t, change) : t);
+    }
     const added = changes
         .filter(c => c.kind === 'add' && !theirs.some(t => sameTask(t, c.task)))
         .map(c => ({ ...c.values, id: c.task.id, project: c.task.project, completed: false,
@@ -126,15 +158,21 @@ function overlay(tasks, changes) {
 }
 
 function waitingAsText(changes) {
-    return changes.map(({ task, values }) => {
+    return changes.map(change => {
+        const { kind, task } = change;
+        const values = kind === 'edit' ? changedValues(change) : change.values;
         const labels = (values.labels || []).map(label => ` #${label}`).join('');
         const where = [task.project, values.section !== 'Default' && values.section].filter(Boolean).join(' / ');
+        const comments = (values.comments || []).map(comment => `\n  - ${comment}`).join('');
         const when = [
             values.due_date && `due ${values.due_date}`, values.due_time,
             values.deadline && `deadline ${values.deadline}`, values.recurring, values.duration,
             values.priority < 4 && `priority ${values.priority}`,
         ].filter(Boolean);
-        const comments = (values.comments || []).map(comment => `\n  - ${comment}`).join('');
+        if (kind === 'edit') {
+            const what = [values.title && `title ${values.title}`, labels && `labels${labels}`, ...when].filter(Boolean);
+            return `- Edit ${change.base.title} (${where}): ${what.join(', ')}${comments}`;
+        }
         return `- ${values.title}${labels} (${[where, ...when].join(', ')})${comments}`;
     }).join('\n');
 }
@@ -160,6 +198,18 @@ async function askChanges() {
 
 let sendingChanges = null;
 
+// Whether an earlier change to this task, or to one it is under, waits for a decision.
+function isHeld(change, changes) {
+    const ids = [change.task.id, ...(change.under || [])].map(plainId);
+    return changes.some(c => c.decision && c.seq < change.seq
+        && c.task.project === change.task.project && ids.includes(plainId(c.task.id)));
+}
+
+// What is left of an edit the server did not apply in full: the person decides.
+function toDecide(change, decision) {
+    return { ...change, change_id: randomId(22), decision, error: undefined };
+}
+
 // Sends what waits, one at a time and in order. One round runs at a time.
 function sendWaiting() {
     sendingChanges ||= sendInOrder()
@@ -177,10 +227,11 @@ async function sendInOrder() {
     const tried = new Set();
     for (;;) {
         // Read again each time: one may have been added or discarded meanwhile
-        const change = (await readWaiting(SERVER_URL)).find(c => !tried.has(c.seq));
+        const waiting = await readWaiting(SERVER_URL);
+        const change = waiting.find(c => !tried.has(c.seq) && !c.decision && !isHeld(c, waiting));
         if (!change || copyForgotten) return;
         tried.add(change.seq);
-        const { seq, server, error, refused, ...body } = change;
+        const { seq, server, error, refused, under, ...body } = change;
         if (!takes.includes(change.kind)) {
             state.sendProblem = UPDATE_SERVER;
             return;
@@ -197,17 +248,20 @@ async function sendInOrder() {
             return;
         }
         if (response.ok && result.status === 'success') {
-            await dropChange(seq);
+            const conflicts = result.conflicts || [];
+            await settleChange(change, conflicts.length ? toDecide(change, { state: 'conflict', conflicts }) : null);
             changeSent(change, result.task);
         } else if (response.status === 404 || response.status === 405) {
             state.sendProblem = UPDATE_SERVER;
             return;
         } else if (response.status === 401) {
             return; // signing in again sends it
+        } else if (response.status === 409 && result.state) {
+            await settleChange(change, toDecide(change, { state: result.state, reason: result.detail }));
         } else {
             // What the server will not take holds nothing else up; anything else is tried again
             const refusedNow = [400, 409, 422].includes(response.status);
-            await noteRefusal({ ...change, error: whyRefused(result), refused: refusedNow });
+            await settleChange(change, { ...change, error: whyRefused(result), refused: refusedNow });
             if (!refusedNow) return;
         }
     }
