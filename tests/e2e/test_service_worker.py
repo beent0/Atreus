@@ -38,7 +38,7 @@ class BadGateway(BaseHTTPRequestHandler):
         pass
 
 
-def test_the_app_opens_from_the_cache_behind_a_proxy_whose_app_is_down(browser, server, server_socket):
+def test_issue_353_the_app_opens_from_the_cache_behind_a_proxy_whose_app_is_down(browser, server, server_socket):
     context = browser.new_context(service_workers="allow")
     proxy = None
     try:

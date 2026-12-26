@@ -290,7 +290,7 @@ def test_what_can_still_be_sent_is_sent_before_signing_out(open_page, server):
 
 
 @pytest.mark.parametrize("unread", ["changes", "projects"])
-def test_a_start_that_could_not_read_something_keeps_it_from_the_last_copy(open_page, server, unread):
+def test_issue_352_what_a_start_could_not_read_stays_in_the_copy(open_page, server, unread):
     """The signal often goes between the tasks and the rest."""
     note = server.vault / "Areas/Health.md"
     note.write_text(note.read_text() + "\n## Running\n")
