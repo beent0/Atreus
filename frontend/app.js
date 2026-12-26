@@ -4203,6 +4203,11 @@ function writeTaskForm(form) {
                 updateSectionsDropdownForProject(form.project, form.section || 'Default');
             }
         } else if (input.type === 'checkbox') input.checked = form[field];
+        // A project made since the form opened is not among its choices yet
+        else if (field === 'project' && form[field] && ![...input.options].some(o => o.value === form[field])) {
+            input.add(new Option(form[field], form[field], false, true));
+            projectChanged = true;
+        }
         else if (input.value !== String(form[field] ?? '')) {
             input.value = form[field] ?? '';
             // The sections offered are those of the chosen project
