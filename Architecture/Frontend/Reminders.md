@@ -5,6 +5,8 @@ sources:
   - frontend/reminders.js
   - frontend/offline.js
   - frontend/app.js
+  - frontend/changes.js
+  - frontend/settings.js
   - frontend/focus.js
   - frontend/index.html
   - capacitor.config.json

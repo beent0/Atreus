@@ -2,7 +2,14 @@
 level: 4
 tags: [architecture]
 sources:
-  - frontend/app.js
+  - frontend/dates.js
+  - frontend/task-lists.js
+  - frontend/calendar.js
+  - frontend/search.js
+  - frontend/matrix.js
+  - frontend/activity.js
+  - frontend/changes.js
+  - frontend/task-menu.js
   - frontend/workload.js
 ---
 
@@ -39,7 +46,7 @@ A parent's estimate is the whole job (`timeOfTasks`).
 - A completed subtask still takes its time. Archiving one, which removes it from the note, adds that time to the `[spent::]` of the nearest task above it that has an estimate ([[Task Line Format]]), so completing never raises what is left. One without an estimate gets none, and with none above, nothing is kept. A recurring subtask's next occurrence takes its place instead. A subtask under a repeating task is not archived before it ([[Task and Project Routes#Recurring tasks]]). Deleting a subtask, or moving it away, does raise it. A task unarchived from there is top level, and counts by itself while `spent` still holds it.
 
 ## Matrix on a phone
-A phone here is 576px wide or less, or a touch screen 500px high or less, which is one turned sideways (`MATRIX_PHONE` in `app.js`, the same query in `styles.css`).
+A phone here is 576px wide or less, or a touch screen 500px high or less, which is one turned sideways (`MATRIX_PHONE` in `matrix.js`, the same query in `styles.css`).
 - The 2x2 fits the screen and each box scrolls on its own; a redraw keeps where each was scrolled to. Very large text, or a window under about 350px high, scrolls the view instead.
 - A row is its tick and its title, two lines at most. An overdue one (due date or deadline passed) is red and has a warning icon named Overdue.
 - A tap on a box's heading opens that box alone, with full rows (`openMatrixBox`). Close, `Escape`, Back, another view and widening the window close it.

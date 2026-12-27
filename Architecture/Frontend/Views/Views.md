@@ -3,6 +3,14 @@ level: 3
 tags: [architecture]
 sources:
   - frontend/app.js
+  - frontend/navigation.js
+  - frontend/task-lists.js
+  - frontend/calendar.js
+  - frontend/filters.js
+  - frontend/search.js
+  - frontend/activity.js
+  - frontend/matrix.js
+  - frontend/settings.js
   - frontend/review.js
   - frontend/workload.js
   - frontend/index.html

@@ -11,7 +11,7 @@ sources:
 
 | Folder | Covers | Runs with |
 | --- | --- | --- |
-| `tests/unit/` | Markdown parser and storage; quick add, filters and dates in `app.js` | pytest, `node --test tests/unit/*.test.js` |
+| `tests/unit/` | Markdown parser and storage; quick add, filters and dates in the frontend | pytest, `node --test tests/unit/*.test.js` |
 | `tests/integration/` | The API against a real vault and SQLite; Ollama is faked | pytest |
 | `tests/regression/` | One file per fixed issue, `test_issue_NNN_….py` | pytest |
 | `tests/e2e/` | Flows in headless Chromium against a real server, with CDN requests blocked | pytest |
