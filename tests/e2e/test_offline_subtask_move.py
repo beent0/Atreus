@@ -199,7 +199,8 @@ def test_with_the_server_back_a_subtask_of_a_task_still_to_be_moved_stays_under_
     expect(page.locator(WAITING)).to_have_text("1 change needs a decision · 1 waiting")
     show(page, "Garden")
     edit(page, "Fill the can", title="Fill the big can")
-    expect(page.locator("#undo-toast")).to_contain_text("Saved on this device")
+    # By name, as the toast of the move may still be there
+    expect(page.locator("#undo-toast")).to_contain_text("Saved on this device: “Fill the big can”")
     page.evaluate("triggerDeleteTask('Garden', 'can1')")
     expect(page.locator("#undo-toast")).to_contain_text("not sent yet")
     page.get_by_role("button", name="Keep the note's for Water the plants").click()
