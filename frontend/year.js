@@ -14,7 +14,7 @@ function deadlinesByDay(tasks) {
 // ----------------- What is on screen -----------------
 let yearShown = null;
 let yearMonth = null;   // the month open on a phone, 1 to 12
-let yearPlan = null;    // the server's last answer: {year, items, categories}
+let yearPlan = null;    // the server's last answer: {year, items, categories, written}
 let yearFailed = false;
 let yearAsked = 0;      // answers to anything but the last question are dropped
 let yearPick = null;    // the first day tapped, while the last one is awaited
@@ -96,6 +96,12 @@ function yearItems() {
     return yearPlan.items.filter(i => !going.some(g => g.id === i.id && g.year === i.year));
 }
 
+// The days with a logbook entry, up to today: a day to come has no sheet. An older server does not say.
+function writtenDays() {
+    const today = getTodayISO();
+    return new Set(yearPlan?.year === yearShown ? (yearPlan.written || []).filter(day => day <= today) : []);
+}
+
 function categoryColor(name) {
     return yearPlan?.categories.find(c => c.name === name)?.color || 'stone';
 }
@@ -130,8 +136,9 @@ function paintYear() {
     const items = yearItems();
     const shown = items.filter(i => i.kind !== 'oath' && !yearHidden.has(i.category));
     const deadlines = deadlinesByDay(state.tasks);
+    const written = writtenDays();
     const drawing = JSON.stringify([yearShown, yearMonth, yearPick, yearFailed, phone, mondayStart, today, items,
-        yearPlan?.categories, yearPlan?.year, [...yearHidden], [...deadlines].map(([d, t]) => [d, t.map(x => [x.id, x.title])])]);
+        yearPlan?.categories, yearPlan?.year, [...written], [...yearHidden], [...deadlines].map(([d, t]) => [d, t.map(x => [x.id, x.title])])]);
     if (drawing === yearDrawn) return;
     yearDrawn = drawing;
 
@@ -143,7 +150,7 @@ function paintYear() {
     board.className = phone && !yearMonth ? 'year-overview' : 'year-grid';
     if (phone && !yearMonth) {
         for (let month = 1; month <= 12; month++) {
-            board.appendChild(miniMonth(month, mondayStart, shown, deadlines, today));
+            board.appendChild(miniMonth(month, mondayStart, shown, deadlines, written, today));
         }
         return;
     }
@@ -152,7 +159,7 @@ function paintYear() {
         : MONTHS_SHORT.map((label, i) => ({ label, days: monthRow(yearShown, i + 1, mondayStart) }));
     board.classList.toggle('one-month', Boolean(yearMonth));
     board.appendChild(weekdayRow(rows[0].days.length, mondayStart));
-    rows.forEach(({ days, label }) => board.appendChild(dayRow(days, label, shown, deadlines, today)));
+    rows.forEach(({ days, label }) => board.appendChild(dayRow(days, label, shown, deadlines, written, today)));
     growBars(board, `${yearShown}-${yearMonth}`);
 }
 
@@ -249,7 +256,7 @@ function weekdayRow(columns, mondayStart) {
     return row;
 }
 
-function dayRow(days, label, items, deadlines, today) {
+function dayRow(days, label, items, deadlines, written, today) {
     const { bars, more, lanes } = layoutRow(days, items);
     const row = make('div', 'year-row');
     if (label) row.appendChild(make('span', 'year-row-label', label));
@@ -273,9 +280,20 @@ function dayRow(days, label, items, deadlines, today) {
             const mark = make('button', 'year-deadline');
             mark.style.gridColumn = i + 1;
             const names = tasks.map(t => t.title).join(', ');
-            mark.title = `Deadline: ${names}`;
-            mark.setAttribute('aria-label', `Deadline ${formatRange(day, day)}: ${names}`);
-            mark.onclick = () => (tasks.length === 1 ? openEditTaskModal(tasks[0].id) : openYearDays(day, day));
+            // A day is too narrow for two buttons, so with an entry too this one opens the list.
+            const entry = written.has(day);
+            const also = entry ? ', and a logbook entry' : '';
+            mark.classList.toggle('written', entry);
+            mark.title = `Deadline: ${names}${also}`;
+            mark.setAttribute('aria-label', `Deadline ${formatRange(day, day)}: ${names}${also}`);
+            mark.onclick = () => (tasks.length === 1 && !entry ? openEditTaskModal(tasks[0].id) : openYearDays(day, day));
+            cells.appendChild(mark);
+        } else if (written.has(day)) {
+            const mark = make('button', 'year-entry');
+            mark.style.gridColumn = i + 1;
+            mark.title = 'Logbook entry';
+            mark.setAttribute('aria-label', `Logbook entry ${formatRange(day, day)}`);
+            mark.onclick = () => openLogbookDay(day);
             cells.appendChild(mark);
         }
     });
@@ -311,7 +329,7 @@ function dayRow(days, label, items, deadlines, today) {
 }
 
 // A month of the phone's overview: colours only. A tap opens it.
-function miniMonth(month, mondayStart, items, deadlines, today) {
+function miniMonth(month, mondayStart, items, deadlines, written, today) {
     const button = make('button', 'year-mini');
     button.dataset.month = month;
     const grid = make('span', 'year-mini-days');
@@ -325,13 +343,16 @@ function miniMonth(month, mondayStart, items, deadlines, today) {
             cell.classList.toggle('pencilled', item.pencilled);
         }
         cell.classList.toggle('deadline', deadlines.has(day));
+        cell.classList.toggle('written', written.has(day));
         cell.classList.toggle('today', day === today);
         grid.appendChild(cell);
     });
     const spans = items.filter(s => s.first && s.first <= days.at(-1) && s.last >= days[0]).length;
     const due = days.filter(day => deadlines.has(day)).length;
+    const entries = days.filter(day => written.has(day)).length;
     button.setAttribute('aria-label', [MONTHS_LONG[month - 1], countOf(spans, 'span'),
-        `deadlines on ${countOf(due, 'day')}`].join(', '));
+        `deadlines on ${countOf(due, 'day')}`,
+        ...(entries ? [`logbook entries on ${countOf(entries, 'day')}`] : [])].join(', '));
     button.append(make('span', 'year-mini-name', MONTHS_SHORT[month - 1]), grid);
     button.onclick = () => openYearMonth(month);
     return button;
@@ -468,6 +489,8 @@ function openYearDays(first, last) {
         if (day < first || day > last) continue;
         tasks.forEach(task => add(task.title, `deadline ${formatRange(day, day)}`, 'war', () => openEditTaskModal(task.id)));
     }
+    [...writtenDays()].filter(day => first <= day && day <= last)
+        .forEach(day => add('Logbook', `entry ${formatRange(day, day)}`, 'ink', () => openLogbookDay(day)));
     showDialog('year-days-sheet');
     openOverlay('year-days', closeYearDays);
 }

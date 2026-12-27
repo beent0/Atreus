@@ -3304,6 +3304,7 @@ body {
 [data-color="moss"] { --cat: var(--cat-moss); }
 [data-color="stone"] { --cat: var(--cat-stone); }
 [data-color="war"] { --cat: var(--war); }
+[data-color="ink"] { --cat: var(--text-primary); }
 
 #view-year.active {
     display: flex;
@@ -3480,6 +3481,20 @@ body {
     height: 24px;
     background: linear-gradient(225deg, var(--war-text) 7px, transparent 7.5px);
 }
+/* A stroke of ink under the number: a line, where a deadline is a corner. */
+.year-entry { position: relative; grid-row: 1; height: 24px; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.year-entry::after, .year-deadline.written::after, .year-mini-days .written::after {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    width: 12px;
+    height: 2px;
+    translate: -50%;
+    background: var(--text-primary);
+}
+.year-entry:hover::after { height: 4px; }
+.year-deadline.written { max-width: none; }
 
 .year-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .year-mini {
@@ -3496,6 +3511,8 @@ body {
 .year-mini-name { font: 400 15px var(--font-heading); text-align: left; }
 .year-mini-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .year-mini-days span { position: relative; aspect-ratio: 1; background: var(--cat, var(--border-color)); border-radius: 4px; }
+.year-mini-days .written::after { width: 8px; }
+.year-mini-days [data-color].written:not(.pencilled)::after { background: var(--bg-app); }
 .year-mini-days .pencilled { background: none; border: 1px solid var(--cat); }
 .year-mini-days .today { outline: 2px solid var(--accent); }
 .year-mini-days .deadline { background-image: linear-gradient(225deg, var(--war-text) 50%, transparent 50%); }
@@ -3561,6 +3578,7 @@ body {
     .one-month .year-day-number { font-size: 14px; line-height: 26px; }
     .one-month .year-bar { height: 34px; font-size: 13px; }
     .year-hint .btn { min-height: 44px; }
+    .one-month .year-entry { height: 26px; }
     .one-month .year-deadline { max-width: none; height: 26px; background: linear-gradient(225deg, var(--war-text) 9px, transparent 9.5px); }
 }
 

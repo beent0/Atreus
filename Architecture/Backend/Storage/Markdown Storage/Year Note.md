@@ -38,7 +38,7 @@ sources:
 ## Routes
 | Route | Does |
 | --- | --- |
-| `GET /api/year/{year}` | `items` and `categories` |
+| `GET /api/year/{year}` | `items`, `categories`, and `written`: the days of that year with a logbook entry ([[Logbook Note]]) |
 | `POST /api/year/items` | Adds one, or changes the one with `id` in the note of `year`. A new one may bring `new_id`: sent again after a lost answer, it changes what the first try saved |
 | `DELETE /api/year/{year}/items/{id}` | Deletes one |
 | `PUT /api/year/categories` | Replaces the list |

@@ -31,7 +31,7 @@ What is typed is kept in `localStorage.atreus_logbook_drafts` by day, with the t
 
 All windows on a device share the drafts, one for each day. A window never replaces a draft that another has left since (`keepTyped`), and a save deletes only the draft it was made from. When what is typed could not be kept, because of another window's draft or full storage, closing the sheet, turning the page and closing the window ask first.
 
-While a save runs, the fields, Discard, the arrows and closing do nothing. Closing returns the focus to the line. A lesson written close under the text stays there (`gap` in `splitEntry`).
+While a save runs, the fields, Discard, the arrows and closing do nothing. Closing returns the focus to the line, or in the Year to the day's mark, and there asks for the marks again. The Year opens the sheet too ([[Year]]). A lesson written close under the text stays there (`gap` in `splitEntry`).
 
 If the entry was changed elsewhere (409), the app asks before saving over it; a refusal keeps the draft. Saving an emptied entry asks, then removes it.
 

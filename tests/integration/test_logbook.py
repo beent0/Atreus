@@ -233,3 +233,23 @@ def test_the_assistant_does_not_read_it(write):
     from backend.routes import assistant
     write("Something private", date.today().isoformat())
     assert "Something private" not in assistant.build_assistant_system_prompt()
+
+
+def written(client, year=2025):
+    response = client.get(f"/api/year/{year}")
+    assert response.status_code == 200, response.text
+    return response.json()["written"]
+
+
+def test_the_year_says_which_days_have_an_entry(client, write, note):
+    assert written(client) == []
+    note.write_text("## 2025-12-24\nLast\n\n## 2025-12-20\nFirst\n\n## 2025-12-21\n\n## Ideas\nmine\n\n## 2024-01-01\nstray\n")
+    assert written(client) == ["2025-12-20", "2025-12-24"]
+    write("", "2025-12-24", was="Last")
+    assert written(client) == ["2025-12-20"]
+    assert written(client, 2024) == []
+
+
+def test_a_logbook_that_cannot_be_read_does_not_take_the_year_with_it(client, note):
+    note.write_bytes(b"## 2025-12-20\n\xff\xfe\n")
+    assert written(client) == []

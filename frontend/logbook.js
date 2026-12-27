@@ -297,7 +297,8 @@ function closeLogbook() {
     hideDialog('logbook-modal');
     closeOverlay('logbook');
     drawLogbook();
-    document.getElementById('logbook-line').focus();
+    if (state.activeView === 'year') refreshYear(); // its mark may be new or gone
+    else document.getElementById('logbook-line').focus();
 }
 
 // Asks only when what is typed could not be kept as a draft.
