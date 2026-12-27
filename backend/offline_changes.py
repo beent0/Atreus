@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 from backend import task_service, vault_parser
 from backend.activity_db import applied_change, get_setting, log_action, record_change
 from backend.note import one_line, read_task_line, section_name, task_line
-from backend.vault_parser import block_id, one_writer
+from backend.vault_parser import block_id, one_writer, stays_in_place
 
 # The fields that tell whether a task with the same ID is the one being added.
 TYPED = ("title", "labels", "priority", "due_date", "due_time", "deadline", "recurring", "duration")
@@ -28,8 +28,8 @@ class Ask(Exception):
 
     def __init__(self, state: str, reason: str, theirs: Dict[str, Any] = None):
         super().__init__(reason)
-        self.state = state  # "completed", "reopened", "moved" or "gone"
-        self.theirs = theirs  # what the note says, of a task that "moved"
+        self.state = state  # "completed", "reopened", "gone", "moved" (its date) or "elsewhere"
+        self.theirs = theirs  # what the note says, of a task that "moved" or is "elsewhere"
 
 
 def _typed(task: Dict[str, Any]):
@@ -238,3 +238,95 @@ def set_completed(change_id: str, ref: Dict[str, str], base: Dict[str, Any], com
     result = {"task": saved or _find(task_id, project), "archived": not saved, "next_due": next_due}
     record_change(change_id, "done", result)
     return result
+
+
+@one_writer
+def add_subtask(change_id: str, ref: Dict[str, str], parent_id: str, base: Dict[str, Any],
+                values: Dict[str, Any]) -> Dict[str, Any]:
+    """Adds a task under another, once however often it is sent. `base` is the parent as the device
+    saw it. Returns it, with the ID it has. A parent that is gone or completed raises Ask."""
+    before, project = applied_change(change_id), ref["project"]
+    if before:
+        state, result = before
+        arrived = result if state == "done" else _in_note(result["id"], project)
+        if arrived:
+            if state != "done":
+                record_change(change_id, "done", arrived)
+            return arrived
+    # Sent by the form first, with no answer: that one is it, unless something was typed since.
+    arrived = _find(ref["id"], project)
+    if arrived and block_id(arrived["parent_id"] or "") == parent_id and _typed(arrived) == _typed({**values, "id": ref["id"]}):
+        record_change(change_id, "done", arrived)
+        return arrived
+    parent = _in_note(parent_id, project)
+    if not parent:
+        raise Ask("gone", f"the task it goes under, “{base['title']}”: {_where_it_went(parent_id, project, base['title'])}")
+    if parent["completed"]:
+        raise Ask("completed", f"the task it goes under, “{base['title']}”, was completed meanwhile")
+    note = vault_parser.read_note(vault_parser.project_file(project))
+    task_id = note.unused_id(ref["id"])
+    record_change(change_id, "started", {"id": task_id})
+    task_service.add_subtask(project, parent_id, {**values, "id": task_id, "project": project})
+    added = _in_note(task_id, project)
+    record_change(change_id, "done", added)
+    return added
+
+
+def _ids_under(task_id: str, project: str) -> List[str]:
+    """The task's ID and those of all its subtasks, in the note's order."""
+    ids = [task_id]
+    for task in vault_parser.get_all_tasks():
+        if task["project"] == project and block_id(task["parent_id"] or "") in ids:
+            ids.append(block_id(task["id"]))
+    return ids
+
+
+def _top_level(project: str) -> List[Dict[str, Any]]:
+    return [t for t in vault_parser.get_all_tasks() if t["project"] == project and not t["parent_id"]]
+
+
+@one_writer
+def move(change_id: str, ref: Dict[str, str], base: Dict[str, Any], to: Dict[str, str]) -> Dict[str, Any]:
+    """Moves a task, with its subtasks, to a project and section, once however often it is sent.
+    Returns {"task": as it is now, "ids": the ID each of them had: the one it has}, as the other
+    note may use some. One that is there already is left alone. One that is gone, completed or in
+    another section than `base` saw raises Ask."""
+    task_id, project = block_id(ref["id"]), ref["project"]
+
+    def done(moved: Dict[str, Any], old_ids: List[str]):
+        new_ids = _ids_under(block_id(moved["id"]), to["project"])
+        # A copy without its mark, so that the ID is as the note has it
+        result = {"task": {**moved, "id": new_ids[0]}, "ids": dict(zip(old_ids, new_ids))}
+        record_change(change_id, "done", result)
+        return result
+
+    before = applied_change(change_id)
+    if before:
+        state, result = before
+        if state == "done":
+            return result
+        for task in _top_level(to["project"]):  # stopped halfway: the notes may have been written
+            if task["title"] == result["title"] and block_id(task["id"]) not in result["there"]:
+                return done(task, result["old_ids"])
+    saved = _in_note(task_id, project)
+    if not saved:
+        there = _in_note(task_id, to["project"])  # the title says that it is this task
+        if there and there["title"] == base["title"] and stays_in_place(there["section"], to["section"]):
+            return done(there, _ids_under(task_id, to["project"]))
+        raise Ask("gone", _where_it_went(task_id, project, base["title"]))
+    if saved["completed"] != base["completed"]:
+        state = "completed" if saved["completed"] else "reopened"
+        raise Ask(state, f"it was {state} meanwhile")
+    old_ids = _ids_under(task_id, project)
+    if project == to["project"] and stays_in_place(saved["section"], to["section"]):
+        return done(saved, old_ids)
+    if not stays_in_place(saved["section"], base["section"]):
+        raise Ask("elsewhere", f"it was moved to the section “{saved['section']}” meanwhile",
+                  {"section": saved["section"]})
+    _note(to["project"], to["section"])
+    if project != to["project"]:
+        # Within one note a move cut off is found done, or is made again
+        record_change(change_id, "started", {"title": saved["title"], "old_ids": old_ids,
+                                             "there": [block_id(t["id"]) for t in _top_level(to["project"])]})
+    moved, _ = task_service.save({**saved, "id": task_id, **to}, loaded_from=project)
+    return done(_in_note(block_id(moved["id"]), to["project"]), old_ids)
