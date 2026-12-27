@@ -13,6 +13,7 @@ sources:
   - frontend/settings.js
   - frontend/review.js
   - frontend/workload.js
+  - frontend/battery.js
   - frontend/index.html
   - frontend/focus-timer.js
 ---
@@ -100,11 +101,12 @@ The task, project and template forms, and the Year's span, categories and plan f
 ## Today header
 On Today the main header takes the `signature` class (`renderDayStatus`): aurora, gold ridge, the date with "N of M done", and a band that spells the status in Elder Futhark (`toRunes`, hidden from screen readers) over the same words in English (`statusPhrase`): "six tasks left", "one task left", "the day is won" or "the day is clear". Other views keep the compact header, with the same aurora and a thin gold ridge along its bottom edge. `th` and `ng` are one rune each.
 
-- Open tasks are those due today or overdue. Done tasks are those completed today: archived ones counted by `GET /api/stats`, the rest from `state.tasks` (`todayProgress`).
+- Open tasks are those due today or overdue and not waiting on others. Done tasks are those completed today: archived ones counted by `GET /api/stats`, the rest from `state.tasks` (`todayProgress`).
 - It folds to the compact height once a long list is scrolled, and unfolds at the top. Screens 700px high or less get a shorter one without the ridge.
 
 Selection and ordering rules: [[View Rules]]
 Planning a year: [[Year]]
+The battery at the top of Today: [[View Rules#Battery]]
 The line under Today: [[Logbook]]
 
 Related: [[Task and Project Routes]], [[Settings and Activity]]

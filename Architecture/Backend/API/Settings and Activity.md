@@ -15,15 +15,16 @@ sources:
 | --- | --- |
 | `GET, POST /api/settings` | Read, save settings |
 | `POST /api/settings/daily-limits` | Saves `{weekday_limit, weekend_limit}`, Workload's two limits in minutes (0 to 1440, 240 at first). `GET /api/settings` returns them; saving the other settings leaves them |
+| `POST /api/settings/battery` | Saves `{date, level}`: how the user feels on that day, 0 to 100 in tens, or `null` to clear it ([[View Rules#Battery]]). `GET /api/settings` returns the last one as `battery`, `null` at first |
 | `GET, POST, DELETE /api/filters` | Saved filters as `{name, query}`, sorted by name and kept in the settings table; `POST` replaces one of the same name, `DELETE ?name=` removes one. Each answers with the list |
-| `GET /api/stats?today=` | `completed_count`: the number of archived tasks; `completed_today`: those completed on `today` (the server's date if not sent), for the Today header ([[Views]]) |
+| `GET /api/stats?today=` | `completed_count`: the number of archived tasks; `completed_today`: those completed on `today` (the server's date if not sent), for the Today header ([[Views]]); `done_today`: those tasks' title, project, priority, labels, `duration` and `spent`, for the battery |
 | `GET /api/activity` | Latest 50 actions |
 
 ## Activity log
 Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchived`, `project_created`, `project_deleted`, `section_created`, `section_renamed`, `section_deleted`, `backup_created`, `backup_restored`, `template_exported` and `template_imported`. The app words each one in `describeActivity`; one it does not know is shown by its name.
 
 ## Settings
-`obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `weekday_limit`, `weekend_limit`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
+`obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `weekday_limit`, `weekend_limit`, `battery`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
 
 `year_categories` and `calendar_feed_token` are stored beside them but have their own routes ([[Year Note#Categories]], [[Calendar Feed]]).
 

@@ -16,6 +16,14 @@ _Avoid_: Time block, duration slot
 The estimated time a day can hold before Workload shows it as too full. Weekdays and weekends have one each.
 _Avoid_: Capacity, budget
 
+**Battery**:
+How the user feels on one day, from 0 to 100%. It sets how much of the daily limit is expected of them that day.
+_Avoid_: Energy score, capacity; tasks have none
+
+**Waiting on others**:
+An open task whose part for the user is done, and that someone else still has to finish or deliver. Marked with the label `not-dependent`.
+_Avoid_: Blocked, delegated; not a waiting change
+
 **Stored copy**:
 The open tasks as the server last sent them, kept on one device for when the server cannot be reached. It is only shown: nothing is changed from it.
 _Avoid_: Cache, offline data; it is not a backup

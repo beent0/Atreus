@@ -11,11 +11,12 @@ sources:
   - frontend/changes.js
   - frontend/task-menu.js
   - frontend/workload.js
+  - frontend/battery.js
 ---
 
 # View rules
 
-- **Today**: incomplete tasks due today or earlier. With anything overdue the list splits into Overdue (in the chosen sort order) and Today; today's tasks run by the time set (`timeOfDay`), those without one last. A row due today does not repeat the date. Overdue's "Move all to today" changes the due date of each and can be undone. The two groups are not drop targets.
+- **Today**: incomplete tasks due today or earlier, except those waiting on others, which have their own group ([[#Battery]]). With anything overdue the list splits into Overdue (in the chosen sort order) and Today; today's tasks run by the time set (`timeOfDay`), those without one last. A row due today does not repeat the date. Overdue's "Move all to today" changes the due date of each and can be undone. The two groups are not drop targets.
 - **Time estimates** (`durationTag`, `durationMinutes`): rows, and the archive's, show what the line says, except a parent, which shows its total only ([[#Parents and subtasks]]). Sums add what reads as hours and minutes and leave out the rest. Today's header says what is left as "planned", at the end of the title's row and not in the subtitle (`#day-planned`; hidden when the header folds): open tasks that [[#Workload]] counts on today or earlier (`plannedDay`), so also a subtask without a date under such a parent, or a task with only a deadline, which the list does not show. A parent gives only what its subtasks leave. Nothing is blocked out in time. The form takes `30m`, `2h` or `1h30m`, or one tap on 15m, 30m, 1h or 2h; a value left as it was is not checked.
 - **List sorting** (`task_sort_order`): `priority_then_due` (default), `due_then_priority`, `project_then_priority`. In the Inbox and in projects a subtask follows its parent, one step deeper (28px, and 8px from the fourth level on), and is sorted among its siblings (`nestSubtasks`). Other lists are flat, as is a subtask whose parent is not listed.
 - **Priority Matrix**: important means priority 1 or 2. Urgent means labelled `urgent`, or due today or earlier and not labelled `not-urgent`.
@@ -36,6 +37,14 @@ Today and the 13 days after it, one bar each (`planWorkload`, `frontend/workload
 - With `carry_over_overdue` (the setting "Overdue Tasks in Workload") overdue tasks count under today; without it they are not shown. Today and its badge always include them.
 - A task without an estimate counts as 30m, marked `~` as a guess, with one-tap 15m, 30m, 1h and 2h beside it.
 - The move button offers the other day with the most room under its limit (`lightestDay`), never one past the deadline of the task or of a task above it. Today is offered only when no later day can be. Pick a date opens the Reschedule sheet, which has no such bound. Moves and estimates are [[#Changes with Undo]].
+
+## Battery
+How the user feels today, 0 to 100% in steps of 10, set with the slider at the top of Today (`frontend/battery.js`). It is stored on the server with its day ([[Settings and Activity]]), so it counts for that day only, on every device. Until it is set, Today only asks. It cannot be changed offline, and an older server shows none.
+
+- The day holds its Workload limit times the level: 4h at 50% is 2h. Against that count the open tasks planned today or earlier, and what was completed today (`minutesDone`), so ticking a task does not fill the battery up again. A task without an estimate is 30m.
+- **You could also do**: with room left, up to five tasks of a later day or none that fit together, the nearest day first (`planBattery`). A parent is left out, as it is done through its subtasks, and so is a repeating task. Nothing is moved: no date changes.
+- With too much planned it says by how much, and names the least important that have no hard deadline today, their parents' included. Nothing is hidden or moved.
+- **Waiting on others**: open tasks with the label `not-dependent` (`waitsOnOthers`), on whatever day, the nearest first. The user's part is done and someone else finishes it. Such a task takes no time in Today or [[#Workload]], is not counted as left today, and is never suggested. From the day before its due date or deadline it says "Ask about it". Its subtasks do not wait with it.
 
 ## Parents and subtasks
 A parent's estimate is the whole job (`timeOfTasks`).
