@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=75">
+    <link rel="stylesheet" href="styles.css?v=76">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -222,6 +222,13 @@
                 <div class="view-content active" id="view-tasks">
                     <!-- Today only (battery.js) -->
                     <div class="battery" id="battery" role="group" aria-label="Battery" hidden>
+                        <!-- A phone only, once it is set -->
+                        <button type="button" class="battery-toggle" id="battery-toggle" aria-expanded="false" aria-controls="battery-body" hidden>
+                            <span>My battery</span>
+                            <span id="battery-short"></span>
+                            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <div id="battery-body">
                         <div class="battery-line">
                             <label for="battery-level">My battery</label>
                             <input type="range" id="battery-level" min="0" max="100" step="10" value="100" aria-describedby="battery-words">
@@ -229,6 +236,8 @@
                             <button type="button" class="btn-icon" id="battery-clear" aria-label="Clear today's battery" title="Clear" hidden><i class="fa-solid fa-xmark"></i></button>
                         </div>
                         <p id="battery-words"></p>
+                        <div class="battery-wait" id="battery-wait" hidden></div>
+                        </div>
                     </div>
                     <div class="tasks-container" id="tasks-list-content">
                         <!-- Loaded dynamically via JS -->
@@ -359,7 +368,7 @@
                         <!-- Stats Header Row -->
                         <div class="archive-header-row" style="margin-bottom:20px;">
                             <div class="card stat-mini-card" style="display:flex; flex-direction:column; align-items:center; padding:16px; max-width: 320px; margin: 0 auto;">
-                                <h3 id="archive-total-count" style="font-size:28px; font-weight:700; color:var(--accent); margin:0;">0</h3>
+                                <h3 id="archive-total-count" style="font-size:30px; font-weight:700; color:var(--accent); margin:0;">0</h3>
                                 <p style="color:var(--text-secondary); margin:4px 0 0 0; font-size:13px;">Total Completed & Archived Tasks</p>
                             </div>
                         </div>
@@ -1135,12 +1144,12 @@
     <script src="unsent.js?v=1"></script>
     <script src="quick-add.js?v=1"></script>
     <script src="navigation.js?v=2"></script>
-    <script src="task-lists.js?v=3"></script>
+    <script src="task-lists.js?v=4"></script>
     <script src="calendar.js?v=1"></script>
-    <script src="filters.js?v=1"></script>
+    <script src="filters.js?v=2"></script>
     <script src="search.js?v=1"></script>
-    <script src="activity.js?v=1"></script>
-    <script src="matrix.js?v=1"></script>
+    <script src="activity.js?v=2"></script>
+    <script src="matrix.js?v=2"></script>
     <script src="changes.js?v=1"></script>
     <script src="forms.js?v=1"></script>
     <script src="settings.js?v=1"></script>
@@ -1156,7 +1165,7 @@
     <script src="logbook.js?v=5"></script>
     <script src="review.js?v=4"></script>
     <script src="workload.js?v=4"></script>
-    <script src="battery.js?v=2"></script>
+    <script src="battery.js?v=3"></script>
     <script src="versions.js?v=2"></script>
     <script src="older-lines.js?v=1"></script>
     <script src="calendar-feed.js?v=1"></script>

@@ -81,7 +81,7 @@ function renderLabelsCloud() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'cloud-tag';
-        btn.innerHTML = `<i class="fa-solid fa-at"></i> ${escapeHtml(t)} <span class="badge" style="background:rgba(0,0,0,0.2); border:none; margin-left:6px;">${tags[t]}</span>`;
+        btn.innerHTML = `<i class="fa-solid fa-at"></i> ${escapeHtml(t)} <span class="badge" style="background:var(--well); border:none; margin-left:6px;">${tags[t]}</span>`;
         btn.onclick = () => {
             // Apply tag filter in text box
             document.getElementById('filter-query-input').value = `@${t}`;

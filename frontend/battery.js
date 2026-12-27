@@ -8,6 +8,10 @@ const MOST_NAMED = 3;
 // Only the task with the label waits: its subtasks may still be the user's own.
 const waitsOnOthers = task => (task.labels || []).some(label => label.toLowerCase() === WAITING_LABEL);
 
+// Beside a task in the lists that have no group for these.
+const othersTag = task => waitsOnOthers(task)
+    ? '<span class="task-tag others-tag"><i class="fa-solid fa-user-clock"></i> Waiting on others</span>' : '';
+
 const dueOrDeadline = task => [task.due_date, deadlineDate(task)].filter(Boolean).sort()[0] || null;
 
 // The level set for `today`, or null. Yesterday's says nothing about today.
@@ -64,6 +68,8 @@ function planBattery(tasks, { today, has, done = 0 }) {
 // ----------------- In Today -----------------
 let batteryDraft; // the level under the finger, or on its way to the server; undefined when neither
 
+let batteryOpen = false; // on a phone a battery that is set is one line until it is pressed
+
 const batteryLevel = () => batteryDraft !== undefined ? batteryDraft : levelOn(state.settings?.battery, getTodayISO());
 
 function batteryPlan() {
@@ -76,16 +82,28 @@ function batteryPlan() {
     return { level, has, done, ...planBattery(tasks, { today, has, done }) };
 }
 
+const roomWords = ({ room }) => !room ? 'Just right'
+    : room > 0 ? `Room for ${formatDuration(room)} more` : `${formatDuration(-room)} too much`;
+
 function batteryWords(plan) {
     if (!plan) return 'How do you feel today? Slide it, and Today shows what fits.';
-    const time = `${plan.guessed ? 'about ' : ''}${formatDuration(plan.minutes)} planned`
+    return `${roomWords(plan)}: ${plan.guessed ? 'about ' : ''}${formatDuration(plan.minutes)} planned`
         + `${plan.done ? `, ${formatDuration(plan.done)} done` : ''}, ${formatDuration(plan.has)} in you.`;
-    if (!plan.room) return `Just right: ${time}`;
-    if (plan.room > 0) return `Room for ${formatDuration(plan.room)} more: ${time}`;
-    const named = plan.canWait.slice(0, MOST_NAMED).map(task => `\u201c${task.title}\u201d`);
-    const more = plan.canWait.length - named.length;
-    return `${formatDuration(-plan.room)} too much: ${time}`
-        + (named.length ? ` Could wait: ${named.join(', ')}${more ? ` and ${more} more` : ''}.` : '');
+}
+
+// The tasks that could wait, each opening Reschedule. Rebuilt only on change, to keep the focus.
+function drawCanWait(tasks) {
+    const box = document.getElementById('battery-wait');
+    const named = tasks.slice(0, MOST_NAMED);
+    box.hidden = !named.length;
+    const shown = JSON.stringify([named.map(t => [t.id, t.title]), tasks.length]);
+    if (box.dataset.shown === shown) return;
+    box.dataset.shown = shown;
+    const more = tasks.length - named.length;
+    box.replaceChildren(buildElement('span', '', 'Could wait:'),
+        ...named.map(task => actionButton('wl-chip', 'reschedule', task.title, `${task.title}, reschedule`,
+            () => openRescheduleSheet(task.id))),
+        ...(more ? [buildElement('span', '', `and ${more} more`)] : []));
 }
 
 // An older server does not know the battery, and nothing can be stored while it is away. Returns
@@ -97,7 +115,10 @@ function drawBattery() {
     const plan = box.hidden ? null : batteryPlan();
     // The header's sum leaves out what has no estimate; two totals side by side would disagree.
     document.getElementById('day-planned').hidden = plan !== null;
-    if (box.hidden) return null;
+    if (box.hidden) {
+        batteryOpen = false;
+        return null;
+    }
     const level = batteryLevel();
     const slider = document.getElementById('battery-level');
     if (Number(slider.value) !== (level ?? 100)) slider.value = level ?? 100;
@@ -109,6 +130,13 @@ function drawBattery() {
     document.getElementById('battery-value').textContent = level === null ? '' : `${level}%`;
     document.getElementById('battery-clear').hidden = level === null || state.offline;
     sayIn('battery-words', batteryWords(plan));
+    drawCanWait(plan?.canWait || []);
+    const toggle = document.getElementById('battery-toggle');
+    toggle.hidden = !plan;
+    toggle.setAttribute('aria-expanded', batteryOpen);
+    sayIn('battery-short', !plan ? '' : batteryOpen ? `${level}%` : `${level}% \u00b7 ${roomWords(plan)}`);
+    box.classList.toggle('set', plan !== null);
+    box.classList.toggle('open', batteryOpen);
     return plan;
 }
 
@@ -132,8 +160,7 @@ function drawAroundToday(plan) {
     group('could-do', 'You could also do', plan?.suggested || [], task => taskRow(task));
     group('waiting', 'Waiting on others', waitingTasks(), task => {
         const row = taskRow(task);
-        // The group's title says it already.
-        [...row.querySelectorAll('.task-tag')].find(tag => tag.textContent.trim().toLowerCase() === WAITING_LABEL)?.remove();
+        row.querySelector('.others-tag')?.remove(); // the group's title says it already
         const day = dueOrDeadline(task);
         if (day && day <= getTomorrowISO()) {
             const when = day < getTodayISO() ? 'late' : day === getTodayISO() ? 'due today' : 'due tomorrow';
@@ -168,6 +195,10 @@ function setBattery(level) {
 }
 
 function setupBattery() {
+    document.getElementById('battery-toggle').onclick = () => {
+        batteryOpen = !batteryOpen;
+        drawBattery();
+    };
     const slider = document.getElementById('battery-level');
     // A finger that scrolls the page from here moves the slider before the browser knows better.
     let scrolling = false;
@@ -180,6 +211,7 @@ function setupBattery() {
     };
     slider.oninput = () => {
         if (scrolling) return;
+        batteryOpen = true; // not folded away under the finger
         batteryDraft = Number(slider.value);
         drawBattery();
     };
@@ -188,7 +220,11 @@ function setupBattery() {
         else setBattery(Number(slider.value));
     };
     // Not set, it stands at 100, and choosing that is no change.
-    const choose = () => { if (batteryLevel() === null) setBattery(Number(slider.value)); };
+    const choose = () => {
+        if (batteryLevel() !== null) return;
+        batteryOpen = true;
+        setBattery(Number(slider.value));
+    };
     slider.onclick = choose;
     slider.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') choose(); };
     document.getElementById('battery-clear').onclick = () => {

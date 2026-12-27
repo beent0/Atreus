@@ -64,7 +64,8 @@ def test_a_low_day_says_what_could_wait_and_other_devices_see_it(open_page, serv
     slide(page, 50)
     # One total, not the header's beside it, which leaves out what has no estimate.
     expect(page.locator("#day-planned")).to_be_hidden()
-    expect(page.locator("#battery-words")).to_contain_text("1h too much: 3h planned, 2h in you. Could wait: ")
+    expect(page.locator("#battery-words")).to_contain_text("1h too much: 3h planned, 2h in you.")
+    expect(page.locator("#battery-wait button")).to_have_text(["Report"])
     expect(row(page, "Report")).to_be_visible()
     expect(row(page, "Tidy up")).to_be_visible()
     expect(group(page, "could-do")).to_have_count(0)
@@ -72,8 +73,12 @@ def test_a_low_day_says_what_could_wait_and_other_devices_see_it(open_page, serv
 
     phone = open_page(now=NOW, ready="Report", **PHONE)
     phone.evaluate("switchView('today')")
-    expect(phone.locator("#battery-value")).to_have_text("50%")
     assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # One line on a phone, and the slider behind it.
+    expect(phone.locator("#battery-short")).to_have_text("50% · 1h too much")
+    expect(phone.locator("#battery-level")).to_be_hidden()
+    assert phone.locator("#battery").bounding_box()["height"] <= 52
+    phone.locator("#battery-toggle").click()
     phone.locator("#battery-clear").click()
     expect(page.locator("#battery-words")).to_contain_text("How do you feel today?")
     assert (server.vault / "Inbox.md").read_text() == note
@@ -114,3 +119,23 @@ def test_a_scroll_that_starts_on_the_battery_does_not_set_it(open_page, server):
     page.wait_for_timeout(300)
     drag(60, 0)
     expect(page.locator("#battery-value")).to_have_text(re.compile(r"[1-9]0%"))
+
+
+def test_a_task_that_could_wait_opens_reschedule(open_page, server):
+    page = opened(open_page, server, "today", TASKS)
+    slide(page, 50)
+    page.locator("#battery-wait button").click()
+    expect(page.locator("#reschedule-task-title")).to_have_text("Report")
+    page.locator('#reschedule-sheet [data-date-choice="tomorrow"]').click()
+    expect(page.locator("#battery-words")).to_contain_text("Room for 1h more")
+    expect(page.locator("#battery-wait")).to_be_hidden()
+
+
+def test_a_waiting_task_says_so_in_other_views(open_page, server):
+    page = opened(open_page, server, "inbox", TASKS)
+    expect(row(page, "Invoice").locator(".others-tag")).to_have_text(re.compile("Waiting on others"))
+    expect(row(page, "Invoice")).not_to_contain_text("not-dependent")
+    expect(row(page, "Report").locator(".others-tag")).to_have_count(0)
+    for view in ("upcoming", "matrix"):
+        page.evaluate("view => switchView(view)", view)
+        expect(page.locator(f"#view-{view} [data-task-id='invoic'] .others-tag")).to_be_visible()
