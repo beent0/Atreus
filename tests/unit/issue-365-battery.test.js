@@ -28,9 +28,11 @@ test('a subtask due later is suggested, and its parent and repeating tasks are n
 test('too full, it names the least important that have no hard deadline today', () => {
     const { room, canWait, suggested } = plan([now('top', { priority: 1, duration: '1h' }),
         now('exam', { deadline: `${today} 23:59`, duration: '1h' }), now('tidy', { duration: '30m' }),
+        now('swim', { due_time: '19:30', duration: '30m' }), task('bill', { due_date: '2026-03-02', duration: '30m' }),
         now('call', { priority: 3, duration: '30m' }), task('later', { duration: '15m' })], 120);
-    assert.equal(room, -60);
-    assert.deepEqual(ids(canWait), ['tidy', 'call']);
+    assert.equal(room, -120);
+    // Not what has a set time, and what is late already comes last.
+    assert.deepEqual(ids(canWait), ['tidy', 'call', 'bill']);
     assert.deepEqual(ids(suggested), []);
 });
 

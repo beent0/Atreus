@@ -29,7 +29,8 @@ function minutesDone(tasks, archived, today) {
 function planBattery(tasks, { today, has, done = 0 }) {
     const time = timeOfTasks(tasks, GUESS_MINUTES);
     const entries = tasks.filter(t => !t.completed && !waitsOnOthers(t))
-        .map(task => ({ task, day: plannedDay(task, tasks), minutes: time.left(task) }));
+        .map(task => ({ task, day: plannedDay(task, tasks), minutes: time.left(task),
+            guess: !time.isParent(task) && !durationMinutes(task.duration) }));
     const planned = entries.filter(e => e.day && e.day <= today);
     const minutes = planned.reduce((sum, e) => sum + e.minutes, 0);
     const room = has - done - minutes;
@@ -37,9 +38,11 @@ function planBattery(tasks, { today, has, done = 0 }) {
     const canWait = [];
     let excess = -room;
     const pressing = task => lineage(task, tasks).map(deadlineDate).some(day => day && day <= today);
-    for (const { task, minutes: length } of planned.toSorted((a, b) => b.task.priority - a.task.priority)) {
+    // What is late has waited already, so it comes last. A set time is an appointment.
+    const byNeed = planned.toSorted((a, b) => (a.day < today) - (b.day < today) || b.task.priority - a.task.priority);
+    for (const { task, minutes: length } of byNeed) {
         if (excess <= 0) break;
-        if (!length || pressing(task)) continue;
+        if (!length || task.priority === 1 || task.due_time || pressing(task)) continue;
         canWait.push(task);
         excess -= length;
     }
@@ -55,7 +58,7 @@ function planBattery(tasks, { today, has, done = 0 }) {
         suggested.push(task);
         left -= length;
     }
-    return { minutes, room, canWait, suggested };
+    return { minutes, room, canWait, suggested, guessed: planned.some(e => e.guess) };
 }
 
 // ----------------- In Today -----------------
@@ -75,22 +78,26 @@ function batteryPlan() {
 
 function batteryWords(plan) {
     if (!plan) return 'How do you feel today? Slide it, and Today shows what fits.';
-    const time = `${formatDuration(plan.has)} in you: ${formatDuration(plan.minutes)} planned`
-        + (plan.done ? `, ${formatDuration(plan.done)} done` : '');
-    if (plan.room >= 0) return `${time}. ${plan.room ? `Room for ${formatDuration(plan.room)} more.` : 'Just right.'}`;
+    const time = `${plan.guessed ? 'about ' : ''}${formatDuration(plan.minutes)} planned`
+        + `${plan.done ? `, ${formatDuration(plan.done)} done` : ''}, ${formatDuration(plan.has)} in you.`;
+    if (!plan.room) return `Just right: ${time}`;
+    if (plan.room > 0) return `Room for ${formatDuration(plan.room)} more: ${time}`;
     const named = plan.canWait.slice(0, MOST_NAMED).map(task => `\u201c${task.title}\u201d`);
     const more = plan.canWait.length - named.length;
-    return `${time}. That is ${formatDuration(-plan.room)} more than you have in you.`
+    return `${formatDuration(-plan.room)} too much: ${time}`
         + (named.length ? ` Could wait: ${named.join(', ')}${more ? ` and ${more} more` : ''}.` : '');
 }
 
-// An older server does not know the battery, and nothing can be stored while it is away.
+// An older server does not know the battery, and nothing can be stored while it is away. Returns
+// the plan, or null.
 function drawBattery() {
     const box = document.getElementById('battery');
     box.hidden = state.activeProject || state.activeView !== 'today' || !state.settingsLoaded
-        || state.settings.battery === undefined;
+        || state.settings.battery === undefined || (state.offline && batteryLevel() === null);
+    const plan = box.hidden ? null : batteryPlan();
+    // The header's sum leaves out what has no estimate; two totals side by side would disagree.
+    document.getElementById('day-planned').hidden = plan !== null;
     if (box.hidden) return null;
-    const plan = batteryPlan();
     const level = batteryLevel();
     const slider = document.getElementById('battery-level');
     if (Number(slider.value) !== (level ?? 100)) slider.value = level ?? 100;
@@ -109,9 +116,8 @@ const waitingTasks = () => state.tasks.filter(t => !t.completed && waitsOnOthers
     .sort((a, b) => (dueOrDeadline(a) || '9999').localeCompare(dueOrDeadline(b) || '9999'));
 
 // The tasks under Today's own: what could be done early, and what waits on others.
-function drawAroundToday() {
+function drawAroundToday(plan) {
     const flow = document.getElementById('tasks-list-content');
-    const plan = drawBattery();
     const group = (name, title, tasks, rowOf) => {
         if (!tasks.length) return;
         const block = buildElement('div', 'section-block');
@@ -126,9 +132,10 @@ function drawAroundToday() {
     group('could-do', 'You could also do', plan?.suggested || [], task => taskRow(task));
     group('waiting', 'Waiting on others', waitingTasks(), task => {
         const row = taskRow(task);
+        // The group's title says it already.
+        [...row.querySelectorAll('.task-tag')].find(tag => tag.textContent.trim().toLowerCase() === WAITING_LABEL)?.remove();
         const day = dueOrDeadline(task);
         if (day && day <= getTomorrowISO()) {
-            row.classList.add('waiting-soon');
             const when = day < getTodayISO() ? 'late' : day === getTodayISO() ? 'due today' : 'due tomorrow';
             row.querySelector('.task-meta').prepend(buildElement('span', 'task-tag ask-tag', `Ask about it: ${when}`));
         }
@@ -162,11 +169,24 @@ function setBattery(level) {
 
 function setupBattery() {
     const slider = document.getElementById('battery-level');
+    // A finger that scrolls the page from here moves the slider before the browser knows better.
+    let scrolling = false;
+    slider.onpointerdown = () => { scrolling = false; };
+    slider.onpointercancel = () => {
+        scrolling = true;
+        if (savingBattery) return;
+        batteryDraft = undefined;
+        drawBattery();
+    };
     slider.oninput = () => {
+        if (scrolling) return;
         batteryDraft = Number(slider.value);
         drawBattery();
     };
-    slider.onchange = () => setBattery(Number(slider.value));
+    slider.onchange = () => {
+        if (scrolling) drawBattery();
+        else setBattery(Number(slider.value));
+    };
     // Not set, it stands at 100, and choosing that is no change.
     const choose = () => { if (batteryLevel() === null) setBattery(Number(slider.value)); };
     slider.onclick = choose;
