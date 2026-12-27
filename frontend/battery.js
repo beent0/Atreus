@@ -53,8 +53,9 @@ function planBattery(tasks, { today, has, done = 0 }) {
 
     const suggested = [];
     let left = room;
-    // A parent is done through its subtasks, and a repeating task has a day of its own.
-    const early = entries.filter(e => !(e.day && e.day <= today) && !time.isParent(e.task) && !e.task.recurring);
+    // A parent is done through its subtasks, and a repeating task, with what is under it, has a day of its own.
+    const early = entries.filter(e => !(e.day && e.day <= today) && !time.isParent(e.task)
+        && !lineage(e.task, tasks).some(t => t.recurring));
     early.sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || a.task.priority - b.task.priority);
     for (const { task, minutes: length } of early) {
         if (suggested.length === MOST_SUGGESTED) break;

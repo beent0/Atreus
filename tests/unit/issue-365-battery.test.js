@@ -25,6 +25,13 @@ test('a subtask due later is suggested, and its parent and repeating tasks are n
     assert.deepEqual(ids(suggested), ['chapter']);
 });
 
+test('what is under a repeating task keeps to its day, as the task itself does', () => {
+    const { suggested } = plan([task('clean', { due_date: '2026-03-07', recurring: 'every week' }),
+        task('bath', { parent_id: 'clean', duration: '20m' }), task('tiles', { parent_id: 'bath', duration: '5m' }),
+        task('free', { duration: '10m' })], 240);
+    assert.deepEqual(ids(suggested), ['free']);
+});
+
 test('too full, it names the least important that have no hard deadline today', () => {
     const { room, canWait, suggested } = plan([now('top', { priority: 1, duration: '1h' }),
         now('exam', { deadline: `${today} 23:59`, duration: '1h' }), now('tidy', { duration: '30m' }),
