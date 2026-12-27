@@ -407,7 +407,25 @@ function showProjectContextMenu(e, projectName) {
     positionAndShowMenu(e, menuEl);
 }
 
+// Android starts the browser's drag of a row in the same hold that opens its menu. So a finger
+// gets the menu only, and a mouse still drags. The Priority Matrix has a drag of its own for it.
+function keepHoldForMenu() {
+    let held = null;
+    const letGo = () => {
+        if (held) held.draggable = true;
+        held = null;
+    };
+    document.addEventListener('touchstart', (e) => {
+        letGo();
+        held = e.target.closest('.task-item[draggable="true"]');
+        if (held) held.draggable = false;
+    }, { capture: true, passive: true });
+    document.addEventListener('touchend', letGo);
+    document.addEventListener('touchcancel', letGo);
+}
+
 function setupContextMenu() {
+    keepHoldForMenu();
     document.addEventListener('contextmenu', (e) => {
         const taskItem = e.target.closest('.task-item');
         const projectItem = e.target.closest('.project-item');
