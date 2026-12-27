@@ -149,6 +149,9 @@ Priority 1 filled war red; 2 gold holding a smaller diamond; 3 snow crossed by a
 ### Undo toast
 A floating surface with a strong rule, the task named in snow and a gold Undo button 44px high. Centred at the bottom, above the Add button on a phone and below the drawer and modals.
 
+### Battery
+The slider at the top of Today is the battery: a 22px track with a field rule, filled gold up to the level, war red at 30% or less, and a rule-coloured fill until it is set. The percentage and a sentence always say the same. A snow bar is the handle, the touch area is 44px high, and the focus outline is on the track. Unlike a task row it sits on a surface, as it is a control and not part of the list.
+
 ### Signature header
 Aurora gradient (#10263a to #1b4350 to ground), a gold mountain ridge (2.5px stroke), the date and "N of M done", and a rune band between two gold rules.
 

@@ -32,6 +32,8 @@ def test_unset_today_is_as_before_and_waiting_tasks_have_their_group(open_page, 
     # Highlighted from the day before it is due, and quiet until then.
     expect(row(page, "Invoice").locator(".ask-tag")).to_have_text("Ask about it: due tomorrow")
     expect(row(page, "Permit").locator(".ask-tag")).to_have_count(0)
+    # The group's title already says what the label does.
+    expect(row(page, "Invoice")).not_to_contain_text("not-dependent")
     expect(page.locator("#badge-today-count")).to_have_text("2")
     page.evaluate("switchView('inbox')")
     expect(page.locator("#battery")).to_be_hidden()
@@ -46,13 +48,13 @@ def test_a_good_day_suggests_a_subtask_and_doing_it_uses_the_battery(open_page, 
     page.evaluate("switchView('today')")
     slide(page, 100)
     page.locator("#battery-level").press("Enter")  # it stood at 100 already
-    expect(page.locator("#battery-words")).to_have_text("4h in you: 3h planned. Room for 1h more.")
+    expect(page.locator("#battery-words")).to_have_text("Room for 1h more: 3h planned, 4h in you.")
     expect(group(page, "could-do").locator(".task-title")).to_have_text(["Chapter two"])
     group(page, "could-do").locator(".task-checkbox").click()
-    expect(page.locator("#battery-words")).to_have_text("4h in you: 3h planned, 45m done. Room for 15m more.")
+    expect(page.locator("#battery-words")).to_have_text("Room for 15m more: 3h planned, 45m done, 4h in you.")
     page.evaluate("commitPending()")
     page.wait_for_function("state.stats?.done_today?.length === 1 && !completing.size")
-    expect(page.locator("#battery-words")).to_have_text("4h in you: 3h planned, 45m done. Room for 15m more.")
+    expect(page.locator("#battery-words")).to_have_text("Room for 15m more: 3h planned, 45m done, 4h in you.")
     assert f"[due:: {date(2026, 3, 20) + move}]" in (server.vault / "Inbox.md").read_text()
 
 
@@ -60,7 +62,9 @@ def test_a_low_day_says_what_could_wait_and_other_devices_see_it(open_page, serv
     page = opened(open_page, server, "today", TASKS)
     note = (server.vault / "Inbox.md").read_text()
     slide(page, 50)
-    expect(page.locator("#battery-words")).to_contain_text("That is 1h more than you have in you. Could wait: ")
+    # One total, not the header's beside it, which leaves out what has no estimate.
+    expect(page.locator("#day-planned")).to_be_hidden()
+    expect(page.locator("#battery-words")).to_contain_text("1h too much: 3h planned, 2h in you. Could wait: ")
     expect(row(page, "Report")).to_be_visible()
     expect(row(page, "Tidy up")).to_be_visible()
     expect(group(page, "could-do")).to_have_count(0)
@@ -87,3 +91,26 @@ def test_a_level_that_was_not_saved_goes_back(open_page, server):
     slide(page, 30)
     expect(page.locator("#undo-toast")).to_contain_text(re.compile("battery was not saved"))
     expect(page.locator("#battery-value")).to_have_text("")
+
+
+def test_a_scroll_that_starts_on_the_battery_does_not_set_it(open_page, server):
+    page = opened(open_page, server, "today", TASKS, is_mobile=True, **{**PHONE, "viewport": {"width": 390, "height": 500}})
+    cdp = page.context.new_cdp_session(page)
+
+    def drag(dx, dy):
+        box = page.locator("#battery-level").bounding_box()
+        x, y = box["x"] + 30, box["y"] + 20
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for i in range(1, 11):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * i / 10, "y": y + dy * i / 10}]})
+            page.wait_for_timeout(16)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    drag(0, -120)
+    page.wait_for_function("document.getElementById('view-viewport').scrollTop > 50")
+    page.wait_for_timeout(300)  # a save would have shown by now
+    expect(page.locator("#battery-value")).to_have_text("")
+    page.evaluate("document.getElementById('view-viewport').scrollTop = 0")
+    page.wait_for_timeout(300)
+    drag(60, 0)
+    expect(page.locator("#battery-value")).to_have_text(re.compile(r"[1-9]0%"))

@@ -39,12 +39,13 @@ Today and the 13 days after it, one bar each (`planWorkload`, `frontend/workload
 - The move button offers the other day with the most room under its limit (`lightestDay`), never one past the deadline of the task or of a task above it. Today is offered only when no later day can be. Pick a date opens the Reschedule sheet, which has no such bound. Moves and estimates are [[#Changes with Undo]].
 
 ## Battery
-How the user feels today, 0 to 100% in steps of 10, set with the slider at the top of Today (`frontend/battery.js`). It is stored on the server with its day ([[Settings and Activity]]), so it counts for that day only, on every device. Until it is set, Today only asks. It cannot be changed offline, and an older server shows none.
+How the user feels today, 0 to 100% in steps of 10, set with the slider at the top of Today (`frontend/battery.js`). It is stored on the server with its day ([[Settings and Activity]]), so it counts for that day only, on every device. Until it is set, Today only asks. It cannot be changed offline, and an older server shows none. A finger that scrolls the page from the slider does not set it (`pointercancel`).
 
 - The day holds its Workload limit times the level: 4h at 50% is 2h. Against that count the open tasks planned today or earlier, and what was completed today (`minutesDone`), so ticking a task does not fill the battery up again. A task without an estimate is 30m.
 - **You could also do**: with room left, up to five tasks of a later day or none that fit together, the nearest day first (`planBattery`). A parent is left out, as it is done through its subtasks, and so is a repeating task. Nothing is moved: no date changes.
-- With too much planned it says by how much, and names the least important that have no hard deadline today, their parents' included. Nothing is hidden or moved.
-- **Waiting on others**: open tasks with the label `not-dependent` (`waitsOnOthers`), on whatever day, the nearest first. The user's part is done and someone else finishes it. Such a task takes no time in Today or [[#Workload]], is not counted as left today, and is never suggested. From the day before its due date or deadline it says "Ask about it". Its subtasks do not wait with it.
+- With too much planned it says by how much, and names what could wait: the least important first, and what is late last. It never names a priority 1, a task with a set time, or one with a hard deadline today, its parents' included. Nothing is hidden or moved.
+- While it is set, the header's "planned" is hidden: that sum leaves out tasks without an estimate, and the battery's ("about") counts them.
+- **Waiting on others**: open tasks with the label `not-dependent` (`waitsOnOthers`), on whatever day, the nearest first. The user's part is done and someone else finishes it. Such a task takes no time in Today or [[#Workload]], is not counted as left today, and is never suggested. From the day before its due date or deadline it says "Ask about it". Its row in the group leaves the label out. Its subtasks do not wait with it.
 
 ## Parents and subtasks
 A parent's estimate is the whole job (`timeOfTasks`).

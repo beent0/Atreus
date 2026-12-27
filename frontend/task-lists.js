@@ -9,7 +9,7 @@ function renderActiveView(completedId = null) {
 
 function drawActiveView() {
     drawLogbook();
-    drawBattery();
+    const plan = drawBattery();
     switch (state.activeView) {
         case 'search':
             renderSearch();
@@ -21,7 +21,7 @@ function drawActiveView() {
         case 'today':
             const todayStr = getTodayISO();
             renderTasksList(state.tasks.filter(t => t.due_date && t.due_date <= todayStr && !t.completed && !waitsOnOthers(t)));
-            drawAroundToday();
+            drawAroundToday(plan);
             break;
         case 'upcoming':
             renderUpcomingTimeline();
