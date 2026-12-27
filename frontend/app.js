@@ -420,7 +420,6 @@ async function changeTask(taskId, updates, done, failed) {
     if (!task) return;
     if (notSentYet(task)) return;
     if (keepsChange(task)) {
-        if ('project' in updates || 'section' in updates) return showToast(`${failed} \u201c${task.title}\u201d: ${MOVES_NEED_SERVER}.`);
         const changed = { ...task, ...updates, ...('due_date' in updates && dueDateChange(task, updates.due_date)) };
         const problem = await keepEdit(task, changed);
         return problem && reportChanges(null, `${failed} \u201c${task.title}\u201d: ${problem}`);
@@ -549,13 +548,31 @@ async function loadWaiting() {
 }
 
 // The server has it now: the row is its task, or goes with it to the archive
-function changeSent(change, { task, archived }) {
-    state.waiting = state.waiting.filter(c => c.seq !== change.seq);
-    const sent = t => (t.waiting || change.kind !== 'add') && sameTask(t, change.task);
-    const now = archived ? [] : [asRead(task)];
-    state.tasks = overlay(state.tasks.flatMap(t => sent(t) ? now : [t]), state.waiting);
+function changeSent(change, answer) {
+    const { task, archived } = answer;
+    const rest = state.waiting.filter(c => c.seq !== change.seq);
+    state.waiting = change.kind === 'move' ? rest.map(c => afterMove(c, change, answer)) : rest;
+    let tasks = state.tasks.filter(t => !t.waiting).map(t => t.before || t);
+    if (change.kind === 'move') {
+        const now = movedTo(change, answer);
+        tasks = tasks.map(now);
+        completing.forEach(entry => { entry.task = now(entry.task.before || entry.task); });
+    } else if (tasks.some(t => sameTask(t, change.task))) {
+        tasks = tasks.flatMap(t => !sameTask(t, change.task) ? [t] : archived ? [] : [asRead(task)]);
+    } else if (isNew(change)) tasks.push(asRead(task));
+    state.tasks = overlay(tasks, state.waiting);
     renderWaiting();
     renderTasksChanged();
+}
+
+// What a sent move makes of a task as it was: the moved one, one under it, or any other.
+function movedTo(change, { task, ids }) {
+    return t => {
+        if (sameTask(t, change.task)) return asRead(task);
+        if (t.project !== change.task.project || !Object.hasOwn(ids, plainId(t.id))) return t;
+        return { ...t, id: ids[plainId(t.id)], parent_id: ids[plainId(t.parent_id)],
+            project: task.project, loaded_from: task.project, section: task.section };
+    };
 }
 
 let drawnWaiting = '';
@@ -600,6 +617,10 @@ function decisionText({ state: how, reason, conflicts }) {
 // The change to send when the person says to use theirs: made on what the note says now.
 function useMine(change) {
     const { decision, ...rest } = change;
+    if (change.kind === 'move') {
+        return { ...rest, change_id: randomId(22),
+            base: { ...change.base, completed: decision.state === 'completed', ...decision.theirs } };
+    }
     if (isTick(change)) return { ...rest, change_id: randomId(22), base: { ...change.base, ...decision.theirs } };
     const theirs = Object.assign({}, ...(decision.conflicts || []).map(c => c.theirs));
     const mine = Object.assign({}, ...(decision.conflicts || []).map(c => c.mine));
@@ -610,28 +631,33 @@ function useMine(change) {
 }
 
 // A task that is gone is added anew, only when asked for, with what was edited after too. Its
-// repeat rule stays behind, as the next occurrence may have it already.
+// repeat rule stays behind, as the next occurrence may have it already. A subtask whose parent is
+// gone keeps its own, and is added at the top level.
 async function addAgain(change) {
     const later = (await readWaiting(SERVER_URL))
-        .filter(c => c.kind === 'edit' && c.seq > change.seq && sameTask(c.task, change.task));
-    const all = later.reduce((values, c) => ({ ...values, ...changedValues(c) }), change.values);
-    const { priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, title, section } = all;
+        .filter(c => ['edit', 'move'].includes(c.kind) && c.seq > change.seq && sameTask(c.task, change.task));
+    const all = later.reduce((values, c) => ({ ...values, ...(c.kind === 'move' ? c.to : changedValues(c)) }),
+        { project: change.task.project, ...change.values });
+    const recurring = change.kind === 'subtask' ? change.values.recurring : undefined;
+    const { project, priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, title, section } = all;
     await settleChange(change, { seq: change.seq, server: change.server, change_id: randomId(22), kind: 'add',
-        task: { id: randomId(12), project: change.task.project }, base: null, day: change.day,
-        values: { title, priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, section } });
+        task: { id: randomId(12), project }, base: null, day: change.day,
+        values: { title, recurring, priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, section } });
     for (const taken of later) await settleChange(taken, null);
 }
 
 function waitingRow(change) {
     const row = document.createElement('li');
-    const title = change.kind === 'add' ? change.values.title : change.base.title;
+    const title = isNew(change) ? change.values.title : change.base.title;
     const what = document.createElement('span');
-    const [verb, place] = { add: ['Add', 'to'], edit: ['Edit', 'in'], complete: ['Complete', 'in'], reopen: ['Reopen', 'in'] }[change.kind];
-    what.textContent = `${verb} \u201c${title}\u201d ${place} ${change.task.project}`;
+    const [verb, place] = { add: ['Add', 'to'], edit: ['Edit', 'in'], complete: ['Complete', 'in'], reopen: ['Reopen', 'in'],
+        subtask: ['Add', `under \u201c${change.base?.title}\u201d in`], move: ['Move', 'from'] }[change.kind];
+    what.textContent = `${verb} \u201c${title}\u201d ${place} ${change.task.project}`
+        + (change.kind === 'move' ? ` to ${placeName(change.to)}` : '');
     const how = document.createElement('span');
     how.className = 'waiting-state';
     how.textContent = change.decision ? decisionText(change.decision)
-        + (change.decision.state === 'gone' && change.values?.recurring ? ' Added again, it would not repeat.' : '')
+        + (change.kind === 'edit' && change.decision.state === 'gone' && change.values.recurring ? ' Added again, it would not repeat.' : '')
         : change.error ? `Not sent: ${change.error}` : 'Waiting';
     row.append(what, how);
     const button = (label, act, question) => {
@@ -657,6 +683,13 @@ function waitingRow(change) {
     if (change.decision && isTick(change)) {
         if (change.decision.state === 'moved') button('Complete it', () => settleChange(change, useMine(change)));
         button(change.decision.state === 'moved' ? 'Leave it open' : 'Discard', () => settleChange(change));
+    } else if (change.decision && change.kind === 'subtask') {
+        button('Add it on its own', () => addAgain(change));
+        button('Discard', () => settleChange(change), `Discard \u201c${title}\u201d?`);
+    } else if (change.decision && change.kind === 'move') {
+        const gone = change.decision.state === 'gone';
+        if (!gone) button('Move it', () => settleChange(change, useMine(change)));
+        button(gone ? 'Discard' : 'Leave it there', () => settleChange(change));
     } else if (change.decision?.state === 'gone') {
         button('Add it again', () => addAgain(change));
         button('Discard', () => settleChange(change), `Discard your edit of \u201c${title}\u201d?`);
@@ -671,14 +704,26 @@ function waitingRow(change) {
 
 const MOVES_NEED_SERVER = 'a task can be moved only with the server';
 
-const changesOf = task => state.waiting.filter(c => c.kind !== 'add' && sameTask(c.task, task));
+// A task as the server has it, under what waits to be sent. The form holds a copy without that.
+function serverCopy(task) {
+    const now = state.tasks.find(t => sameTask(t, task)) || task;
+    return now.before || now;
+}
+
+const notePlace = ({ project, section }) => ({ project, section: ['', 'Tasks'].includes(section || '') ? 'Default' : section });
+const inOnePlace = (a, b) => placeName(notePlace(a)) === placeName(notePlace(b));
+
+// Whether a move not yet sent, of the task or of one it is under, shows it where the server does not have it.
+const isMovedHere = task => !inOnePlace(task, serverCopy(task));
+
+const changesOf = task => state.waiting.filter(c => !isNew(c) && sameTask(c.task, serverCopy(task)));
 const isToBeSent = change => !change.decision && !change.refused;
 
 // Whether a change to this task is kept on the device: the server takes that kind, and it is away
 // or an earlier change to the task is still to be sent, and must go first. One that only awaits a
 // decision, or was refused, holds nothing sent from the form now.
 function keepsChange(task, kind = 'edit') {
-    return Boolean(state.takes?.includes(kind) && (state.offline || changesOf(task).some(isToBeSent)));
+    return Boolean(state.takes?.includes(kind) && (state.offline || changesOf(task).some(isToBeSent) || isMovedHere(task)));
 }
 
 // A task as the device sees it, for the server to compare with the note.
@@ -688,9 +733,11 @@ function seenAs(task) {
         is_deadline: Boolean(task.is_deadline) };
 }
 
-// A change of `kind` to `task`, to be kept.
+// A change of `kind` to `task`, to be kept. It names the task as the server has it: sending a
+// move that waits before it changes that (`afterMove`).
 function changeTo(task, kind) {
-    return { server: SERVER_URL, change_id: randomId(22), kind, task: { id: plainId(task.id), project: task.project },
+    const { id, project } = serverCopy(task);
+    return { server: SERVER_URL, change_id: randomId(22), kind, task: { id: plainId(id), project },
         under: ancestorsOf(task), base: { ...seenAs(task), completed: Boolean(task.completed) }, day: getTodayISO() };
 }
 
@@ -699,9 +746,15 @@ function changeTo(task, kind) {
 async function keepEdit(task, changed) {
     const values = seenAs(changed);
     const change = { ...changeTo(task, 'edit'), values: { ...values, section: task.section || 'Default' } };
-    if (!Object.keys(changedValues(change)).length) return '';
+    const changes = Object.keys(changedValues(change)).length ? [change] : [];
+    if (!inOnePlace(task, changed)) {
+        if (!canKeepMove(task, changed.project)) return `${MOVES_NEED_SERVER}.`;
+        const move = changeTo(task, 'move');
+        changes.push({ ...move, to: notePlace(changed), base: { ...move.base, ...values, section: notePlace(task).section } });
+    }
+    if (!changes.length) return '';
     try {
-        await queueChange(change);
+        await queueChange(...changes);
     } catch (err) {
         console.error("Could not keep the edit:", err);
         return 'the server did not answer, and this device could not keep the edit.';
@@ -711,6 +764,14 @@ async function keepEdit(task, changed) {
     reportChanges(`Saved on this device: \u201c${values.title}\u201d. ${whenSent(task)}`);
     syncAllData(); // it may be back already
     return '';
+}
+
+// Not where the other project uses the ID of the task or of one under it: which of the two a
+// later change is to could not be told.
+function canKeepMove(task, project) {
+    if (!state.takes?.includes('move')) return false;
+    const ids = idsWithSubtasks(task, state.tasks);
+    return project === task.project || !state.tasks.some(t => t.project === project && ids.has(plainId(t.id)));
 }
 
 const whenSent = task => `It is sent ${changesOf(task).some(c => c.decision) ? 'once you have decided' : 'when the server answers'}.`;
@@ -767,18 +828,20 @@ async function reopenOffline(task) {
     syncAllData();
 }
 
+// The IDs of the tasks it is under, as the server has them
 function ancestorsOf(task) {
-    const ids = [];
-    for (let id = task.parent_id; id && !ids.includes(plainId(id));) {
+    const ids = [], own = serverCopy(task);
+    const theirs = state.tasks.filter(t => !t.waiting).map(t => t.before || t);
+    for (let id = own.parent_id; id && !ids.includes(plainId(id));) {
         ids.push(plainId(id));
-        id = state.tasks.find(t => t.project === task.project && plainId(t.id) === plainId(id))?.parent_id;
+        id = theirs.find(t => t.project === own.project && plainId(t.id) === plainId(id))?.parent_id;
     }
     return ids;
 }
 
 // The edit form's Save while the server is away.
 async function saveEditForLater(opened, payload) {
-    if (payload.project !== opened.project || payload.section !== (opened.section || 'Default')) {
+    if (!inOnePlace(payload, opened) && !canKeepMove(opened, payload.project)) {
         return showFormError('task-form-error', `The task was not saved: ${MOVES_NEED_SERVER}. `
             + 'Put the project and section back to save the rest.');
     }
@@ -791,13 +854,18 @@ async function saveEditForLater(opened, payload) {
 }
 
 // Keeps a new task on this device until the server takes it. The form stays if it cannot be kept.
-async function keepForLater(payload) {
+async function keepForLater(payload, parent) {
     const { id, project, completed, indent_level, loaded_from, loaded_recurring, ...values } = payload;
     const finishSaving = startSaving('task');
     let failed = '';
     try {
-        await queueChange({ server: SERVER_URL, change_id: randomId(22), kind: 'add',
-            task: { id, project }, base: null, values, day: getTodayISO() });
+        const change = { server: SERVER_URL, change_id: randomId(22), kind: 'add',
+            task: { id, project }, base: null, values, day: getTodayISO() };
+        if (parent) {
+            const { task, under, ...rest } = changeTo(parent, 'subtask');
+            Object.assign(change, rest, { task: { id, project: task.project }, parent: task.id, under: [task.id, ...under] });
+        }
+        await queueChange(change);
     } catch (err) {
         console.error("Could not keep the task:", err);
         failed = 'The task was not saved: the server did not answer, and this device could not keep it.';
@@ -812,7 +880,8 @@ async function keepForLater(payload) {
     commitPending(); // its Undo would be written over
     await loadWaiting();
     renderTasksChanged();
-    reportChanges(`Saved on this device: \u201c${values.title}\u201d. It is sent when the server answers.`);
+    reportChanges(`Saved on this device: \u201c${values.title}\u201d. `
+        + (parent ? whenSent(parent) : 'It is sent when the server answers.'));
     syncAllData(); // it may be back already
 }
 
@@ -824,6 +893,13 @@ function notSentYet(task) {
     }
     if (!task?.waiting) return false;
     showToast(`\u201c${task.title}\u201d has not been sent yet: it can be changed once the server has it.`);
+    return true;
+}
+
+// Says why a task shown where a move not yet sent puts it cannot be changed at once.
+function waitsToMove(task) {
+    if (!isMovedHere(task)) return false;
+    showToast(`\u201c${task.title}\u201d was moved on this device and that is not sent yet: try again once it is.`);
     return true;
 }
 
@@ -4005,7 +4081,7 @@ function asChanged(taskId) {
 // last save left it, so no change undoes another, and one that is refused takes only itself back.
 // Returns the server's answer, with the task as it was `before`, or with `gone`.
 function saveInTurn(task, change, entry = { task, change }) {
-    if (notSentYet(task)) return Promise.resolve({ error: 'it has not been sent yet' });
+    if (notSentYet(task) || waitsToMove(task)) return Promise.resolve({ error: 'it has not been sent yet' });
     unsaved.add(entry);
     // What is sent from now on waits for this, so only what was sent before is waited for here.
     const sent = Promise.all([saving, committing]).then(async () => {
@@ -4184,7 +4260,7 @@ async function triggerDeleteTask(project, taskId, confirmed = () => {}, stillWan
     if (!await completionsSaved(project) || !stillWanted()) return;
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task) || waitsToMove(task)) return;
     const ids = idsWithSubtasks(task, state.tasks);
     const name = `\u201c${task.title}\u201d`;
     let target = task;
@@ -5170,6 +5246,7 @@ function setupEventListeners() {
         if (!activeEditingTask && !subtaskParent && state.offline && state.takes?.includes('add')) {
             return keepForLater(taskPayload);
         }
+        if (subtaskParent && keepsChange(subtaskParent, 'subtask')) return keepForLater(taskPayload, subtaskParent);
         if (activeEditingTask && keepsChange(activeEditingTask)) {
             return saveEditForLater(activeEditingTask, taskPayload);
         }
@@ -5785,7 +5862,7 @@ function setupRescheduleSheet() {
 async function duplicateTask(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task) || waitsToMove(task)) return;
     // The server copies the whole block: the API cannot create a subtask.
     const url = `/tasks/${encodeURIComponent(task.project)}/${task.id}/duplicate`;
     await sayChange(await sendChange(url),
