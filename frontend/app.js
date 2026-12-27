@@ -937,6 +937,7 @@ function setupEventListeners() {
         });
     }
     
+    setupBattery();
     setupAIChatEventListeners();
     setupContextMenu();
 }

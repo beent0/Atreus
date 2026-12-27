@@ -20,8 +20,9 @@ function timeOfTasks(tasks, guess = 0) {
     const counted = task => isParent(task)
         ? Math.max(durationMinutes(task.duration), below(task))
         : durationMinutes(task.duration) || guess;
-    // What is planned on its own day: for a parent, what its subtasks leave of its estimate.
+    // What is planned on its own day: for a parent, what its subtasks leave of its estimate. One waiting on others takes none.
     const left = task => {
+        if (waitsOnOthers(task)) return 0;
         if (!isParent(task)) return counted(task);
         const own = durationMinutes(task.duration);
         return own ? Math.max(0, own - below(task)) : 0;
@@ -103,7 +104,7 @@ function planWorkload(tasks, { today, carryOver }) {
         if (!day) continue;
         const minutes = time.left(task);
         day.entries.push({ task, minutes, planned, overdue,
-            parent: time.isParent(task), guess: !time.isParent(task) && !durationMinutes(task.duration) });
+            parent: time.isParent(task), guess: !time.isParent(task) && !durationMinutes(task.duration) && !waitsOnOthers(task) });
         day.total += minutes;
     }
     for (const day of days) {
@@ -240,7 +241,8 @@ function workloadRow(days, day, { task, minutes, guess, parent, overdue, planned
     if (overdue) meta.append(' · ', buildElement('em', '', `Overdue since ${formatDateDMY(planned)}`));
     const deadline = deadlineDate(task);
     if (deadline) meta.append(' · ', buildElement('em', '', `Deadline ${formatDateDMY(deadline)}`));
-    if (parent) meta.append(' · after subtasks');
+    if (waitsOnOthers(task)) meta.append(' · waiting on others');
+    else if (parent) meta.append(' · after subtasks');
     text.append(title, meta);
 
     const estimate = buildElement('span', `wl-est${guess ? ' guess' : ''}`, `${guess ? '~' : ''}${formatDuration(minutes)}`);

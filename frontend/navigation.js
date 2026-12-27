@@ -31,9 +31,9 @@ function toRunes(text) {
     return text.toLowerCase().replace(/th|ng|./gsu, c => RUNES[c] ?? c);
 }
 
-// Open: due today or overdue. Done: completed today, archived or still in its file.
+// Open: due today or overdue, and not waiting on others. Done: completed today, archived or still in its file.
 function todayProgress(tasks, archivedToday, today) {
-    const open = tasks.filter(t => !t.completed && t.due_date && t.due_date <= today).length;
+    const open = tasks.filter(t => !t.completed && t.due_date && t.due_date <= today && !waitsOnOthers(t)).length;
     const done = archivedToday + tasks.filter(t => t.completed && t.completion_date === today).length;
     return { open, done };
 }

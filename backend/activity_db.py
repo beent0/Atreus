@@ -172,9 +172,12 @@ def get_productivity_stats(today: str):
         archived = get_archived_tasks()
     except Exception:
         pass
+    done_today = [t for t in archived if t.get("completion_date") == today]
+    kept = ("title", "project", "priority", "labels", "duration", "spent")
     return {
         "completed_count": len(archived),
-        "completed_today": sum(1 for t in archived if t.get("completion_date") == today),
+        "completed_today": len(done_today),
+        "done_today": [{key: t.get(key) for key in kept} for t in done_today],  # for the battery (#365)
     }
 
 # Auto-initialize database on import

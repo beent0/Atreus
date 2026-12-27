@@ -41,7 +41,7 @@ def test_archive_counts_towards_stats_and_can_be_undone(client, make_task):
     ok(client.post("/api/tasks/Inbox/task01/archive"))
     assert tasks(client) == {}
     assert [t["id"] for t in ok(client.get("/api/archive"))] == ["task01"]
-    assert ok(client.get("/api/stats")) == {"completed_count": 1, "completed_today": 1}
+    assert ok(client.get("/api/stats")) .items() >= {"completed_count": 1, "completed_today": 1}.items()
     assert ok(client.get("/api/stats?today=2000-01-01"))["completed_today"] == 0
 
     ok(client.post("/api/tasks/Inbox/task01/unarchive"))

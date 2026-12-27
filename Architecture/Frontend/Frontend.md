@@ -30,6 +30,7 @@ sources:
   - frontend/logbook.js
   - frontend/review.js
   - frontend/workload.js
+  - frontend/battery.js
   - frontend/motion.js
   - frontend/offline.js
   - frontend/focus.js
@@ -71,6 +72,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `logbook.js` | The line under Today and the sheet of a day ([[Logbook]]) |
 | `review.js` | The Weekly Review ([[Views#Weekly Review]]); loaded after `app.js` and shares its globals |
 | `workload.js` | Workload and the time of parents and subtasks ([[View Rules#Workload]]); loaded after `app.js` and shares its globals |
+| `battery.js` | Today's battery, and the tasks waiting on others ([[View Rules#Battery]]) |
 | `offline.js` | The copy of the open tasks and the changes waiting to be sent, kept on the device ([[Server Address and Offline#Stored copy]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |
 | `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |

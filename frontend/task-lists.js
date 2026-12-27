@@ -9,6 +9,7 @@ function renderActiveView(completedId = null) {
 
 function drawActiveView() {
     drawLogbook();
+    drawBattery();
     switch (state.activeView) {
         case 'search':
             renderSearch();
@@ -19,7 +20,8 @@ function drawActiveView() {
             break;
         case 'today':
             const todayStr = getTodayISO();
-            renderTasksList(state.tasks.filter(t => (t.due_date === todayStr || (t.due_date && t.due_date < todayStr)) && !t.completed));
+            renderTasksList(state.tasks.filter(t => t.due_date && t.due_date <= todayStr && !t.completed && !waitsOnOthers(t)));
+            drawAroundToday();
             break;
         case 'upcoming':
             renderUpcomingTimeline();
@@ -77,7 +79,7 @@ function renderSidebar() {
     document.getElementById('badge-inbox-count').textContent = inboxCount || '';
     
     const todayStr = getTodayISO();
-    const todayCount = state.tasks.filter(t => (t.due_date === todayStr || (t.due_date && t.due_date < todayStr)) && !t.completed).length;
+    const todayCount = state.tasks.filter(t => t.due_date && t.due_date <= todayStr && !t.completed && !waitsOnOthers(t)).length;
     document.getElementById('badge-today-count').textContent = todayCount || '';
     
     // 2. Populate Projects List

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const sources = ['offline.js', 'app.js', 'dates.js', 'share.js', 'unsent.js', 'quick-add.js', 'navigation.js', 'task-lists.js', 'calendar.js', 'filters.js', 'search.js', 'activity.js', 'matrix.js', 'changes.js', 'forms.js', 'settings.js', 'shortcuts.js', 'assistant.js', 'task-menu.js', 'js/year-layout.js', 'year.js', 'plan-year.js', 'logbook.js', 'review.js', 'datefields.js', 'focus-timer.js', 'workload.js'].map(name =>
+const sources = ['offline.js', 'app.js', 'dates.js', 'share.js', 'unsent.js', 'quick-add.js', 'navigation.js', 'task-lists.js', 'calendar.js', 'filters.js', 'search.js', 'activity.js', 'matrix.js', 'changes.js', 'forms.js', 'settings.js', 'shortcuts.js', 'assistant.js', 'task-menu.js', 'js/year-layout.js', 'year.js', 'plan-year.js', 'logbook.js', 'review.js', 'datefields.js', 'focus-timer.js', 'workload.js', 'battery.js'].map(name =>
     fs.readFileSync(path.join(__dirname, '../../frontend', name), 'utf8'));
 
 // `now` freezes the clock the script sees.

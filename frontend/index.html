@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=73">
+    <link rel="stylesheet" href="styles.css?v=74">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -220,6 +220,16 @@
                 
                 <!-- 1. TASKS LIST VIEW (Shared for Inbox, Today, Projects, Filters) -->
                 <div class="view-content active" id="view-tasks">
+                    <!-- Today only (battery.js) -->
+                    <div class="battery" id="battery" role="group" aria-label="Battery" hidden>
+                        <div class="battery-line">
+                            <label for="battery-level">My battery</label>
+                            <input type="range" id="battery-level" min="0" max="100" step="10" value="100" aria-describedby="battery-words">
+                            <strong id="battery-value"></strong>
+                            <button type="button" class="btn-icon" id="battery-clear" aria-label="Clear today's battery" title="Clear" hidden><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <p id="battery-words"></p>
+                    </div>
                     <div class="tasks-container" id="tasks-list-content">
                         <!-- Loaded dynamically via JS -->
                     </div>
@@ -1119,13 +1129,13 @@
     <script src="focus.js?v=5"></script>
     <script src="offline.js?v=8"></script>
     <script src="auth.js?v=21"></script>
-    <script src="app.js?v=104"></script>
+    <script src="app.js?v=105"></script>
     <script src="dates.js?v=1"></script>
     <script src="share.js?v=1"></script>
     <script src="unsent.js?v=1"></script>
     <script src="quick-add.js?v=1"></script>
-    <script src="navigation.js?v=1"></script>
-    <script src="task-lists.js?v=1"></script>
+    <script src="navigation.js?v=2"></script>
+    <script src="task-lists.js?v=2"></script>
     <script src="calendar.js?v=1"></script>
     <script src="filters.js?v=1"></script>
     <script src="search.js?v=1"></script>
@@ -1145,7 +1155,8 @@
     <script src="plan-year.js?v=6"></script>
     <script src="logbook.js?v=5"></script>
     <script src="review.js?v=4"></script>
-    <script src="workload.js?v=3"></script>
+    <script src="workload.js?v=4"></script>
+    <script src="battery.js?v=1"></script>
     <script src="versions.js?v=2"></script>
     <script src="older-lines.js?v=1"></script>
     <script src="calendar-feed.js?v=1"></script>
