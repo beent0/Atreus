@@ -15,6 +15,12 @@ colors:
   gold-ink: "#1a1205"
   war-red: "#c8372d"
   war-text: "#ff7a6b"
+  aurora-top: "#10263a"
+  aurora: "#1b4350"
+  rune-gloss: "#d9cba6"
+  scrim: "rgba(3, 6, 10, 0.7)"
+  well: "rgba(0, 0, 0, 0.15)"
+  raised: "rgba(255, 255, 255, 0.08)"
 typography:
   display:
     fontFamily: "Marcellus, Georgia, serif"
@@ -24,6 +30,30 @@ typography:
   headline:
     fontFamily: "Marcellus, Georgia, serif"
     fontSize: "24px"
+    fontWeight: 400
+  display-phone:
+    fontFamily: "Marcellus, Georgia, serif"
+    fontSize: "30px"
+    fontWeight: 400
+  heading-lg:
+    fontFamily: "Marcellus, Georgia, serif"
+    fontSize: "22px"
+    fontWeight: 400
+  heading-md:
+    fontFamily: "Marcellus, Georgia, serif"
+    fontSize: "20px"
+    fontWeight: 400
+  heading-sm:
+    fontFamily: "Marcellus, Georgia, serif"
+    fontSize: "18px"
+    fontWeight: 400
+  figure:
+    fontFamily: "Figtree, system-ui, sans-serif"
+    fontSize: "48px"
+    fontWeight: 700
+  control:
+    fontFamily: "Figtree, system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
   title:
     fontFamily: "Figtree, system-ui, sans-serif"
@@ -44,6 +74,8 @@ typography:
     fontSize: "17px"
     letterSpacing: "3px"
 rounded:
+  xs: "4px"
+  pill: "999px"
   sm: "6px"
   md: "8px"
   lg: "12px"
@@ -98,6 +130,9 @@ Cold neutrals, one warm light, one alarm.
 - **Field Rule** (#56768c): the border of a field, 3:1 on every surface. Placeholders are Muted.
 - **Snow** (#f4f1ea), **Frost** (#c4d6da), **Muted** (#93a9b6). All three pass 4.5:1 on every surface.
 
+### Over a surface
+`--scrim` behind a dialog, `--well` for what is sunk into a surface, `--raised` for what stands on it. The aurora's two blues and the words under the runes have tokens too.
+
 ### Named Rules
 **The Live Gold Rule.** Gold marks what is live or actionable. It is not used to decorate.
 
@@ -111,7 +146,9 @@ Cold neutrals, one warm light, one alarm.
 - **Display** (400, 44px): the Today title only.
 - **Headline** (400, 24px): view titles; 17 to 22px for section, card and modal headings.
 - **Title** (600, 16px): task titles.
+- **Control** (14px): what is typed or chosen in a field, tables, and figures beside a control.
 - **Body** (400, 13px): task meta, tips, menus.
+- **Figure** (48px): the one number of a card, and the icon of an empty view.
 - **Label** (600, 12px, 0.14em, uppercase): the English under the runes.
 
 ### Named Rules
@@ -133,7 +170,7 @@ Flat. Depth comes from surface tone and 1px rules. Shadows belong only to things
 
 ## Shapes
 
-Gently curved (6, 8, 12px). The diamond is the signature: the checkbox. Circles are for floating buttons and today's date.
+Gently curved (6, 8, 12px); 4px for bars and scrollbars, and full pills for counts and tags. The diamond is the signature: the checkbox. Circles are for floating buttons and today's date.
 
 ## Components
 
@@ -150,7 +187,7 @@ Priority 1 filled war red; 2 gold holding a smaller diamond; 3 snow crossed by a
 A floating surface with a strong rule, the task named in snow and a gold Undo button 44px high. Centred at the bottom, above the Add button on a phone and below the drawer and modals.
 
 ### Battery
-The slider at the top of Today is the battery: a 22px track with a field rule, filled gold up to the level, war red at 30% or less, and a rule-coloured fill until it is set. The percentage and a sentence always say the same. A snow bar is the handle, the touch area is 44px high, and the focus outline is on the track. Unlike a task row it sits on a surface, as it is a control and not part of the list.
+The slider at the top of Today is the battery: a 22px track with a field rule, filled gold up to the level, war red at 30% or less, and a rule-coloured fill until it is set. On a phone a battery that is set folds to one 44px line with its level and what is left; a press opens the slider. The percentage and a sentence always say the same. A snow bar is the handle, the touch area is 44px high, and the focus outline is on the track. Unlike a task row it sits on a surface, as it is a control and not part of the list.
 
 ### Signature header
 Aurora gradient (#10263a to #1b4350 to ground), a gold mountain ridge (2.5px stroke), the date and "N of M done", and a rune band between two gold rules.

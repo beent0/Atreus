@@ -74,6 +74,16 @@
     --accent-glow: rgba(232, 180, 74, 0.35);
     --on-accent: #1a1205;
 
+    /* The header's northern light, and the words under the runes */
+    --aurora-top: #10263a;
+    --aurora: #1b4350;
+    --rune-gloss: #d9cba6;
+
+    /* Laid over a surface: behind a dialog, sunk into it, raised from it */
+    --scrim: rgba(3, 6, 10, 0.7);
+    --well: rgba(0, 0, 0, 0.15);
+    --raised: rgba(255, 255, 255, 0.08);
+
     /* War red: priority 1 and lateness */
     --war: #c8372d;
     --war-text: #ff7a6b;
@@ -245,8 +255,8 @@ body {
     font-size: 12px;
     font-weight: 600;
     padding: 2px 6px;
-    border-radius: 10px;
-    background-color: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    background-color: var(--raised);
     color: var(--text-secondary);
 }
 
@@ -312,13 +322,6 @@ body {
     gap: 12px;
 }
 
-.project-item-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: var(--text-muted);
-}
-
 .project-item:hover {
     background-color: var(--bg-card-hover);
     color: var(--text-primary);
@@ -342,7 +345,7 @@ body {
 .sidebar-footer {
     padding: 16px;
     border-top: 1px solid var(--border-color);
-    background-color: rgba(0, 0, 0, 0.1);
+    background-color: var(--well);
 }
 
 .karma-widget {
@@ -426,7 +429,7 @@ body {
     align-items: center;
     justify-content: space-between;
     position: relative;
-    background: linear-gradient(#10263a, #1b4350 65%, var(--bg-app));
+    background: linear-gradient(var(--aurora-top), var(--aurora) 65%, var(--bg-app));
 }
 
 .header-left {
@@ -456,7 +459,7 @@ body {
 
 .view-subtitle {
     font-size: 13px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-weight: 500;
     border-left: 1px solid var(--border-color);
     padding-left: 16px;
@@ -576,7 +579,7 @@ body {
     line-height: 1.2;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: #d9cba6;
+    color: var(--rune-gloss);
 }
 
 /* Scrolled: back to the height of the other headers. */
@@ -699,7 +702,7 @@ body {
     border-radius: 12px;
 }
 .unsent-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--scrim);
 }
 .unsent-dialog textarea {
     width: 100%;
@@ -852,7 +855,9 @@ body {
     color: var(--text-muted);
     cursor: pointer;
     transition: var(--transition-fast);
-    padding: 2px;
+    min-width: 32px;
+    min-height: 32px;
+    margin: -8px; /* a larger target in the same place */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1080,7 +1085,7 @@ body {
     position: absolute;
     inset: 4px;
     border: 2px solid var(--prio-4);
-    border-radius: 2px;
+    border-radius: 4px;
     transform: rotate(45deg);
     transition: var(--transition-fast);
 }
@@ -1254,7 +1259,7 @@ body {
 
 .timeline-day-header {
     font-family: var(--font-heading);
-    font-size: 19px;
+    font-size: 18px;
     color: var(--accent);
     border-bottom: 1px solid var(--border-color);
     padding-bottom: 8px;
@@ -1271,7 +1276,7 @@ body {
 
 .timeline-day-header span:first-child {
     font-family: var(--font-heading);
-    font-size: 19px;
+    font-size: 18px;
     color: var(--accent);
 }
 
@@ -1401,7 +1406,7 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
     padding: 2px 4px;
-    border-radius: 3px;
+    border-radius: 4px;
     color: var(--text-primary);
     background-color: var(--border-color);
     line-height: 1.2;
@@ -1591,7 +1596,7 @@ body {
     font-size: 13px;
     font-weight: 500;
     padding: 4px 12px;
-    border-radius: 14px;
+    border-radius: 999px;
     background-color: var(--bg-input);
     border: 1px solid var(--border-color);
     color: var(--text-secondary);
@@ -1717,7 +1722,7 @@ body {
 }
 
 .streak-card .streak-fire {
-    font-size: 32px;
+    font-size: 30px;
     color: var(--prio-2);
     display: flex;
     align-items: center;
@@ -1799,7 +1804,7 @@ body {
     align-items: center;
     justify-content: center;
     font-size: 12px;
-    color: #FFFFFF;
+    color: var(--text-primary);
 }
 
 .act-created { background-color: var(--border-hover); }
@@ -1917,7 +1922,7 @@ body {
     left: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(3, 6, 10, 0.75);
+    background-color: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2117,7 +2122,7 @@ body {
         position: fixed;
         inset: 0;
         z-index: 95;
-        background: rgba(0, 0, 0, 0.6);
+        background: var(--scrim);
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.25s ease, display 0.25s allow-discrete;
@@ -2172,7 +2177,7 @@ body {
     height: 56px;
     border-radius: 50%;
     background: var(--bg-card);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-premium);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2187,7 +2192,7 @@ body {
 
 .ai-spark-btn:hover {
     transform: scale(1.1) rotate(15deg);
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55);
+    box-shadow: var(--shadow-premium);
 }
 
 .ai-chat-panel {
@@ -2215,7 +2220,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(0, 0, 0, 0.15);
+    background-color: var(--well);
 }
 
 .ai-chat-title {
@@ -2307,7 +2312,7 @@ body {
 .ai-chat-input-row {
     padding: 16px;
     border-top: 1px solid var(--border-color);
-    background-color: rgba(0, 0, 0, 0.1);
+    background-color: var(--well);
     display: flex;
     gap: 10px;
     align-items: center;
@@ -2331,15 +2336,15 @@ body {
     background-color: var(--text-secondary);
     border-radius: 50%;
     display: inline-block;
-    animation: ai-bounce 1.4s infinite ease-in-out both;
+    animation: ai-typing 1.4s infinite ease-in-out both;
 }
 
 .ai-typing-loader span:nth-child(1) { animation-delay: -0.32s; }
 .ai-typing-loader span:nth-child(2) { animation-delay: -0.16s; }
 
-@keyframes ai-bounce {
-    0%, 80%, 100% { transform: scale(0); }
-    40% { transform: scale(1); }
+@keyframes ai-typing {
+    0%, 80%, 100% { opacity: 0.25; }
+    40% { opacity: 1; }
 }
 
 .viewport:has(.active .board-layout) {
@@ -3237,7 +3242,7 @@ body {
     height: 16px;
     pointer-events: none;
     border: 2px solid var(--accent);
-    border-radius: 2px;
+    border-radius: 4px;
     opacity: 0;
     animation: tickRing 0.45s ease-out;
 }
@@ -3347,7 +3352,7 @@ body {
     height: 12px;
     background: var(--cat);
     border: 1px solid var(--cat);
-    border-radius: 3px;
+    border-radius: 4px;
 }
 
 .year-hint {
@@ -3414,7 +3419,7 @@ body {
     width: 40px;
     padding-top: 2px;
     font-family: var(--font-heading);
-    font-size: 15px;
+    font-size: 14px;
     color: var(--text-secondary);
 }
 .one-month .year-row-label { display: none; }
@@ -3453,7 +3458,7 @@ body {
     padding: 0 4px;
     overflow: hidden;
     background: var(--cat) padding-box;
-    border-radius: 3px;
+    border-radius: 4px;
     color: var(--bg-app);
     text-align: left;
 }
@@ -3490,7 +3495,7 @@ body {
 }
 .year-mini-name { font: 400 15px var(--font-heading); text-align: left; }
 .year-mini-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.year-mini-days span { position: relative; aspect-ratio: 1; background: var(--cat, var(--border-color)); border-radius: 2px; }
+.year-mini-days span { position: relative; aspect-ratio: 1; background: var(--cat, var(--border-color)); border-radius: 4px; }
 .year-mini-days .pencilled { background: none; border: 1px solid var(--cat); }
 .year-mini-days .today { outline: 2px solid var(--accent); }
 .year-mini-days .deadline { background-image: linear-gradient(225deg, var(--war-text) 50%, transparent 50%); }
@@ -3853,7 +3858,7 @@ body {
 .wl-label strong { display: block; font-size: 14px; color: var(--text-primary); }
 .wl-day.weekend .wl-label strong { color: var(--text-muted); }
 .wl-legend { margin: 8px 4px 0; font-size: 12px; color: var(--text-muted); }
-.wl-day-title { margin: 20px 0 4px; font-family: var(--font-heading); font-weight: 400; font-size: 19px; }
+.wl-day-title { margin: 20px 0 4px; font-family: var(--font-heading); font-weight: 400; font-size: 18px; }
 .wl-note { font-size: 13px; color: var(--text-muted); }
 .wl-list { list-style: none; flex-shrink: 0; }
 .wl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 60px; padding: 8px 4px; border-bottom: 1px solid var(--border-color); }
@@ -3894,6 +3899,24 @@ body {
 #battery-level::-moz-range-track { height: 18px; border: 2px solid var(--border-field); border-radius: 6px; background: linear-gradient(90deg, var(--fill) var(--level, 100%), var(--bg-input) var(--level, 100%)); }
 #battery-level::-webkit-slider-thumb { appearance: none; width: 10px; height: 30px; margin-top: -6px; border: 0; border-radius: 4px; background: var(--text-primary); }
 #battery-level::-moz-range-thumb { width: 10px; height: 30px; border: 0; border-radius: 4px; background: var(--text-primary); }
+/* On a phone a battery that is set is one line, and the slider is a press away. */
+.battery-toggle { display: none; }
+.battery-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
+.battery-wait[hidden] { display: none; }
+.battery-wait .wl-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 576px) {
+    .battery-toggle:not([hidden]) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; background: none; border: 0; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+    .battery-toggle span:first-child { font-family: var(--font-heading); font-size: 17px; white-space: nowrap; }
+    #battery-short { flex: 1; min-width: 0; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .battery-toggle i { color: var(--text-muted); transition: var(--transition-fast); }
+    .battery.open .battery-toggle i { transform: rotate(180deg); }
+    .battery.set { padding-block: 2px; }
+    .battery.set.open { padding-bottom: 10px; }
+    .battery.set:not(.open) #battery-body { display: none; }
+    /* The line above says both */
+    .battery.set .battery-line label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .battery.set .battery-line strong { display: none; }
+}
 .ask-tag { color: var(--accent); font-weight: 600; }
 
 /* Above phone width the AI button floats over the viewport: room to scroll the last row clear of it.
@@ -3907,6 +3930,10 @@ body {
     .section-actions { gap: 4px; }
     .btn-section-action, .modal-header .btn-modal-close { min-width: 44px; min-height: 44px; }
     .modal-footer .btn { min-height: 44px; }
+    .form-control, .cloud-tag, .wl-title, .search-option, #view-settings .btn { min-height: 44px; }
+}
+@media (max-width: 992px) {
+    .btn-action-sm { min-width: 44px; min-height: 44px; margin: -14px; }
 }
 
 /* At the narrowest, Save Template keeps its name for a screen reader and leaves the title its room */

@@ -299,7 +299,7 @@ function renderPriorityMatrix() {
                     </span>
                 `;
             }
-            tagsHtml += deadlineTag(task) + durationTag(task);
+            tagsHtml += othersTag(task) + deadlineTag(task) + durationTag(task);
             // A phone's box has no chips, so the title itself says it.
             const moment = deadlineMoment(task);
             const late = isOverdue(task.due_date) || (moment && moment < new Date());

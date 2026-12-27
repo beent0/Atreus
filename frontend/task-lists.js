@@ -106,7 +106,6 @@ function renderSidebar() {
         
         li.innerHTML = `
             <button type="button" class="project-item-left">
-                <span class="project-item-dot" style="background-color: var(--accent);"></span>
                 <span>${escapeHtml(p.name)}</span>
             </button>
             <div style="display:flex; align-items:center; gap:8px;">
@@ -489,7 +488,7 @@ function taskRow(task, { onToday = false, depth = 0 } = {}) {
     
     // Label tags
     if (task.labels && task.labels.length > 0) {
-        task.labels.forEach(l => {
+        task.labels.filter(l => l.toLowerCase() !== WAITING_LABEL).forEach(l => {
             tagsHtml += `
                 <span class="task-tag">
                     <i class="fa-solid fa-tag"></i> ${escapeHtml(l)}
@@ -571,7 +570,7 @@ function dateTags(task, impliedDate = null) {
     } else if (task.waiting || changes.length) {
         tags += '<span class="task-tag waiting-tag"><i class="fa-solid fa-cloud-arrow-up"></i> Not sent yet</span>';
     }
-    return tags + deadlineTag(task) + durationTag(task);
+    return tags + othersTag(task) + deadlineTag(task) + durationTag(task);
 }
 
 function durationTag(task) {

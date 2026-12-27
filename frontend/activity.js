@@ -53,7 +53,7 @@ async function renderAnalytics() {
         if (filtered.length === 0) {
             listEl.innerHTML = `
                 <div style="text-align:center; padding:30px; color:var(--text-muted); font-style:italic;">
-                    <i class="fa-solid fa-folder-open" style="font-size:28px; margin-bottom:8px; display:block; opacity:0.5;"></i>
+                    <i class="fa-solid fa-folder-open" style="font-size:30px; margin-bottom:8px; display:block; opacity:0.5;"></i>
                     No archived tasks found.
                 </div>
             `;
