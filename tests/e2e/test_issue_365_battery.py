@@ -1,0 +1,89 @@
+"""The battery in Today: how the user feels decides how much fits (#365)."""
+import re
+from datetime import date
+
+from playwright.sync_api import expect
+
+from test_app import row
+from test_issue_278_workload import NOW, PHONE, opened
+
+TASKS = ("## Tasks\n"
+         "- [ ] Report [due:: 2026-03-04] [duration:: 2h] ^report\n"
+         "- [ ] Tidy up [due:: 2026-03-04] [duration:: 1h] ^tidy01\n"
+         "- [ ] Thesis [due:: 2026-03-20] ^thesis\n"
+         "    - [ ] Chapter two [due:: 2026-03-06] [duration:: 45m] ^chapt2\n"
+         "- [ ] Invoice [due:: 2026-03-05] [duration:: 3h] #not-dependent ^invoic\n"
+         "- [ ] Permit [due:: 2026-03-30] #not-dependent ^permit\n")
+
+
+def group(page, name):
+    return page.locator(f'#tasks-list-content [data-section="{name}"]')
+
+
+def slide(page, level):
+    page.locator("#battery-level").fill(str(level))
+
+
+def test_unset_today_is_as_before_and_waiting_tasks_have_their_group(open_page, server):
+    page = opened(open_page, server, "today", TASKS)
+    expect(page.locator("#battery-words")).to_contain_text("How do you feel today?")
+    expect(group(page, "could-do")).to_have_count(0)
+    expect(group(page, "waiting").locator(".task-title")).to_have_text(["Invoice", "Permit"])
+    # Highlighted from the day before it is due, and quiet until then.
+    expect(row(page, "Invoice").locator(".ask-tag")).to_have_text("Ask about it: due tomorrow")
+    expect(row(page, "Permit").locator(".ask-tag")).to_have_count(0)
+    expect(page.locator("#badge-today-count")).to_have_text("2")
+    page.evaluate("switchView('inbox')")
+    expect(page.locator("#battery")).to_be_hidden()
+
+
+def test_a_good_day_suggests_a_subtask_and_doing_it_uses_the_battery(open_page, server):
+    # The server dates a completion by its own clock, so this one runs on the real day.
+    move = date.today() - date(2026, 3, 4)
+    text = re.sub(r"2026-03-\d\d", lambda m: str(date.fromisoformat(m[0]) + move), TASKS)
+    (server.vault / "Inbox.md").write_text(text)
+    page = open_page(ready="Report")
+    page.evaluate("switchView('today')")
+    slide(page, 100)
+    page.locator("#battery-level").press("Enter")  # it stood at 100 already
+    expect(page.locator("#battery-words")).to_have_text("4h in you: 3h planned. Room for 1h more.")
+    expect(group(page, "could-do").locator(".task-title")).to_have_text(["Chapter two"])
+    group(page, "could-do").locator(".task-checkbox").click()
+    expect(page.locator("#battery-words")).to_have_text("4h in you: 3h planned, 45m done. Room for 15m more.")
+    page.evaluate("commitPending()")
+    page.wait_for_function("state.stats?.done_today?.length === 1 && !completing.size")
+    expect(page.locator("#battery-words")).to_have_text("4h in you: 3h planned, 45m done. Room for 15m more.")
+    assert f"[due:: {date(2026, 3, 20) + move}]" in (server.vault / "Inbox.md").read_text()
+
+
+def test_a_low_day_says_what_could_wait_and_other_devices_see_it(open_page, server):
+    page = opened(open_page, server, "today", TASKS)
+    note = (server.vault / "Inbox.md").read_text()
+    slide(page, 50)
+    expect(page.locator("#battery-words")).to_contain_text("That is 1h more than you have in you. Could wait: ")
+    expect(row(page, "Report")).to_be_visible()
+    expect(row(page, "Tidy up")).to_be_visible()
+    expect(group(page, "could-do")).to_have_count(0)
+    page.wait_for_function("batteryDraft === undefined")
+
+    phone = open_page(now=NOW, ready="Report", **PHONE)
+    phone.evaluate("switchView('today')")
+    expect(phone.locator("#battery-value")).to_have_text("50%")
+    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    phone.locator("#battery-clear").click()
+    expect(page.locator("#battery-words")).to_contain_text("How do you feel today?")
+    assert (server.vault / "Inbox.md").read_text() == note
+
+    slide(page, 50)
+    page.wait_for_function("batteryDraft === undefined")
+    page.clock.set_fixed_time("2026-03-05T12:00:00Z")
+    page.evaluate("renderActiveView()")
+    expect(page.locator("#battery-words")).to_contain_text("How do you feel today?")
+
+
+def test_a_level_that_was_not_saved_goes_back(open_page, server):
+    page = opened(open_page, server, "today", TASKS)
+    page.route("**/api/settings/battery", lambda route: route.fulfill(status=500, json={"detail": "disk full"}))
+    slide(page, 30)
+    expect(page.locator("#undo-toast")).to_contain_text(re.compile("battery was not saved"))
+    expect(page.locator("#battery-value")).to_have_text("")
