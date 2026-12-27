@@ -171,21 +171,13 @@ def test_without_a_server_that_takes_edits_the_device_stays_read_only(open_page,
     assert page.evaluate(QUEUE) == 0
 
 
-def test_a_new_date_is_kept_offline_and_a_move_is_refused_with_the_reason(open_page, server):
+def test_a_new_date_is_kept_offline(open_page, server):
     page = offline(open_page)
     page.evaluate("updateTaskSingleField(state.tasks.find(t => t.title === 'Water the plants').id, "
                   "{due_date: '2099-03-05'})")
     expect(page.locator(WAITING)).to_have_text("1 change waiting")
-    page.evaluate("moveTask(state.tasks.find(t => t.title === 'Water the plants'), {project: 'Areas/Health'})")
-    expect(page.locator("#undo-toast")).to_contain_text("moved only with the server")
-    assert page.evaluate(QUEUE) == 1
-    row(page, "Water the plants").locator(".task-details").click()
-    page.locator("#task-input-project").select_option("Areas/Health")
-    page.locator("#task-form button[type=submit]").click()
-    expect(page.locator("#task-form-error")).to_contain_text("moved only with the server")
-    assert page.evaluate(QUEUE) == 1
-    page.locator("#btn-task-modal-close").click()
     reconnect(page)
+    expect(page.locator(BOX)).to_be_hidden()
     assert "[due:: 2099-03-05]" in inbox(server)
 
 

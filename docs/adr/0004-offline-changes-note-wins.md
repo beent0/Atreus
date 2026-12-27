@@ -1,6 +1,6 @@
 # Offline changes wait on the device, and the note wins a conflict
 
-A device without the server keeps a copy of the open tasks and, in later slices of #333, a queue of changes in IndexedDB, sent in order when the server answers, each with an ID the server records so that sending it again does nothing twice. Where the note and the device changed the same field, the note keeps its value and the app asks; comments and labels from both sides are kept. No clocks are compared: the notes are edited in Obsidian too, which records no time for a field, and a device's clock cannot be trusted.
+A device without the server keeps a copy of the open tasks and a queue of changes in IndexedDB, sent in order when the server answers, each with an ID the server records so that sending it again does nothing twice. Where the note and the device changed the same field, the note keeps its value and the app asks; comments and labels from both sides are kept. No clocks are compared: the notes are edited in Obsidian too, which records no time for a field, and a device's clock cannot be trusted.
 
 ## Considered Options
 

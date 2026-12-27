@@ -21,7 +21,7 @@ The open tasks as the server last sent them, kept on one device for when the ser
 _Avoid_: Cache, offline data; it is not a backup
 
 **Waiting change**:
-A change made while the server could not be reached, kept on the device until the server has it. So far an added or edited task.
+A change made while the server could not be reached, kept on the device until the server has it. An added, edited, completed, reopened or moved task, or a new subtask.
 _Avoid_: Draft, pending edit; it is already saved, on the device
 
 **Needs a decision**:
