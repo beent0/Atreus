@@ -1,5 +1,7 @@
 """Settings, and where the assistant's Ollama is."""
+import json
 import os
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
@@ -27,6 +29,11 @@ class DailyLimits(BaseModel):
     """The minutes Workload counts as a full day."""
     weekday_limit: conint(ge=0, le=1440)
     weekend_limit: conint(ge=0, le=1440)
+
+class Battery(BaseModel):
+    """How the user feels on one day, in percent; null clears it."""
+    date: date
+    level: Optional[conint(ge=0, le=100, multiple_of=10)]
 
 DEFAULT_LIMIT = "240"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
@@ -56,6 +63,7 @@ def fetch_settings():
         "carry_over_overdue": get_setting("carry_over_overdue", "true") == "true",
         "weekday_limit": int(get_setting("weekday_limit", DEFAULT_LIMIT)),
         "weekend_limit": int(get_setting("weekend_limit", DEFAULT_LIMIT)),
+        "battery": json.loads(get_setting("battery") or "null"),
         "auto_archive_completed": get_setting("auto_archive_completed", "true") == "true",
         "task_sort_order": get_setting("task_sort_order", "priority_then_due"),
         "ai_custom_instructions": get_setting("ai_custom_instructions", "")
@@ -103,5 +111,12 @@ def save_settings(settings: SettingsModel):
 def save_daily_limits(limits: DailyLimits):
     set_setting("weekday_limit", str(limits.weekday_limit))
     set_setting("weekend_limit", str(limits.weekend_limit))
+    trigger_broadcast_sync()
+    return {"status": "success"}
+
+# The day comes from the app: the server's may be another one.
+@router.post("/api/settings/battery")
+def save_battery(battery: Battery):
+    set_setting("battery", battery.model_dump_json())
     trigger_broadcast_sync()
     return {"status": "success"}
