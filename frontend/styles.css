@@ -2590,7 +2590,7 @@ body {
 }
 
 /* Phones, upright or turned: the whole 2x2 on one screen, each box scrolling on its own.
-   app.js has the same query (MATRIX_PHONE). */
+   matrix.js has the same query (MATRIX_PHONE). */
 @media (max-width: 576px), (max-height: 500px) and (pointer: coarse) {
     #view-matrix.active {
         height: 100%;

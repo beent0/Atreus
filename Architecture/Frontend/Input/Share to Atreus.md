@@ -3,6 +3,8 @@ level: 4
 tags: [architecture]
 sources:
   - frontend/app.js
+  - frontend/share.js
+  - frontend/forms.js
   - frontend/auth.js
   - frontend/focus.js
   - capacitor.config.json

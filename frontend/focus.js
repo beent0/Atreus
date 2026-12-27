@@ -96,7 +96,7 @@ function hideDialog(id) {
     if (!closed) return;
     openDialogs = openDialogs.filter(d => d !== closed);
     coverPage();
-    // A share or a pressed notification may have waited (app.js, reminders.js)
+    // A share or a pressed notification may have waited (share.js, reminders.js)
     if (!openDialogs.length) setTimeout(() => { openShare(); window.openPressedReminder?.(); });
     // Someone who has gone on to something else keeps the focus there.
     if (closed.opener && document.activeElement === document.body) focusPlace(closed.opener);

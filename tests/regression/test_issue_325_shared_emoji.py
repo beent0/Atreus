@@ -1,7 +1,7 @@
 """An emoji shared from another app is marked as text, and no conversion reads it (#325)."""
 from backend.field_markers import convert_line
 
-J = "\u2060"  # put before it by literalTitle in frontend/app.js
+J = "\u2060"  # put before it by literalTitle in frontend/share.js
 
 
 def test_a_marked_emoji_is_not_converted():

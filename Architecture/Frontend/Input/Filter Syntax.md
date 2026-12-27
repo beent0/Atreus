@@ -2,7 +2,7 @@
 level: 4
 tags: [architecture]
 sources:
-  - frontend/app.js
+  - frontend/filters.js
 ---
 
 # Filter syntax

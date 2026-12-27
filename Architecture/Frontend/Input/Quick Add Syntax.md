@@ -2,7 +2,8 @@
 level: 4
 tags: [architecture]
 sources:
-  - frontend/app.js
+  - frontend/quick-add.js
+  - frontend/forms.js
 ---
 
 # Quick add syntax

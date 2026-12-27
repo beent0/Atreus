@@ -7,6 +7,23 @@ sources:
   - frontend/styles.css
   - frontend/manifest.json
   - frontend/app.js
+  - frontend/dates.js
+  - frontend/share.js
+  - frontend/unsent.js
+  - frontend/quick-add.js
+  - frontend/navigation.js
+  - frontend/task-lists.js
+  - frontend/calendar.js
+  - frontend/filters.js
+  - frontend/search.js
+  - frontend/activity.js
+  - frontend/matrix.js
+  - frontend/changes.js
+  - frontend/forms.js
+  - frontend/settings.js
+  - frontend/shortcuts.js
+  - frontend/assistant.js
+  - frontend/task-menu.js
   - frontend/js/year-layout.js
   - frontend/year.js
   - frontend/plan-year.js
@@ -33,7 +50,21 @@ Plain HTML, CSS and JavaScript with no build step.
 | File | Role |
 | --- | --- |
 | `index.html` | All views and modals |
-| `app.js` | All behaviour but the Year's, the Weekly Review's and Workload's |
+| `app.js` | The `state` object, the start, the live connection, sync, sending changes, and `setupEventListeners`; loaded before the files below, which share its globals |
+| `dates.js` | Escaping text for HTML, and calendar dates |
+| `share.js` | What another app shared ([[Share to Atreus]]) |
+| `unsent.js` | Changes made without the server, on screen: what waits and what must be decided ([[Server Address and Offline#Changes made offline]]) |
+| `quick-add.js` | Reads a typed line as a task ([[Quick Add Syntax]]) |
+| `navigation.js` | The address, Back, the drawer, changing view, and the header |
+| `task-lists.js` | Draws the active view, the sidebar, and the lists of tasks |
+| `calendar.js`, `matrix.js`, `search.js`, `activity.js` | The Calendar, the Priority Matrix, Search with the archive's rows, and Analytics ([[Views]]) |
+| `filters.js` | Filter queries ([[Filter Syntax]]), saved filters and the label cloud |
+| `changes.js` | Completing, deleting and changing tasks, the toast, and Undo |
+| `forms.js` | The task, project and template forms |
+| `settings.js` | The Settings form, and the backups |
+| `shortcuts.js` | [[Keyboard Shortcuts]] |
+| `assistant.js` | The AI assistant's chat |
+| `task-menu.js` | The menus of a task and a project, and Reschedule |
 | `js/year-layout.js` | The Year's names, dates and lanes, shared by the two files below and loaded before them; uses no other file ([[Year]]) |
 | `year.js` | The Year ([[Year]]); loaded after `app.js` and shares its globals |
 | `plan-year.js` | "Plan 2027", the steps that fill the Great Deed, Raids and Oaths ([[Year#Planning a year]]) |
@@ -51,6 +82,8 @@ Plain HTML, CSS and JavaScript with no build step.
 | `styles.css` | Styles: the one theme, Winter light |
 | `fonts/` | Fonts and Font Awesome icons, with their licences |
 | `sw.js`, `manifest.json` | PWA |
+
+The scripts are plain ones, not ES modules: they share one scope, so a name may be declared in one file only, and code that runs while a file loads may use only the files above it in `index.html`. A new script goes in `index.html` and, with the same `?v=`, in `sw.js`; `tests/unit/issue-069-scripts.test.js` checks both, and `load-app.js` there loads the ones the unit tests need.
 
 One global `state` object holds tasks, projects, settings and the active view. Rendering rebuilds the active view from `state`.
 
@@ -101,7 +134,7 @@ Motion never delays a change: a view is drawn first, and the animation runs over
 - No text is under 12px.
 
 ## Phone and touch
-`isPhone` in `app.js` and the 576px media query in `styles.css` are the one phone breakpoint. The Priority Matrix also counts a phone turned sideways ([[View Rules#Matrix on a phone]]).
+`isPhone` in `dates.js` and the 576px media query in `styles.css` are the one phone breakpoint. The Priority Matrix also counts a phone turned sideways ([[View Rules#Matrix on a phone]]).
 - The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button, drawn on a card so it does not outshine the content. From 577px to 992px the header has an Add Task; above that only the sidebar does. Above 576px the views that scroll as a page end with room to bring the last row out from under that button; the matrix, the calendar, the Year and a project's columns are laid out to fill the viewport and have none (#336).
 - The hamburger, the row and project menu buttons, the checkbox's hit area and the task menu entries are 44px.
 - A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.

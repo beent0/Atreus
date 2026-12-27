@@ -362,7 +362,7 @@ def action_task(params: Dict[str, str]):
     return task
 
 def move_due_date(task, due_date: Optional[str]):
-    """A new due date for a task whose deadline, if any, stays where it is (`dueDateChange` in app.js)."""
+    """A new due date for a task whose deadline, if any, stays where it is (`dueDateChange` in matrix.js)."""
     deadline = task["deadline"]
     # A time alone takes the due date's day, so the old one is pinned. A repeating task's goes along.
     if deadline and task["due_date"] and not task["recurring"] and "-" not in deadline:

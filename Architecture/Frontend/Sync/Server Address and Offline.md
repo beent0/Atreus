@@ -3,6 +3,9 @@ level: 4
 tags: [architecture]
 sources:
   - frontend/app.js
+  - frontend/unsent.js
+  - frontend/changes.js
+  - frontend/settings.js
   - frontend/offline.js
   - frontend/auth.js
   - frontend/sw.js

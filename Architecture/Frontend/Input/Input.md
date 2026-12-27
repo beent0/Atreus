@@ -2,7 +2,10 @@
 level: 3
 tags: [architecture]
 sources:
-  - frontend/app.js
+  - frontend/quick-add.js
+  - frontend/filters.js
+  - frontend/shortcuts.js
+  - frontend/share.js
 ---
 
 # Input

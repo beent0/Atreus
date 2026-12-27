@@ -1,4 +1,4 @@
-// Unit tests for the pure logic in frontend/app.js. Run: node --test tests/unit/*.test.js
+// Unit tests for the pure logic of the frontend. Run: node --test tests/unit/*.test.js
 process.env.TZ = 'UTC';
 
 const test = require('node:test');

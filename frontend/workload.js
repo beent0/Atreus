@@ -58,7 +58,7 @@ function isoAfter(iso, days) {
 }
 
 // The day a task's deadline falls on, or null without one or with one that cannot be read.
-// Not the calendar's `deadlineDay` (app.js), which then falls back to the due day.
+// Not the calendar's `deadlineDay` (calendar.js), which then falls back to the due day.
 function deadlineDate(task) {
     const moment = task.deadline || task.is_deadline ? deadlineMoment(task) : null;
     return moment && !isNaN(moment) ? toLocalISO(moment) : null;
