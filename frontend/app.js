@@ -706,7 +706,8 @@ const MOVES_NEED_SERVER = 'a task can be moved only with the server';
 
 // A task as the server has it, under what waits to be sent. The form holds a copy without that.
 function serverCopy(task) {
-    const now = state.tasks.find(t => sameTask(t, task)) || task;
+    // Asked for each row, so one that is on screen is not looked for
+    const now = state.tasks.includes(task) ? task : state.tasks.find(t => sameTask(t, task)) || task;
     return now.before || now;
 }
 
@@ -716,7 +717,11 @@ const inOnePlace = (a, b) => placeName(notePlace(a)) === placeName(notePlace(b))
 // Whether a move not yet sent, of the task or of one it is under, shows it where the server does not have it.
 const isMovedHere = task => !inOnePlace(task, serverCopy(task));
 
-const changesOf = task => state.waiting.filter(c => !isNew(c) && sameTask(c.task, serverCopy(task)));
+function changesOf(task) {
+    if (!state.waiting.length) return [];
+    const theirs = serverCopy(task);
+    return state.waiting.filter(c => !isNew(c) && sameTask(c.task, theirs));
+}
 const isToBeSent = change => !change.decision && !change.refused;
 
 // Whether a change to this task is kept on the device: the server takes that kind, and it is away
