@@ -21,6 +21,7 @@ All twelve months of one year on one screen, for planning life before work. The 
 - **Phone**: an overview of twelve small months, colours only, with the strip under it. A tap opens a month as weeks, with Back on a line above the month and its arrows. Bars there are 34px high, less than the usual 44px, so that a month with overlaps still fits. The open month is an overlay, so Back returns to the overview ([[Views#Routes and Back]]).
 - **Lanes** (`layoutRow`): spans that share days stack, three at most. The rest are counted as "+2", which opens a sheet with everything in those days.
 - **Deadlines**: a red corner on the day of an open task's hard deadline (`deadlineDay`). It opens the task, or the sheet when there are several. Ordinary due dates are not shown.
+- **Logbook entries**: a short line under the number of a day that has one (`writtenDays`), up to today. A press opens that day ([[Logbook]]). A day with a deadline too has one button for both, which opens the sheet, as a day is too narrow for two. Drafts not yet saved have no mark, and a server that does not send `written` gives none.
 - **Categories**: a press on one hides its spans. Which are hidden is kept in the browser (`atreus_year_hidden`). The strip always shows everything.
 - It opens on the current year. In December the current year offers "Plan 2027" for the next one. Otherwise the button is for the year shown, while it has an empty place in the strip (`yearToPlan`); a past year and an open month on a phone do not have it.
 

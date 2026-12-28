@@ -37,6 +37,8 @@ Lesson:: Name the big thing first.
 | `GET /api/logbook/{day}` | `text`, empty if there is no entry, and `done`, the tasks finished that day. `?done=false` leaves those out, and with them a reading of every note |
 | `PUT /api/logbook/{day}` | Saves `text` over `was` |
 
+The Year's answer lists the days with an entry (`written_days`, [[Year Note#Routes]]); a note that cannot be read has none there, so that the Year still opens.
+
 Entries are not in the activity log, and the assistant does not see them.
 
 Related: [[Logbook]], [[Year Note]]

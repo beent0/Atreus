@@ -123,6 +123,15 @@ def read_entry(day: str) -> str:
     return _entries(_read(note_file(day))).get(day, "")
 
 
+def written_days(year: int) -> List[str]:
+    """The days of a year with an entry. A note that cannot be read has none."""
+    try:
+        entries = _entries(_read(note_file(f"{year}-01-01")))
+    except InvalidEntry:
+        return []
+    return sorted(day for day, text in entries.items() if text and day.startswith(f"{year}-"))
+
+
 @one_writer
 def write_entry(day: str, text: str, was: str) -> str:
     """Saves a day's text, if that is still `was`. Empty text removes the day."""

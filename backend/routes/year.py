@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend import year_plan
+from backend import logbook, year_plan
 from backend.sync import trigger_broadcast_sync
 
 router = APIRouter()
@@ -32,7 +32,8 @@ class CategoriesModel(BaseModel):
 
 @router.get("/api/year/{year}")
 def fetch_year(year: int):
-    return {"year": year, "items": year_plan.get_year(year), "categories": year_plan.get_categories()}
+    return {"year": year, "items": year_plan.get_year(year), "categories": year_plan.get_categories(),
+            "written": logbook.written_days(year)}
 
 @router.post("/api/year/items")
 def save_year_item(item: YearItemModel):

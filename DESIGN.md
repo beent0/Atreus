@@ -196,7 +196,7 @@ Aurora gradient (#10263a to #1b4350 to ground), a gold mountain ridge (2.5px str
 Fields sit on the ground with a field rule, gold border and soft gold ring on focus. The selected navigation entry has a gold tint and gold text.
 
 ### Chips
-In the Year, a category's colour fills its spans under dark ink. The eight colours (`[data-color]` in `styles.css`) leave out gold and war red, which keep their meaning. A pencilled-in span is a dashed outline; the Great Deed and Raids have a snow edge and an icon.
+In the Year, a category's colour fills its spans under dark ink. The eight colours (`[data-color]` in `styles.css`) leave out gold and war red, which keep their meaning. A pencilled-in span is a dashed outline; the Great Deed and Raids have a snow edge and an icon. A day with a logbook entry has a short snow line under its number; a deadline is a red corner, so shape tells them apart as well as colour.
 
 Calendar chips and quadrant badges put dark ink on gold, snow and muted fills, and snow on war red.
 
