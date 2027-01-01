@@ -74,6 +74,12 @@ def made_at(path: str) -> datetime:
     except (TypeError, ValueError):  # named by someone else
         return datetime.fromtimestamp(os.path.getmtime(path))
 
+def backed_up_today() -> bool:
+    """Whether a whole automatic backup was made today."""
+    today = datetime.now().date()
+    return any(made_at(os.path.join(BACKUP_DIR, name)).date() == today for name in os.listdir(BACKUP_DIR)
+               if name.startswith("auto_") and name.endswith(".zip") and INCOMPLETE not in name)
+
 def rotate(prefix: str, *spared: str):
     """Deletes the older backups of a kind. These stay: the KEPT made last, the KEPT with the
     newest dates, and the first of each of the last KEPT days, as many may be made in one day by

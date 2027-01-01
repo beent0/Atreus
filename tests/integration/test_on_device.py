@@ -61,6 +61,19 @@ def test_everything_it_writes_is_in_its_folder(tmp_path):
     assert {p for p in ROOT.iterdir()} == before
 
 
+def test_a_phone_that_is_opened_often_makes_one_automatic_backup_a_day(tmp_path):
+    def starts():
+        on_device(tmp_path, ("POST", "/api/tasks", TASK))
+        return [p.name for p in (tmp_path / "backups").glob("auto_*")]
+    assert starts() == []  # nothing to save yet
+    first = starts()
+    assert len(first) == 1
+    assert starts() == first
+    old = tmp_path / "backups/auto_backup_2026-01-01_080000.zip"
+    (tmp_path / "backups" / first[0]).rename(old)
+    assert len(starts()) == 2
+
+
 def test_a_query_and_an_escaped_name_arrive_as_at_a_server(tmp_path):
     answers, _ = on_device(tmp_path, ("POST", "/api/projects", {"name": "Uni/Maths 1"}),
                            ("GET", "/api/projects/Uni%2FMaths%201/sections", None),

@@ -53,9 +53,10 @@ async def startup_event():
     # Lines from an older version are rewritten before anything reads them.
     upgrade.at_start(templates_folder(), backups.BACKUP_DIR, backups.create_zip_backup)
     
-    # Trigger an auto-backup on launch, then keep making them
+    # Trigger an auto-backup on launch, then keep making them. A phone starts the app many times a day.
     try:
-        backups.create_zip_backup(auto=True)
+        if not (on_device() and backups.backed_up_today()):
+            backups.create_zip_backup(auto=True)
     except Exception as e:
         print(f"Auto backup failed: {e}")
     app.state.backups = asyncio.create_task(backups.back_up_periodically())  # held, so it is not collected

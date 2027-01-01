@@ -88,9 +88,10 @@ function showHomeSettings() {
         : 'This phone and your other devices share the tasks on your server.';
 }
 
-// The phone has no assistant of its own. With the address of an Ollama it has one.
+// The phone has no assistant of its own. With the address of an Ollama it has one; until the
+// settings are read there is none to show.
 function showAssistantButtons() {
-    document.body.classList.toggle('no-assistant', isOnDevice() && state.settingsLoaded && !state.settings.ollama_url);
+    document.body.classList.toggle('no-assistant', isOnDevice() && !(state.settingsLoaded && state.settings.ollama_url));
 }
 
 async function saveBackupCopy(filename) {
@@ -118,6 +119,7 @@ async function openBackupFile() {
 
 document.addEventListener('DOMContentLoaded', () => {
     offerHome();
+    showAssistantButtons();
     document.getElementById('btn-home-phone').onclick = () => settleIn(ON_DEVICE);
     document.getElementById('home-form').onsubmit = settleOnServer;
     document.getElementById('setting-home').onchange = showHomeSettings;

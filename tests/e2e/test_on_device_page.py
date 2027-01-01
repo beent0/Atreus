@@ -122,6 +122,9 @@ def test_settings_change_between_the_phone_and_the_server_and_each_keeps_its_tas
 def test_settings_are_saved_on_the_phone_and_the_assistant_waits_for_an_address(on_phone):
     page = on_phone
     expect(page.locator("#header-ai-btn")).to_be_hidden()
+    # Nor while the settings are still being read
+    assert page.evaluate("""() => { state.settingsLoaded = false; showAssistantButtons();
+        return getComputedStyle(document.getElementById('header-ai-btn')).display; }""") == "none"
     page.evaluate("switchView('settings')")
     expect(page.locator("#setting-ollama-url")).to_have_value("")
     page.locator("#setting-ollama-url").fill("http://192.168.1.5:11434")
