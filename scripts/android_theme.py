@@ -40,6 +40,11 @@ THEME = f"""<?xml version="1.0" encoding="utf-8"?>
         <item name="android:colorAccent">{GOLD}</item>
         <item name="android:colorBackground">{SURFACE}</item>
         <item name="android:colorBackgroundFloating">{SURFACE}</item>
+        <item name="android:datePickerStyle">@style/AtreusDatePicker</item>
+    </style>
+
+    <style name="AtreusDatePicker" parent="android:Widget.Material.DatePicker">
+        <item name="android:headerBackground">{SURFACE}</item>
     </style>
 </resources>
 """

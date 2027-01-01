@@ -20,7 +20,7 @@ STYLES = """<resources>
 def test_no_part_of_the_app_follows_a_light_phone():
     once = dark(STYLES)
     parents = [style.get("parent", "") for style in ET.fromstring(once)]
-    assert len(parents) == 4 and not re.search("DayNight|Light", " ".join(parents))
+    assert len(parents) == 5 and not re.search("DayNight|Light", " ".join(parents))
     assert dark(once) == once
 
 
