@@ -529,7 +529,7 @@ function setupEventListeners() {
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         if (field === 'title' || field === 'labels') continue;
         document.getElementById(id).addEventListener('input', () => {
-            quickAddKept.add(field);
+            setByHand(field);
             updateQuickAddPreview();
         });
     }
@@ -539,20 +539,11 @@ function setupEventListeners() {
         const selectedProject = e.target.value;
         if (selectedProject) {
             const task = activeEditingTask;
-            let section = (task?.project === selectedProject && task.section) || 'Default';
-            // A /Section typed before its project was picked
-            const title = document.getElementById('task-input-title');
-            if (quickAddOn && !quickAddKept.has('section')) {
-                const quoted = [];
-                const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
-                    selectedProject);
-                if (read.section && hasWords(read.title)) {
-                    section = read.section;
-                    title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
-                    setQuickAddTitle(title.value);
-                }
-            }
+            const section = (task?.project === selectedProject && task.section) || 'Default';
             updateSectionsDropdownForProject(selectedProject, section);
+            // A /Section typed before its project was picked
+            if (quickAddFilled) quickAddFilled.title = null;
+            quickAddIntoForm();
         }
     };
     
@@ -599,7 +590,7 @@ function setupEventListeners() {
         const id = document.getElementById('task-input-id').value
             || (forms.task.newId ||= '^' + randomId(12));
         const title = shownShare ? literalTitle(titleInput.value.trim())
-            : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+            : quickAddOn ? unescapeQuickAdd(titleToSave(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         if (!title) return showFormError('task-form-error', 'Write a title for the task.');
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;

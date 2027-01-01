@@ -26,7 +26,11 @@ def test_a_section_typed_before_the_project_is_picked_still_counts(open_page, se
     page.locator("#task-input-project").focus()
     page.locator("#task-input-project").select_option("Areas/Health")
     expect(page.locator("#task-input-section")).to_have_value("Admin")
-    expect(page.locator("#task-input-title")).to_have_value("Pay")
+    expect(page.locator("#task-input-title")).to_have_value("Pay /admin")
+    page.click("#btn-task-modal-save")
+    expect(page.locator("#task-modal")).to_be_hidden()
+    note = (server.vault / "Areas/Health.md").read_text()
+    assert "- [ ] Pay [section:: Admin] ^" in note.split("## Admin")[1], note
 
 
 def test_a_title_that_is_only_a_section_is_kept_when_its_project_is_picked(open_page, server):
