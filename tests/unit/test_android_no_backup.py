@@ -38,6 +38,6 @@ def test_a_manifest_without_the_setting_stops_the_build():
         keep_out("<manifest><application/></manifest>")
 
 
-@pytest.mark.parametrize("build", ["build-apk.sh", ".github/workflows/release.yml"])
+@pytest.mark.parametrize("build", ["build-apk.sh", ".github/actions/android-project/action.yml"])
 def test_every_build_does_it(build):
     assert "python3 scripts/android_no_backup.py" in (ROOT / build).read_text()

@@ -1,10 +1,13 @@
 from pathlib import Path
 
+import pytest
+
 from scripts.android_on_device import add_chaquopy, add_python, copy_backend, packages
 from scripts.android_wheels import pinned, wheel_name
 
 PROJECT = "dependencies {\n        classpath 'com.android.tools.build:gradle:8.13.0'\n}\n"
-REQUIREMENTS = (Path(__file__).resolve().parents[2] / "backend/requirements.txt").read_text()
+ROOT = Path(__file__).resolve().parents[2]
+REQUIREMENTS = (ROOT / "backend/requirements.txt").read_text()
 
 
 def test_the_python_plugin_is_added_once():
@@ -33,3 +36,18 @@ def test_comments_and_blank_lines_are_no_packages():
 
 def test_a_wheel_is_named_as_pip_looks_for_it():
     assert wheel_name("2.0", "arm64-v8a") == "pydantic_core-2.0-cp313-cp313-android_24_arm64_v8a.whl"
+
+
+ACTION = ".github/actions/android-project"
+
+
+@pytest.mark.parametrize("build", ["build-apk.sh", f"{ACTION}/action.yml"])
+def test_every_build_compiles_the_wheels_and_then_adds_the_server_code(build):
+    text = (ROOT / build).read_text()
+    assert text.index("scripts/android_share.py") < text.index("python3 scripts/android_wheels.py") \
+        < text.index("python3 scripts/android_on_device.py")
+
+
+def test_the_release_is_made_from_the_project_that_pull_requests_build():
+    for workflow in ("release.yml", "android.yml"):
+        assert f"uses: ./{ACTION}\n" in (ROOT / ".github/workflows" / workflow).read_text()
