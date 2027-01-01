@@ -38,3 +38,7 @@ test('quotes of any length come back in their places', () => {
     const { title } = app.parseNaturalLanguageTask('"a" today "a longer one" p1 “b”');
     assert.equal(title, '"a" "a longer one" “b”');
 });
+
+test('a repeat read around another word is written plainly', () => {
+    assert.equal(app.parseNaturalLanguageTask('Water plants every p1 week').recurring, 'every week');
+});

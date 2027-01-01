@@ -236,6 +236,11 @@ function writeTaskForm(form) {
 // reading them again on Save would overwrite what the first reading set.
 let quickAddTitle = null;
 
+function setQuickAddTitle(title) {
+    quickAddTitle = title;
+    drawTitleWords();
+}
+
 // Off in the edit form, and for a title shared from another app
 let quickAddOn = true;
 
@@ -320,8 +325,7 @@ function quickAddIntoForm() {
     writeTaskForm(result);
     // One project is read per task: a later edit leaves the choice alone
     if (result.project !== form.project) quickAddKept.add('project');
-    quickAddTitle = result.title;
-    drawTitleWords();
+    setQuickAddTitle(result.title);
     // Do not fold away a value the typed words just filled in.
     if (['due_time', 'is_deadline', 'recurring', 'duration', 'labels'].some(field => result[field] !== form[field])) {
         document.getElementById('task-more-options').open = true;

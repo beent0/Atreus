@@ -542,8 +542,7 @@ function setupEventListeners() {
                 if (read.section && hasWords(read.title)) {
                     section = read.section;
                     title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
-                    quickAddTitle = title.value;
-                    drawTitleWords();
+                    setQuickAddTitle(title.value);
                 }
             }
             updateSectionsDropdownForProject(selectedProject, section);

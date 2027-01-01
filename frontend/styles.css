@@ -3713,7 +3713,7 @@ body {
 .typed-title .form-control, .typed-words { word-spacing: 5px; }
 .typed-words { position: absolute; inset: 0; display: flex; align-items: center; margin: 0 17px; overflow: clip; overflow-clip-margin: 4px; font-size: 14px; white-space: pre; color: transparent; }
 .typed-words [data-kind] { position: relative; }
-.typed-words [data-kind]::before { content: ''; position: absolute; inset: -3px; border: 1px solid var(--word); border-radius: 5px; background: var(--word-tint); }
+.typed-words [data-kind]::before { content: ''; position: absolute; inset: -3px; border: 1px solid var(--word); border-radius: var(--border-radius-sm); background: var(--word-tint); }
 
 /* Words quick add reads, one tap each */
 .quick-add-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -4015,7 +4015,7 @@ body {
     .sidebar-nav { margin-bottom: 8px; }
     .sidebar .nav-list, .sidebar .project-list { gap: 0; }
     .sidebar .nav-item, .project-item-left, .sidebar .btn-quick-add { min-height: 44px; }
-    .sidebar .nav-item, .project-item, .saved-filter-open { font-size: 15px; }
+    .sidebar .nav-item, .project-item, .saved-filter-open { font-size: 14px; }
     .project-item { padding-block: 0; }
     .sidebar-footer { margin-top: auto; padding: 8px 16px; }
 }

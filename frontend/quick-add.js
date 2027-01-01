@@ -65,6 +65,7 @@ const TAKEN = '\u2028';
 // The title with the gaps closed, and without the punctuation that joined only what was taken out.
 function tidyTitle(title) {
     return title
+        .replace(/\u2028+/g, TAKEN)
         .replace(/^(?: *\u2028[.,;:!?)]*)+(?!\S)/, '')
         .replace(/[,;:\s]*\u2028[,;:]*[^\S\u2028]*$/, '')
         .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
@@ -184,7 +185,10 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words =
 
     // Hidden text is put back untouched at the end. Like what is taken, it keeps its length.
     const hidden = [];
-    title = title.replace(QUOTED_TEXT, (match) => '\u0000'.repeat(hidden.push(match) && match.length));
+    title = title.replace(QUOTED_TEXT, (match) => {
+        hidden.push(match);
+        return '\u0000'.repeat(match.length);
+    });
 
     // Around what was taken before, as in "next p1 week", there are two words to show
     const found = (kind, at, length) => {
@@ -260,7 +264,7 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words =
     // 5. Extract Recurring (every monday, every day, etc.)
     const recurMatch = !keep.has('recurring')
         && take('every\\s+(?:day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)', 'repeat');
-    if (recurMatch) recurring = recurMatch[0].toLowerCase();
+    if (recurMatch) recurring = recurMatch[0].toLowerCase().replace(/\s+/g, ' '); // "every p1 week"
 
     // 6. Extract Due Dates (2026-12-20, today, tomorrow, in X days, monday, etc.)
     if (!keep.has('due_date')) {
