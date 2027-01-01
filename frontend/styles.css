@@ -3824,9 +3824,11 @@ body {
 
 /* One more view in the drawer: the projects keep a row on screen, and the drawer scrolls instead. */
 .sidebar { overflow-y: auto; }
-.sidebar-section:not(.saved-filters) { min-height: 96px; }
 /* With more than a few projects, several stay on screen beside the saved filters (#335) */
-.sidebar-section:not(.saved-filters):has(li:nth-child(4)) { min-height: 240px; }
+@media (min-width: 993px) {
+    .sidebar-section:not(.saved-filters) { min-height: 96px; }
+    .sidebar-section:not(.saved-filters):has(li:nth-child(4)) { min-height: 240px; }
+}
 
 /* Search */
 .sidebar-actions { display: flex; gap: 8px; margin: 4px 16px 12px; }
@@ -4010,7 +4012,7 @@ body {
 @media (max-width: 992px) {
     .sidebar { --sidebar-width: min(300px, 86vw); }
     .sidebar > * { flex-shrink: 0; }
-    .sidebar .sidebar-section { flex-grow: 0; min-height: 0; max-height: none; overflow: visible; }
+    .sidebar .sidebar-section { flex-grow: 0; max-height: none; overflow: visible; }
     .sidebar-header { padding: 16px 24px 12px; }
     .sidebar-nav { margin-bottom: 8px; }
     .sidebar .nav-list, .sidebar .project-list { gap: 0; }
@@ -4026,7 +4028,7 @@ body {
 .fab-add { transition: scale 0.15s ease, translate 0.2s ease, opacity 0.2s ease, visibility 0.2s; }
 .fab-add.away,
 .app-container:has(.viewport:is([data-active-view="settings"], [data-active-view="backups"], [data-active-view="analytics"])) ~ .fab-add,
-.app-container:has(:is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"])):focus) ~ .fab-add {
+body:has(:is(.app-container, .ai-chat-panel) :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"])):focus) .fab-add {
     visibility: hidden;
     opacity: 0;
     translate: 0 24px;

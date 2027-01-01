@@ -66,3 +66,6 @@ def test_the_add_button_does_not_rise_over_what_is_being_typed(phone):
     expect(phone.locator("#fab-add")).to_be_hidden()
     field.blur()
     expect(phone.locator("#fab-add")).to_be_visible()
+    phone.click("#header-ai-btn")
+    phone.locator("#ai-chat-input").focus()
+    expect(phone.locator("#fab-add")).to_be_hidden()

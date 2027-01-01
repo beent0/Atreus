@@ -140,7 +140,7 @@ Motion never delays a change: a view is drawn first, and the animation runs over
 ## Phone and touch
 `isPhone` in `dates.js` and the 576px media query in `styles.css` are the one phone breakpoint. The Priority Matrix also counts a phone turned sideways ([[View Rules#Matrix on a phone]]).
 - The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button, drawn on a card so it does not outshine the content. From 577px to 992px the header has an Add Task; above that only the sidebar does. Above 576px the views that scroll as a page end with room to bring the last row out from under that button; the matrix, the calendar, the Year and a project's columns are laid out to fill the viewport and have none (#336).
-- `#fab-add` lies over the rows' own buttons, so it goes while a list is scrolled down and returns with a scroll up or at either end (`hideAddButtonOnScroll`). It is not shown in Settings, Backups and Archive, nor while a field of the page has the focus.
+- `#fab-add` lies over the rows' own buttons, so it goes while a list is scrolled down and returns with a scroll up or at either end (`hideAddButtonOnScroll`). It is not shown in Settings, Backups and Archive, nor while a text field of the page or the assistant has the focus.
 - The hamburger, the row and project menu buttons, the checkbox's hit area and the task menu entries are 44px.
 - A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.
 - At 576px and narrower the backup table is a card per backup, so Restore stays on screen.
