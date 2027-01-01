@@ -198,6 +198,8 @@ Fields sit on the ground with a field rule, gold border and soft gold ring on fo
 ### Chips
 In the Year, a category's colour fills its spans under dark ink. The eight colours (`[data-color]` in `styles.css`) leave out gold and war red, which keep their meaning. A pencilled-in span is a dashed outline; the Great Deed and Raids have a snow edge and an icon. A day with a logbook entry has a short snow line under its number; a deadline is a red corner, so shape tells them apart as well as colour.
 
+The words quick add reads have a colour for each kind, as a 1px outline, a 24% tint behind the word in the title, and the text of its chip (`[data-kind]` in `styles.css`): date and time pine, repeat ice, estimate copper, project and section fjord, label heather, deadline and priority 1 War Text, the other priorities their own colour. The word itself stays snow.
+
 Calendar chips and quadrant badges put dark ink on gold, snow and muted fills, and snow on war red.
 
 ## Do's and Don'ts

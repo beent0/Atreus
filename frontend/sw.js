@@ -1,19 +1,19 @@
 // How long the server has before the cached shell is shown
 const NETWORK_WAIT_MS = 3000;
-const CACHE_NAME = 'atreus-cache-v124';
+const CACHE_NAME = 'atreus-cache-v126';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=77',
+  './styles.css?v=79',
   './focus.js?v=5',
   './offline.js?v=8',
   './auth.js?v=21',
-  './app.js?v=105',
+  './app.js?v=107',
   './dates.js?v=1',
   './share.js?v=1',
   './unsent.js?v=1',
-  './quick-add.js?v=1',
-  './navigation.js?v=2',
+  './quick-add.js?v=2',
+  './navigation.js?v=3',
   './task-lists.js?v=4',
   './calendar.js?v=1',
   './filters.js?v=2',
@@ -21,7 +21,7 @@ const ASSETS = [
   './activity.js?v=2',
   './matrix.js?v=2',
   './changes.js?v=1',
-  './forms.js?v=1',
+  './forms.js?v=2',
   './settings.js?v=1',
   './shortcuts.js?v=1',
   './assistant.js?v=1',
@@ -30,7 +30,7 @@ const ASSETS = [
   './focus-timer.js?v=2',
   './datefields.js?v=4',
   './js/year-layout.js?v=1',
-  './year.js?v=11',
+  './year.js?v=12',
   './plan-year.js?v=6',
   './logbook.js?v=6',
   './motion.js?v=4',
