@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from backend import auth, google_auth, sync, upgrade, year_plan
 from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
-from backend.paths import templates_folder
+from backend.paths import on_device, templates_folder
 from backend.routes import (
     activity, assistant, backups, calendar, changes, filters, logbook, projects, settings, sign_in, tasks, templates, year
 )
@@ -43,8 +43,9 @@ async def invalid_year_item(request: Request, error: year_plan.InvalidItem):
 async def startup_event():
     sync.main_event_loop = asyncio.get_running_loop()
 
-    # Start the folder watcher in the background
-    asyncio.create_task(sync.watch_vault_changes())
+    # Start the folder watcher in the background. No other app can write in the phone's own folder.
+    if not on_device():
+        asyncio.create_task(sync.watch_vault_changes())
     
     # Initialize Backups Directory
     os.makedirs(backups.BACKUP_DIR, exist_ok=True)
@@ -71,5 +72,5 @@ mimetypes.add_type("font/woff2", ".woff2")
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 if os.path.exists(frontend_dir):
     app.mount("/", FrontendFiles(directory=frontend_dir, html=True), name="frontend")
-else:
+elif not on_device():  # there the app holds them
     print(f"Warning: Frontend directory '{frontend_dir}' not found. UI files will need to be written first.")

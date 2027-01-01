@@ -10,6 +10,7 @@ from pydantic import BaseModel, conint
 from backend import auth, upgrade
 from backend.activity_db import get_setting, set_setting
 from backend.checks import require_vault_dir
+from backend.paths import on_device
 from backend.routes.backups import create_zip_backup
 from backend.sync import trigger_broadcast_sync
 
@@ -39,12 +40,15 @@ DEFAULT_LIMIT = "240"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 def ollama_address():
-    """Task data is sent there, so a stored address counts only where a sign-in guards who stores it (#59)."""
+    """Task data is sent there, so a stored address counts only where a sign-in guards who stores it (#59),
+    or on the phone, where only the app itself can. There it may be empty: no assistant."""
+    if on_device():
+        return get_setting("ollama_url")
     stored = get_setting("ollama_url") if auth.required() else ""
     return os.environ.get("OLLAMA_URL") or stored or DEFAULT_OLLAMA_URL
 
 def ollama_address_locked():
-    return bool(os.environ.get("OLLAMA_URL")) or not auth.required()
+    return not on_device() and (bool(os.environ.get("OLLAMA_URL")) or not auth.required())
 
 def fixed_vault_path():
     """The vault folder the host set, as Docker does. A stored one is then not used."""
@@ -90,8 +94,8 @@ def save_settings(settings: SettingsModel):
                 except Exception:
                     set_setting("obsidian_vault_path", previous)
                     raise
-        if settings.ollama_url and not ollama_address_locked():
-            set_setting("ollama_url", settings.ollama_url.strip())
+        if (settings.ollama_url or on_device()) and not ollama_address_locked():
+            set_setting("ollama_url", (settings.ollama_url or "").strip())
         if settings.ollama_model:
             set_setting("ollama_model", settings.ollama_model.strip())
             
