@@ -84,13 +84,13 @@ def test_a_word_that_is_not_read_has_no_colour(phone):
     expect(words(phone)).to_have_count(0)
 
 
-def test_the_colours_go_once_the_words_are_in_the_form(phone):
+def test_the_colours_stay_once_the_words_are_in_the_form(phone):
     phone.click("#fab-add")
     title(phone).fill("Pay the rent tomorrow")
     expect(words(phone)).to_have_count(1)
     title(phone).blur()
-    expect(title(phone)).to_have_value("Pay the rent")
-    expect(words(phone)).to_have_count(0)
+    expect(title(phone)).to_have_value("Pay the rent tomorrow")
+    expect(words(phone)).to_have_text(["tomorrow"])
 
 
 def test_an_open_task_and_the_next_form_have_none(phone):
