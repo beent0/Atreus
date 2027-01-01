@@ -6,13 +6,15 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from backend import auth, google_auth, sync, upgrade, year_plan
+from backend import auth, google_auth, note_copies, phone_sync, sync, upgrade, year_plan
 from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
 from backend.paths import on_device, templates_folder
 from backend.routes import (
-    activity, assistant, backups, calendar, changes, filters, logbook, projects, settings, sign_in, tasks, templates, year
+    activity, assistant, backups, calendar, changes, copies, filters, logbook, projects, settings, sign_in, tasks,
+    templates, year
 )
+from backend.routes import phone_sync as phone_sync_routes
 from backend.vault_parser import StaleTask
 
 # Starting anyway would show an empty vault to someone whose tasks are still in CouchDB.
@@ -47,6 +49,11 @@ async def startup_event():
     if not on_device():
         asyncio.create_task(sync.watch_vault_changes())
     
+    try:  # before anything reads notes that are half written
+        phone_sync.finish() if on_device() else note_copies.finish_writing()
+    except Exception as e:
+        print(f"Writing the notes of the other side was cut off and could not be ended: {e!r}")
+
     # Initialize Backups Directory
     os.makedirs(backups.BACKUP_DIR, exist_ok=True)
 
@@ -63,7 +70,7 @@ async def startup_event():
 
 # Matched in this order. The web files come last, as they answer every other path.
 for module in (sync, tasks, projects, year, logbook, activity, sign_in, settings, filters, backups, templates, assistant,
-               calendar, changes, upgrade):
+               calendar, changes, copies, phone_sync_routes, upgrade):
     app.include_router(module.router)
 
 # Slim images have no system MIME table, so name the font type here.
