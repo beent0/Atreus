@@ -80,6 +80,8 @@ python3 scripts/android_share.py
 python3 scripts/android_no_backup.py
 # Reminders come on time, with their own status bar icon
 python3 scripts/android_reminders.py
+# Dark at the start and in message boxes too, on a phone in light mode
+python3 scripts/android_theme.py
 
 # 4. Compilation Instructions
 echo -e ""

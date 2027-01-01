@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
+    hideAddButtonOnScroll();
     // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
@@ -502,6 +503,7 @@ function setupEventListeners() {
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
+    titleInput.onscroll = followTitleScroll;
     for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
         // The title keeps the focus, so the keyboard stays up and nothing is read early
         chip.onpointerdown = (e) => e.preventDefault();
@@ -511,10 +513,16 @@ function setupEventListeners() {
             updateQuickAddPreview();
         };
     }
+    // Reading the title may open More options, which would move the button from under the press
+    for (const id of ['btn-task-modal-close', 'btn-task-modal-cancel', 'btn-task-modal-save']) {
+        document.getElementById(id).onpointerdown = (e) => {
+            if (document.activeElement === titleInput) e.preventDefault();
+        };
+    }
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         if (field === 'title' || field === 'labels') continue;
         document.getElementById(id).addEventListener('input', () => {
-            quickAddKept.add(field);
+            setByHand(field);
             updateQuickAddPreview();
         });
     }
@@ -524,20 +532,11 @@ function setupEventListeners() {
         const selectedProject = e.target.value;
         if (selectedProject) {
             const task = activeEditingTask;
-            let section = (task?.project === selectedProject && task.section) || 'Default';
-            // A /Section typed before its project was picked
-            const title = document.getElementById('task-input-title');
-            if (quickAddOn && !quickAddKept.has('section')) {
-                const quoted = [];
-                const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
-                    selectedProject);
-                if (read.section && hasWords(read.title)) {
-                    section = read.section;
-                    title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
-                    quickAddTitle = title.value;
-                }
-            }
+            const section = (task?.project === selectedProject && task.section) || 'Default';
             updateSectionsDropdownForProject(selectedProject, section);
+            // A /Section typed before its project was picked
+            if (quickAddFilled) quickAddFilled.title = null;
+            quickAddIntoForm();
         }
     };
     
@@ -584,7 +583,7 @@ function setupEventListeners() {
         const id = document.getElementById('task-input-id').value
             || (forms.task.newId ||= '^' + randomId(12));
         const title = shownShare ? literalTitle(titleInput.value.trim())
-            : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+            : quickAddOn ? unescapeQuickAdd(titleToSave(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         if (!title) return showFormError('task-form-error', 'Write a title for the task.');
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;

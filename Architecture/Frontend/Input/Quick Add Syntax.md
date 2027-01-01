@@ -8,7 +8,9 @@ sources:
 
 # Quick add syntax
 
-`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. A title shared from another app is never read ([[Share to Atreus]]). It fills the form fields and removes the matched words from the title.
+`parseNaturalLanguageTask` reads the title of a **new** task when the title field loses focus and again when the form is submitted, as Enter submits without leaving the field. A title shared from another app is never read ([[Share to Atreus]]). It fills the form fields. The title stays as typed, colours included, while the form is open, and the matched words are left out of it when the task is saved (`titleToSave`).
+
+`quickAddFilled` remembers what the title filled in, so a title that is edited is read anew: a word taken out takes its value along, and a field changed since keeps the user's value. Setting a field by hand takes the title's words for that field out (`setByHand`), as they no longer hold.
 
 ## What counts as a word
 
@@ -21,14 +23,21 @@ sources:
 
 Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, @) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done. A chip takes back or replaces the word it wrote before (tags add up), and overrides a field set by hand. An @ left without a tag is dropped on save.
 
+## Colours while typing
+
+Each word that will be read gets a box in the title at once, in the colour of its kind, which its chip has too (`[data-kind]` in `styles.css`, `DESIGN.md`). `quickAddWords` asks the parser itself where the words stand: it takes words out without changing the length of the title, so a place in it is a place in what was typed. `drawTitleWords` lays the same title out behind the field (`#task-title-words`), where only the boxes show and take no room; the field keeps the text, the caret and the scroll, which the boxes follow. Both need the same font, size and word spacing.
+
+- A word alone in the title is coloured too, though it is saved as text if nothing follows it.
+- Words left as text have no box: quoted ones, those for a field set by hand, an Oath's name ([[Year]]), a shared one, and the edit form.
+
 ## Preview
 
 While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, time estimate, project, section and labels, with the year of a date outside this one, and a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.
 
-- `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: the words for it stay in the title. Typed tags join the labels already in the form.
+- `applyQuickAdd` overwrites only the fields the text names. A field set by hand in the add form (`quickAddKept`) is not overwritten at all: words typed for it later stay in the title. Typed tags join the labels already in the form.
 - A title that would be left empty (`tomorrow p1`) is not read: it is saved as typed.
 - A project made since the form opened joins its list when the title names it.
-- A title quick add has already read, or an Oath's name ([[Year]]), is not read until it is changed, so words left in it (the `monday` of `monday meeting tomorrow`) do not overwrite the first reading.
+- An Oath's name ([[Year]]) is not read until it is changed.
 - The form opens More options when the text fills a field there.
 - A time is written to the task line only with a due date or a hard deadline, so quick add gives a time typed on its own today's date (not when it is a deadline).
 
@@ -57,7 +66,7 @@ The syntax follows Todoist, without its reminders and assignees. A `/word` that 
 
 A time estimate needs `~` directly before the number, a lowercase `m` or `h` directly after it, and at most 24 hours. `for 30m` and `~2M` are text.
 
-`/Section` is matched against the names `GET /api/projects` sends, and no section is created. A section does not go along when a `#Project` moves the task, and a `/Section` typed before its project is picked by hand is read then, unless nothing else is in the title. The whole word is tried before its closing punctuation is dropped, so `/done!` finds `Done!`. No emoji and no word such as `deadline` is read. Braces that hold no date (`{name}`) are text.
+`/Section` is matched against the names `GET /api/projects` sends, and no section is created. A section does not go along when a `#Project` moves the task, and a `/Section` typed before its project is picked by hand is read then, unless nothing else is in the title (the title is read again). The whole word is tried before its closing punctuation is dropped, so `/done!` finds `Done!`. No emoji and no word such as `deadline` is read. Braces that hold no date (`{name}`) are text.
 
 A weekday means its next occurrence, never today; `next week` is seven days ahead. All dates, including `today` and `tomorrow`, are calendar dates in the browser's timezone. `toLocalISO` and `addDaysISO` build them; the quick date actions, the upcoming timeline and the workload heatmap use the same helpers. `toISOString()` is not used, as it gives UTC dates.
 

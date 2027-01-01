@@ -46,7 +46,7 @@ def test_a_share_fills_the_add_form_and_is_saved_as_it_is(open_page, server):
     expect(page.locator("#task-quick-add-chips")).to_be_visible()
     title(page).fill("Call tomorrow")
     title(page).blur()
-    expect(title(page)).to_have_value("Call")
+    expect(page.locator("#task-input-due")).not_to_have_value("")
 
 
 def test_a_shared_link_with_a_fragment_stays_whole(open_page, server):

@@ -98,7 +98,6 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     quickAddTitle = null;
     quickAddKept.clear();
     chipWords.clear();
-    showQuickAddPreview([]);
     setQuickAdd(true); // only a new title is read
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
@@ -233,17 +232,37 @@ function writeTaskForm(form) {
     }
 }
 
-// The title quick add last produced. The words still in it have had their turn:
-// reading them again on Save would overwrite what the first reading set.
+// A title that is a name, not shortcuts, until it is edited (an Oath's)
 let quickAddTitle = null;
+
+// What the title has filled in: the title it was, what is left of it without its words, and the
+// fields' values before and after. The title stays as typed while the form is open.
+let quickAddFilled = null;
+
+// The form without what the title filled in. A value changed since is the user's own.
+function formWithoutTitle() {
+    const form = readTaskForm();
+    for (const [field, { before, after }] of Object.entries(quickAddFilled?.fields || {})) {
+        if (form[field] === after) form[field] = before;
+    }
+    return form;
+}
+
+function setQuickAddTitle(title) {
+    quickAddTitle = title;
+    drawTitleWords();
+}
 
 // Off in the edit form, and for a title shared from another app
 let quickAddOn = true;
 
 function setQuickAdd(on) {
     quickAddOn = on;
+    quickAddFilled = null;
     document.querySelector('.task-protip').hidden = !on;
     document.getElementById('task-quick-add-chips').hidden = !on;
+    showQuickAddPreview([]); // what the last title said
+    drawTitleWords();
 }
 
 // Fields set by hand in the add form: words in the title do not replace them.
@@ -276,27 +295,90 @@ function showQuickAddPreview(items) {
     document.getElementById('task-quick-add-read').textContent = items.join(' · ');
 }
 
+// Colours the words of a new title that quick add will read, as they are typed. The field itself
+// keeps the text: the same title is laid out behind it, where only the words' boxes show.
+function drawTitleWords() {
+    const input = document.getElementById('task-input-title');
+    const title = input.value;
+    const words = quickAddOn && title !== quickAddTitle
+        ? quickAddWords(title, quickAddKept, formWithoutTitle().project) : [];
+    const parts = [];
+    let end = 0;
+    for (const word of words) {
+        const box = document.createElement('span');
+        box.dataset.kind = word.kind;
+        box.textContent = title.slice(word.start, word.end);
+        parts.push(title.slice(end, word.start), box);
+        end = word.end;
+    }
+    // Nothing to colour, nothing behind the field: the page would hold the title twice
+    document.getElementById('task-title-words').replaceChildren(...(words.length ? [...parts, title.slice(end)] : []));
+    followTitleScroll();
+}
+
+// A title longer than its field scrolls sideways, and its colours go along
+function followTitleScroll() {
+    document.getElementById('task-title-words').style.translate =
+        `${-document.getElementById('task-input-title').scrollLeft}px`;
+}
+
 function updateQuickAddPreview() {
+    drawTitleWords();
     if (!quickAddOn) return showQuickAddPreview([]);
-    const form = readTaskForm();
+    const form = formWithoutTitle();
     showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
 }
 
-// Reads a new task's title into the form. An edited title is left as typed.
+// Reads a new task's title into the other fields, in place of what it filled in before.
 function quickAddIntoForm() {
     if (!quickAddOn) return;
-    const form = readTaskForm();
-    if (form.title === quickAddTitle) return;
+    const shown = readTaskForm();
+    const { title } = shown;
+    if (title === quickAddTitle || title === quickAddFilled?.title) return;
+    const form = formWithoutTitle();
     const result = applyQuickAdd(form, quickAddKept);
-    if (!result) return;
-    writeTaskForm(result);
-    // One project is read per task: a later edit leaves the choice alone
-    if (result.project !== form.project) quickAddKept.add('project');
-    quickAddTitle = result.title;
+    const fields = {};
+    for (const [field, before] of Object.entries(form)) {
+        const after = typeof before === 'boolean' ? result?.[field] : String(result?.[field] ?? '');
+        if (result && field !== 'title' && after !== before) fields[field] = { before, after };
+    }
+    quickAddFilled = result && { title, left: result.title, fields };
+    writeTaskForm({ ...(result || form), title });
+    drawTitleWords();
     // Do not fold away a value the typed words just filled in.
-    if (['due_time', 'is_deadline', 'recurring', 'duration', 'labels'].some(field => result[field] !== form[field])) {
+    if (['due_time', 'is_deadline', 'recurring', 'duration', 'labels'].some(field => fields[field] && fields[field].after !== shown[field])) {
         document.getElementById('task-more-options').open = true;
     }
+}
+
+// A field set by hand replaces the title's words for it, and those typed later stay text.
+function setByHand(field) {
+    const input = document.getElementById('task-input-title');
+    const form = formWithoutTitle();
+    const words = () => quickAddWords(input.value, quickAddKept, form.project);
+    const isRead = quickAddOn && input.value !== quickAddTitle && applyQuickAdd(form, quickAddKept);
+    const before = isRead ? words() : [];
+    quickAddKept.add(field);
+    const left = isRead ? words() : [];
+    const gone = before.filter(word => !left.some(({ start, end }) => start === word.start && end === word.end));
+    if (!gone.length) return;
+    const wasFilled = quickAddFilled?.title === input.value;
+    input.value = tidyTitle(gone.reduce((title, { start, end }) =>
+        title.slice(0, start) + TAKEN.repeat(end - start) + title.slice(end), input.value));
+    if (!wasFilled) return; // read when the title is left, or on Save
+    // What else those words had set stays, as the day of a time typed alone
+    const result = applyQuickAdd(formWithoutTitle(), quickAddKept);
+    quickAddFilled.title = input.value;
+    quickAddFilled.left = result.title;
+    for (const [name, { before: old }] of Object.entries(quickAddFilled.fields)) {
+        if (name === field || String(result[name]) === String(old)) delete quickAddFilled.fields[name];
+    }
+}
+
+// The new task's title without the words that were read
+function titleToSave() {
+    const title = document.getElementById('task-input-title').value;
+    return title === quickAddFilled?.title ? quickAddFilled.left : title.trim();
 }
 
 // A phone folds the less used fields away unless they already hold something.

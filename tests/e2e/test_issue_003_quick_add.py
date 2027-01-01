@@ -43,7 +43,6 @@ def test_save_does_not_read_the_words_left_in_the_title_again(form, server):
     title = form.locator("#task-input-title")
     title.fill("Prepare monday meeting tomorrow")
     title.blur()
-    expect(title).to_have_value("Prepare monday meeting")
     due = form.locator("#task-input-due").input_value()
     form.click("#btn-task-modal-save")
     line = saved_line(form, server, "Prepare monday meeting")

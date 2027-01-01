@@ -3211,7 +3211,7 @@ body {
 
 /* A press gives way a little, so a finger knows it landed. */
 [data-motion="on"] :is(.btn, .btn-icon, .fab-add, .ai-spark-btn, .year-mini, .year-feat, .year-category, .nav-item):active { scale: 0.96; }
-.fab-add, .year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
 
 /* Dialogs leave as they came. They are hidden by an inline display, and their last frames let
    presses through to what is behind. */
@@ -3695,9 +3695,30 @@ body {
     #header-quick-add-btn { display: none; }
 }
 
+/* What quick add reads has one colour for each kind, on its chip and in the title alike */
+[data-kind] { --word: var(--text-muted); --word-tint: color-mix(in srgb, var(--word) 24%, transparent); }
+[data-kind="date"] { --word: var(--cat-pine); }
+[data-kind="deadline"], [data-kind="priority-1"] { --word: var(--war-text); }
+[data-kind="priority-2"] { --word: var(--prio-2); }
+[data-kind="priority-3"] { --word: var(--prio-3); }
+[data-kind="repeat"] { --word: var(--cat-ice); }
+[data-kind="duration"] { --word: var(--cat-copper); }
+[data-kind="project"] { --word: var(--cat-fjord); }
+[data-kind="label"] { --word: var(--cat-heather); }
+
+/* The title's words are boxed behind the field, laid out as the field lays out its text. The box
+   takes no room, as it would push the words after it aside; wider spaces keep two boxes apart. */
+.typed-title { position: relative; border-radius: var(--border-radius-sm); background: var(--bg-input); }
+.typed-title .form-control { position: relative; background: transparent; }
+.typed-title .form-control, .typed-words { word-spacing: 5px; }
+.typed-words { position: absolute; inset: 0; display: flex; align-items: center; margin: 0 17px; overflow: clip; overflow-clip-margin: 4px; font-size: 14px; white-space: pre; color: transparent; }
+.typed-words [data-kind] { position: relative; }
+.typed-words [data-kind]::before { content: ''; position: absolute; inset: -3px; border: 1px solid var(--word); border-radius: var(--border-radius-sm); background: var(--word-tint); }
+
 /* Words quick add reads, one tap each */
 .quick-add-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick-add-chips[hidden] { display: none; }
+.quick-add-chips button[data-kind] { border-color: var(--word); color: var(--word); }
 .quick-add-chips button {
     min-width: 44px;
     min-height: 32px;
@@ -3711,7 +3732,8 @@ body {
     cursor: pointer;
 }
 @media (hover: hover) {
-    .quick-add-chips button:hover { color: var(--accent); border-color: var(--accent); }
+    .quick-add-chips button:not([data-kind]):hover { color: var(--accent); border-color: var(--accent); }
+    .quick-add-chips button[data-kind]:hover { background: var(--word-tint); }
 }
 @media (max-width: 992px) {
     .quick-add-chips button { min-height: 44px; }
@@ -3802,9 +3824,11 @@ body {
 
 /* One more view in the drawer: the projects keep a row on screen, and the drawer scrolls instead. */
 .sidebar { overflow-y: auto; }
-.sidebar-section:not(.saved-filters) { min-height: 96px; }
 /* With more than a few projects, several stay on screen beside the saved filters (#335) */
-.sidebar-section:not(.saved-filters):has(li:nth-child(4)) { min-height: 240px; }
+@media (min-width: 993px) {
+    .sidebar-section:not(.saved-filters) { min-height: 96px; }
+    .sidebar-section:not(.saved-filters):has(li:nth-child(4)) { min-height: 240px; }
+}
 
 /* Search */
 .sidebar-actions { display: flex; gap: 8px; margin: 4px 16px 12px; }
@@ -3982,3 +4006,30 @@ body {
 #btn-add-subtask { align-self: flex-start; min-height: 44px; }
 #task-form-parent { margin-bottom: 12px; overflow-wrap: anywhere; }
 #modal-subtasks-block[hidden], #btn-add-subtask[hidden] { display: none; }
+
+/* ================= THE DRAWER UNDER A FINGER ================= */
+/* After the desktop sidebar's rules, which it changes: full-size rows, and one scroll for all of it. */
+@media (max-width: 992px) {
+    .sidebar { --sidebar-width: min(300px, 86vw); }
+    .sidebar > * { flex-shrink: 0; }
+    .sidebar .sidebar-section { flex-grow: 0; max-height: none; overflow: visible; }
+    .sidebar-header { padding: 16px 24px 12px; }
+    .sidebar-nav { margin-bottom: 8px; }
+    .sidebar .nav-list, .sidebar .project-list { gap: 0; }
+    .sidebar .nav-item, .project-item-left, .sidebar .btn-quick-add { min-height: 44px; }
+    .sidebar .nav-item, .project-item, .saved-filter-open { font-size: 14px; }
+    .project-item { padding-block: 0; }
+    .sidebar-footer { margin-top: auto; padding: 8px 16px; }
+}
+
+/* ================= THE PHONE'S ADD BUTTON ================= */
+/* It makes room while a list is scrolled down (`away`, navigation.js), for a field and the keyboard
+   under it, and in the views that hold no list to add to. */
+.fab-add { transition: scale 0.15s ease, translate 0.2s ease, opacity 0.2s ease, visibility 0.2s; }
+.fab-add.away,
+.app-container:has(.viewport:is([data-active-view="settings"], [data-active-view="backups"], [data-active-view="analytics"])) ~ .fab-add,
+body:has(:is(.app-container, .ai-chat-panel) :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"])):focus) .fab-add {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 24px;
+}
