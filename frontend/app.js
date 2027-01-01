@@ -198,7 +198,7 @@ async function sendChange(path, body, method = 'POST', keepalive = false) {
         return { error: whyRefused(result) };
     } catch (err) {
         console.error(`Error sending ${method} ${path}:`, err);
-        return { error: 'the server did not answer' };
+        return { error: 'the server did not answer', unanswered: true };
     }
 }
 
@@ -218,8 +218,13 @@ async function changeTask(taskId, updates, done, failed) {
         const problem = await keepEdit(task, changed);
         return problem && reportChanges(null, `${failed} \u201c${task.title}\u201d: ${problem}`);
     }
-    const result = await saveInTurn(task, copy => ({ ...copy, ...updates,
-        ...('due_date' in updates && dueDateChange(copy, updates.due_date)) }));
+    const change = copy => ({ ...copy, ...updates, ...('due_date' in updates && dueDateChange(copy, updates.due_date)) });
+    const result = await saveInTurn(task, change);
+    if (result.unanswered) {
+        const now = await keepsUnanswered(task);
+        const problem = now && await keepEdit(now, change(now));
+        if (now) return problem && reportChanges(null, `${failed} \u201c${task.title}\u201d: ${problem}`);
+    }
     if (!result.error) renderTasksChanged(); // the sync may fail
     await sayChange(result, `${done} \u201c${task.title}\u201d`, `${failed} \u201c${task.title}\u201d`);
 }
@@ -695,6 +700,14 @@ function setupEventListeners() {
         saving = sent;
         const result = await sent;
         if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);
+        if (result.unanswered) {
+            if (added && !parent) {
+                if (await isAway() && state.takes?.includes('add')) return keepForLater(taskPayload, null, finishSaving);
+            } else {
+                const now = await keepsUnanswered(opened || parent, parent ? 'subtask' : 'edit');
+                if (now) return parent ? keepForLater(taskPayload, now, finishSaving) : saveEditForLater(now, taskPayload, finishSaving);
+            }
+        }
         const stillOpen = finishSaving();
         if (result.error) {
             const message = `The task was not saved: ${result.error}.`

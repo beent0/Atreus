@@ -13,6 +13,9 @@ def app(server, open_page):
 
 
 def go_offline(page):
+    """Away from a server that takes no changes later: with another, the drop is kept on the device."""
+    page.wait_for_function("state.takes")
+    page.evaluate("state.takes = []")
     page.route("**/api/**", lambda route: route.abort())
 
 

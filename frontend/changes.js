@@ -109,8 +109,10 @@ async function toggleTaskComplete(taskId) {
         completeTask(task);
         return;
     }
-    await sayChange(await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}&completed=false`),
-        `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
+    const result = await sendChange(`/tasks/${taskId}/toggle?project=${encodeURIComponent(task.project)}&completed=false`);
+    const kept = result.unanswered && await keepsUnanswered(task, 'reopen');
+    if (kept) return reopenOffline(kept);
+    await sayChange(result, `Reopened \u201c${task.title}\u201d`, `Could not reopen \u201c${task.title}\u201d`);
 }
 
 let lastCompletionAt = 0;
@@ -234,9 +236,10 @@ async function sendCompletion(entry, keepalive) {
     let done = !archive && entry.task.completed;
     let nextDue = null; // of a recurring task
     let answered = true;
+    let res = null;
     try {
         if (!done) {
-            const res = await fetch(url, { method: 'POST', keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
+            res = await fetch(url, { method: 'POST', keepalive, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
             const result = res.ok ? await res.json() : {};
             done = result.status === 'success';
             nextDue = result.next_due;
@@ -249,6 +252,7 @@ async function sendCompletion(entry, keepalive) {
         answered = false;
         console.error("Error completing/archiving task:", err);
     }
+    if (!res && !done && !keepalive && await keepsUnanswered(entry.task, 'complete')) return keepCompletion(entry);
     // Kept when nothing answered and the user may never see the message below.
     if (done || answered || !(keepalive || document.visibilityState === 'hidden')) setUnsent(id);
     answeredSync = lastSync;

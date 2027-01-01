@@ -253,6 +253,20 @@ function keepsChange(task, kind = 'edit') {
         || changesOf(task).some(isToBeSent) || isMovedHere(task)));
 }
 
+// After a change got no answer: whether the server is away, which the app may not have noticed yet.
+async function isAway() {
+    await syncAllData();
+    return state.offline;
+}
+
+// The task as it is now, if a change to it that got no answer can be kept on the device. It may
+// have arrived all the same: sent again, the server finds it done.
+async function keepsUnanswered(task, kind = 'edit') {
+    if (!await isAway()) return null;
+    const now = state.tasks.find(t => sameTask(t, task)) || task;
+    return keepsChange(now, kind) ? now : null;
+}
+
 // A task as the device sees it, for the server to compare with the note.
 function seenAs(task) {
     const seen = Object.fromEntries(EDITABLE.map(name => [name, task[name] ?? null]));
@@ -387,12 +401,12 @@ function ancestorsOf(task) {
 }
 
 // The edit form's Save while the server is away.
-async function saveEditForLater(opened, payload) {
+async function saveEditForLater(opened, payload, finishSaving = startSaving('task')) {
     if (!inOnePlace(payload, opened) && !canKeepMove(opened, payload.project)) {
-        return showFormError('task-form-error', `The task was not saved: ${MOVES_NEED_SERVER}. `
+        if (finishSaving()) showFormError('task-form-error', `The task was not saved: ${MOVES_NEED_SERVER}. `
             + 'Put the project and section back to save the rest.');
+        return;
     }
-    const finishSaving = startSaving('task');
     const problem = await keepEdit(opened, { ...opened, ...payload });
     const stillOpen = finishSaving();
     if (!problem) return stillOpen && closeTaskModal();
@@ -401,9 +415,8 @@ async function saveEditForLater(opened, payload) {
 }
 
 // Keeps a new task on this device until the server takes it. The form stays if it cannot be kept.
-async function keepForLater(payload, parent) {
+async function keepForLater(payload, parent, finishSaving = startSaving('task')) {
     const { id, project, completed, indent_level, loaded_from, loaded_recurring, ...values } = payload;
-    const finishSaving = startSaving('task');
     let failed = '';
     try {
         const change = { server: SERVER_URL, change_id: randomId(22), kind: 'add',
