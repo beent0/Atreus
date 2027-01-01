@@ -44,7 +44,9 @@ def test_the_box_is_behind_its_word_in_a_long_title_too(phone):
     """The field's own text cannot be measured, so the end of it is: both must have scrolled alike."""
     phone.click("#fab-add")
     title(phone).press_sequentially("Write to the whole family about the summer house and the boat tomorrow")
-    scrolled, box, field = phone.evaluate("""() => {
+    # The colours follow the field's scroll event, which comes just before the next frame is painted
+    scrolled, box, field = phone.evaluate("""async () => {
+        await new Promise(requestAnimationFrame);
         const input = document.querySelector('#task-input-title');
         const rect = e => e.getBoundingClientRect().toJSON();
         return [input.scrollLeft, rect(document.querySelector('#task-title-words [data-kind]')), rect(input)];
