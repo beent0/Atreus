@@ -1,0 +1,38 @@
+name: Android project
+description: Installs the tools and generates android/, ready for Gradle. Used by release.yml and android.yml.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+
+    # Chaquopy needs the Python version it puts in the app (scripts/android_on_device.py)
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+
+    - uses: actions/cache@v4
+      with:
+        path: build/android-wheels
+        key: android-wheels-${{ hashFiles('backend/requirements.txt', 'scripts/android_wheels.py') }}
+
+    - name: Generate the Android project
+      shell: bash
+      run: |
+        npm ci
+        npx cap add android
+        npx capacitor-assets generate --android
+        npx cap sync android
+        python3 scripts/android_deep_link.py
+        python3 scripts/android_share.py
+        python3 scripts/android_no_backup.py
+        python3 scripts/android_reminders.py
+        python3 scripts/android_wheels.py
+        python3 scripts/android_on_device.py

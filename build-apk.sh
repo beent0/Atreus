@@ -80,6 +80,10 @@ python3 scripts/android_share.py
 python3 scripts/android_no_backup.py
 # Reminders come on time, with their own status bar icon
 python3 scripts/android_reminders.py
+# The server's code goes in too, for tasks kept on the phone. Its one compiled package is built
+# here the first time, with Rust and the Android NDK.
+python3 scripts/android_wheels.py
+python3 scripts/android_on_device.py
 
 # 4. Compilation Instructions
 echo -e ""

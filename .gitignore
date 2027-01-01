@@ -31,3 +31,6 @@ android/
 # Obsidian workspace settings
 .obsidian/
 templates/
+
+# The Android app's compiled Python package (scripts/android_wheels.py)
+/build/
