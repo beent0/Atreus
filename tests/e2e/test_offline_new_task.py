@@ -53,6 +53,7 @@ def test_it_is_edited_and_completed_before_it_is_sent(open_page, server):
     edit(page, "Buy wax", title="Buy ski wax", due="2027-03-04")
     expect(row(page, "Buy ski wax")).to_contain_text("Not sent yet")
     edit(page, "Buy ski wax", priority="1")
+    page.wait_for_function("!history.state?.overlay")  # the closed form steps back, which would end the reload
     page.reload()  # still without the server
     expect(row(page, "Buy ski wax")).to_be_visible()
     tick(page, "Buy ski wax")
