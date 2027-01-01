@@ -22,7 +22,7 @@ Refetch happens:
 
 The server also watches the vault and broadcasts when a `.md` file changes, so edits made in Obsidian appear.
 
-The socket reconnects 3 s after closing.
+The socket reconnects 3 s after closing. On the phone there is none ([[On This Phone]]).
 
 Detail: [[Server Address and Offline]]
 

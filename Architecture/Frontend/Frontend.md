@@ -33,6 +33,7 @@ sources:
   - frontend/battery.js
   - frontend/motion.js
   - frontend/offline.js
+  - frontend/on-device.js
   - frontend/focus.js
   - frontend/focus-timer.js
   - frontend/versions.js
@@ -74,6 +75,7 @@ Plain HTML, CSS and JavaScript with no build step.
 | `workload.js` | Workload and the time of parents and subtasks ([[View Rules#Workload]]); loaded after `app.js` and shares its globals |
 | `battery.js` | Today's battery, and the tasks waiting on others ([[View Rules#Battery]]) |
 | `offline.js` | The copy of the open tasks and the changes waiting to be sent, kept on the device ([[Server Address and Offline#Stored copy]]) |
+| `on-device.js` | The tasks kept on the phone itself, and the choice between it and a server ([[On This Phone]]) |
 | `motion.js` | Animations, and whether they play; loaded in the head |
 | `focus.js` | Keeps the focus through a redraw, and opens and closes dialogs; loaded before the scripts that use it |
 | `focus-timer.js` | The focus timer ([[Views#Focus timer]]), nothing to do with `focus.js`; loaded after `app.js` and shares its globals |

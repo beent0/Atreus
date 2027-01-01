@@ -31,7 +31,7 @@ A Todoist-class planner that runs entirely on the owner's homeserver, including 
 ## Operating Context
 
 - **Linux desktop:** in the browser or installed as a PWA.
-- **Android:** as a PWA or in a Capacitor wrapper that loads the same web frontend. The wrapper needs the server address set in Settings.
+- **Android:** as a PWA or in a Capacitor wrapper that loads the same web frontend. The wrapper uses a server, or keeps the tasks on the phone itself with no server; the user chooses, and the two do not sync.
 - **Server:** FastAPI on port 8000, run with `run.sh` or Docker. The setup guide targets ZimaOS.
 - **Live updates:** the interface refreshes over a WebSocket when data changes.
 
