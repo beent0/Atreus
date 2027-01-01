@@ -98,7 +98,6 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     quickAddTitle = null;
     quickAddKept.clear();
     chipWords.clear();
-    showQuickAddPreview([]);
     setQuickAdd(true); // only a new title is read
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
@@ -244,6 +243,7 @@ function setQuickAdd(on) {
     quickAddOn = on;
     document.querySelector('.task-protip').hidden = !on;
     document.getElementById('task-quick-add-chips').hidden = !on;
+    showQuickAddPreview([]); // what the last title said
     drawTitleWords();
 }
 

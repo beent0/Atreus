@@ -512,6 +512,12 @@ function setupEventListeners() {
             updateQuickAddPreview();
         };
     }
+    // Reading the title may open More options, which would move the button from under the press
+    for (const id of ['btn-task-modal-close', 'btn-task-modal-cancel', 'btn-task-modal-save']) {
+        document.getElementById(id).onpointerdown = (e) => {
+            if (document.activeElement === titleInput) e.preventDefault();
+        };
+    }
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         if (field === 'title' || field === 'labels') continue;
         document.getElementById(id).addEventListener('input', () => {
