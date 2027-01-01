@@ -26,14 +26,14 @@ Success means the owner can do all three quickly, on either device, without send
 
 ## Positioning
 
-A Todoist-class planner that runs entirely on the owner's homeserver, including its AI assistant, which uses a local Ollama model.
+A Todoist-class planner that runs entirely on the owner's hardware: a homeserver, including its AI assistant, which uses a local Ollama model, or the phone alone.
 
 ## Operating Context
 
 - **Linux desktop:** in the browser or installed as a PWA.
 - **Android:** as a PWA or in a Capacitor wrapper that loads the same web frontend. The wrapper uses a server, or keeps the tasks on the phone itself with no server; the user chooses, and the two do not sync.
 - **Server:** FastAPI on port 8000, run with `run.sh` or Docker. The setup guide targets ZimaOS.
-- **Live updates:** the interface refreshes over a WebSocket when data changes.
+- **Live updates:** the interface refreshes over a WebSocket when data changes on the server.
 
 ## Capabilities and Constraints
 

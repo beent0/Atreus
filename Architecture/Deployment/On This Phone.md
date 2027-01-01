@@ -23,23 +23,23 @@ flowchart LR
 ```
 
 ## Choosing
-An app with no server address asks at its first start: on this phone, or a server's address (`offerHome`). Settings changes it later ("Where your tasks are kept"). A browser has no plugin `OnDevice`, so it is never asked. Each place keeps its own tasks; changing copies nothing. To bring a server's tasks over, open one of its backup zips in Backups.
+An app with no server address asks at its first start, and again until answered: on this phone, or a server's address (`offerHome`). Settings changes it later ("Where your tasks are kept"). A browser has no plugin `OnDevice`, so it is never asked. Each place keeps its own tasks; changing copies nothing. To bring a server's tasks over, copy one of the zips in its `data/backups` to the phone and open it in Backups. The other way, put a saved copy in the server's `data/backups` and restore it there.
 
 `atreus_server_url` then holds `http://this-phone.invalid` (`ON_DEVICE`), a name that can never exist. The app takes it for one more server ([[Server Address and Offline]]); `auth.js` hands requests to it to `deviceFetch` instead of the network. Differences from a server:
 
 - No WebSocket: nobody else writes there. The app reads again after its own changes and every 15 s.
-- Time limits are not kept: the phone always answers, and a change given up on would still be made.
+- Time limits are not kept: nothing is lost on the way, and a change given up on would still be made.
 - Hidden: the vault folder, the [[Calendar Feed]] (it needs an address another app can fetch), and the assistant until an Ollama address is set. That address may be stored without a sign-in, as only the app itself can set it ([[Settings and Activity#Settings]]).
 
 ## In the app
-`on_device.request(folder, method, path, body)` starts the app once in a process, runs its startup (so a backup is made at each start, [[Backups and Templates]]) and calls it directly as ASGI. Nothing listens on a port, so no other app can reach it. It sets `ATREUS_ON_DEVICE`, `ATREUS_APP_DIR`, `ATREUS_DB_PATH` and `OBSIDIAN_VAULT_PATH` before the backend is imported. With `ATREUS_ON_DEVICE` the vault is not watched, and `watchfiles` and `uvicorn` are not in the app.
+`on_device.request(folder, method, path, body)` starts the app once in a process, runs its startup (so a backup is made at each start, unless the vault is empty, [[Backups and Templates]]). A failed startup fails the request, and the next one tries again. It calls the app directly as ASGI. Nothing listens on a port, so no other app can reach it. It sets `ATREUS_ON_DEVICE`, `ATREUS_APP_DIR`, `ATREUS_DB_PATH` and `OBSIDIAN_VAULT_PATH` before the backend is imported. With `ATREUS_ON_DEVICE` the vault is not watched, and `watchfiles` and `uvicorn` are not in the app.
 
-All of it is in `files/atreus` of the app's private storage. **Uninstalling the app deletes it**, backups included, and Android does not back it up ([[Android#Backup]]). Backups has "Save a copy" and "Open a backup file" for that, through Android's file picker. An opened file is listed as `opened_backup_…`, which is never rotated away, and restoring it is asked about at once.
+All of it is in `files/atreus` of the app's private storage. **Uninstalling the app deletes it**, backups included, and Android does not back it up ([[Android#Backup]]). Backups has "Save a copy" and "Open a backup file" for that, through Android's file picker. An opened file is listed as `opened_backup_…`, which is never rotated away, and restoring it is asked about at once, unless Android ended the app meanwhile: then it is only in the list. A file that is no zip with notes is refused.
 
 ## Build
 `scripts/android_on_device.py` adds Chaquopy (Python 3.13) to the generated project, with the packages and versions of `backend/requirements.txt`, and copies `backend/` and the plugin in. The build machine needs Python 3.13 too. The app then runs on `arm64-v8a` and `x86_64` only.
 
-`pydantic-core` is compiled code, and PyPI has no Android build. `scripts/android_wheels.py` builds the version that the pinned pydantic asks for, with Rust and the Android NDK, into `build/android-wheels`; GitHub caches it. A new pydantic version is built by itself.
+`pydantic-core` is compiled code, and PyPI has no Android build. `scripts/android_wheels.py` builds the version that the pinned pydantic asks for, with Rust and the Android NDK, into `build/android-wheels`; GitHub caches it within a pull request, and a release builds it anew. A new pydantic version is built by itself.
 
 The steps are in `.github/actions/android-project`, shared by the release and by `android.yml`, which builds a debug APK for every pull request that touches them.
 

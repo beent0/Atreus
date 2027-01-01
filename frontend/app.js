@@ -874,7 +874,7 @@ function setupEventListeners() {
             }
         } catch (err) {
             console.error(err);
-            alert("The settings were not saved: the server did not answer.");
+            alert(`The settings were not saved: ${isOnDevice() ? 'Atreus could not store them on this phone' : 'the server did not answer'}.`);
         } finally {
             hideSyncBanner();
         }

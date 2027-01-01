@@ -1,6 +1,7 @@
 package com.bento.atreus;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.activity.result.ActivityResult;
@@ -21,9 +22,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Enumeration;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
 
 /**
  * Atreus without a server: the page's requests go to the server's own Python code inside the
@@ -68,7 +73,7 @@ public class OnDevicePlugin extends Plugin {
         }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/zip").putExtra(Intent.EXTRA_TITLE, name);
-        startActivityForResult(call, intent, "backupPlaced");
+        openPicker(call, intent, "backupPlaced");
     }
 
     @ActivityCallback
@@ -93,7 +98,7 @@ public class OnDevicePlugin extends Plugin {
     public void openBackup(PluginCall call) {
         // Some file managers give a zip another type. The restore refuses what is not one.
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-        startActivityForResult(call, intent, "backupPicked");
+        openPicker(call, intent, "backupPicked");
     }
 
     @ActivityCallback
@@ -114,6 +119,7 @@ public class OnDevicePlugin extends Plugin {
                      OutputStream to = new FileOutputStream(partial)) {
                     copy(from, to);
                 }
+                requireBackup(partial);
                 backups().mkdirs();
                 if (!partial.renameTo(new File(backups(), name))) throw new IOException("The phone could not store it");
             } finally {
@@ -121,6 +127,26 @@ public class OnDevicePlugin extends Plugin {
             }
             call.resolve(new JSObject().put("filename", name));
         });
+    }
+
+    private void openPicker(PluginCall call, Intent intent, String callback) {
+        try {
+            startActivityForResult(call, intent, callback);
+        } catch (ActivityNotFoundException error) {
+            call.reject("This phone has no app for choosing files");
+        }
+    }
+
+    /** Any file can be picked, and one that is no backup must not stay in the app. */
+    private static void requireBackup(File file) throws IOException {
+        try (ZipFile zip = new ZipFile(file)) {
+            for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements(); ) {
+                if (entries.nextElement().getName().endsWith(".md")) return;
+            }
+        } catch (ZipException error) {
+            // said below
+        }
+        throw new IOException("It is not a backup of Atreus");
     }
 
     private static Uri chosen(ActivityResult result) {

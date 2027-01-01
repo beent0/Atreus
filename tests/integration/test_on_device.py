@@ -76,3 +76,25 @@ def test_the_assistant_has_no_address_until_the_user_gives_one_and_can_lose_it_a
     given = [body["ollama_url"] for _, body in answers[::2]]
     assert given == ["", "http://192.168.1.5:11434", ""]
     assert answers[0][1]["ollama_url_locked"] is False
+
+
+def test_a_start_that_failed_is_tried_again_and_leaves_the_assistant_off(tmp_path):
+    script = ("import json, sys, threading\n"
+              "from backend import on_device\n"
+              "sys.modules['backend.main'] = None\n"
+              "try: on_device.request(sys.argv[1], 'GET', '/api/tasks')\n"
+              "except ImportError: pass\n"
+              "from backend import activity_db\n"
+              "del sys.modules['backend.main']\n"
+              "from backend import upgrade\n"
+              "whole, upgrade.at_start = upgrade.at_start, lambda *a: 1 / 0\n"
+              "for _ in range(3):\n"
+              "    try: on_device.request(sys.argv[1], 'GET', '/api/tasks')\n"
+              "    except RuntimeError: pass\n"
+              "upgrade.at_start = whole\n"
+              "print(json.loads(json.loads(on_device.request(sys.argv[1], 'GET', '/api/settings'))['body'])['ollama_url'] == '',\n"
+              "      sum(t.name == 'atreus' for t in threading.enumerate()))\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ATREUS_", "OLLAMA_", "OBSIDIAN_"))}
+    run = subprocess.run([sys.executable, "-c", script, str(tmp_path)], cwd=ROOT, env=env, capture_output=True,
+                         text=True, timeout=60)
+    assert run.stdout.splitlines()[-1:] == ["True 1"], run.stdout + run.stderr

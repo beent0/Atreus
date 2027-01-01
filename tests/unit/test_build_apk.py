@@ -19,7 +19,7 @@ def build(tmp_path):
         shutil.copy(ROOT / name, project)
 
     def run(fails="nothing", java='openjdk version "21.0.9" 2025-10-21', **extra):
-        for name in ("node", "npm", "npx", "java", "javac", "python3"):
+        for name in ("node", "npm", "npx", "java", "javac", "python3", "python3.13", "rustup"):
             tool = tools / name
             tool.write_text(f'#!/bin/sh\necho "$PWD: {name} $*" >> "{tmp_path}/calls"\n'
                             f'case "{name} $*" in "{fails}"*) exit 1;; esac\n')

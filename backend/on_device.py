@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 _starting = threading.Lock()
 _app = _loop = None
+_lifespan = None  # held, so it is not collected
 
 
 def _start(folder: str):
@@ -20,22 +21,24 @@ def _start(folder: str):
         if _app:
             return
         database = os.path.join(folder, "activity.db")
-        first = not os.path.exists(database)
         vault = os.path.join(folder, "vault")
         os.makedirs(vault, exist_ok=True)
         os.environ.update(ATREUS_ON_DEVICE="1", ATREUS_APP_DIR=folder, ATREUS_DB_PATH=database,
                           OBSIDIAN_VAULT_PATH=vault)
-        from backend import activity_db, main
-        if first:  # the phone has no Ollama: the assistant waits for an address
-            activity_db.set_setting("ollama_url", "")
+        from backend import main
         loop = asyncio.new_event_loop()
         threading.Thread(target=loop.run_forever, daemon=True, name="atreus").start()
-        asyncio.run_coroutine_threadsafe(_started(main.app), loop).result()
+        try:
+            asyncio.run_coroutine_threadsafe(_run_startup(main.app), loop).result()
+        except BaseException:  # the next request tries again, with a loop of its own
+            loop.call_soon_threadsafe(loop.stop)
+            raise
         _app, _loop = main.app, loop
 
 
-async def _started(app):
-    """Runs the app's startup, as a web server does before the first request."""
+async def _run_startup(app):
+    """As a web server does before the first request."""
+    global _lifespan
     started = asyncio.get_running_loop().create_future()
 
     async def receive():
@@ -49,7 +52,7 @@ async def _started(app):
         elif message["type"] == "lifespan.startup.failed":
             started.set_exception(RuntimeError(message.get("message") or "Atreus could not start"))
 
-    _started.task = asyncio.create_task(app({"type": "lifespan", "asgi": {"version": "3.0"}}, receive, send))
+    _lifespan = asyncio.create_task(app({"type": "lifespan", "asgi": {"version": "3.0"}}, receive, send))
     await started
 
 

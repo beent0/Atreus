@@ -48,10 +48,10 @@ The app draws edge to edge. `index.html` sets `viewport-fit=cover`, so Capacitor
 ## Release
 Each release ([[Docker]]) attaches `atreus-vX.Y.Z.apk`, signed with the same key every time, so it installs over the previous one. The workflow generates `android/` afresh (`.github/actions/android-project`) and appends `scripts/android-release.gradle` to it: `versionName` is the tag, and `versionCode` is MAJOR×1000000 + MINOR×1000 + PATCH (`scripts/release_version.py`, each part at most 999). A testing build, `vX.Y.0-testing.N`, is that of `vX.Y.0` less 100 plus N, so it installs over the last release and the real `vX.Y.0` installs over it.
 
-A build from `build-apk.sh` is signed with a debug key, so Android will not install one kind over the other: uninstall first, then set the server address again.
+A build from `build-apk.sh` is signed with a debug key, so Android will not install one kind over the other: uninstall first, then set the server address again. Uninstalling deletes tasks kept on the phone: save a copy of a backup first ([[On This Phone]]).
 
 ## Choosing a version
-The App Version card in Settings has one link, to the releases page on GitHub, where every APK is listed, testing ones included. Capacitor hands a link to another host to the phone's browser, which downloads the file; the user opens it to install. Android refuses a version older than the installed one until Atreus is uninstalled, which also forgets the server address; the same goes between a released APK and one from `build-apk.sh`.
+The App Version card in Settings has one link, to the releases page on GitHub, where every APK is listed, testing ones included. Capacitor hands a link to another host to the phone's browser, which downloads the file; the user opens it to install. Android refuses a version older than the installed one until Atreus is uninstalled, which also forgets the server address and deletes tasks kept on the phone ([[On This Phone]]); the same goes between a released APK and one from `build-apk.sh`.
 
 In the Android app the card says the installed version, which `@capacitor/app` tells (`versions.js`). The server's version is not changed by this.
 

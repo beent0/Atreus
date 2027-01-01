@@ -111,7 +111,8 @@ async function triggerRestoreBackup(filename) {
         }
     } catch (err) {
         console.error(err);
-        alert(!sent ? "No answer from the server, so nothing was restored." : "No answer from the server, so the restore may have stopped halfway. Once it is back, restore the backup again, or the newest pre_restore backup to undo it.");
+        alert(isOnDevice() ? 'The restore did not finish. Close Atreus, open it again and look at your tasks. If some are missing, restore the newest pre_restore backup.'
+            : !sent ? "No answer from the server, so nothing was restored." : "No answer from the server, so the restore may have stopped halfway. Once it is back, restore the backup again, or the newest pre_restore backup to undo it.");
     } finally {
         hideSyncBanner();
     }

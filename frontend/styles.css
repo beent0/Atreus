@@ -3779,6 +3779,7 @@ body {
 .sign-in-password { display: flex; flex-direction: column; gap: 10px; }
 .sign-in-password[hidden] { display: none; }
 /* Kept on this phone (on-device.js) */
+#btn-open-backup { min-height: 44px; }
 .no-assistant :is(#ai-chat-toggle, #header-ai-btn) { display: none !important; }
 :is(#btn-open-backup, #settings-form .form-group-col)[hidden] { display: none; }
 .sign-in a.btn { display: flex; align-items: center; text-decoration: none; }

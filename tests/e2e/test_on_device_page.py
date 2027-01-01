@@ -150,3 +150,12 @@ def test_a_browser_is_asked_nothing_and_has_no_such_setting(page):
     expect(page.locator("#setting-home")).to_be_hidden()
     page.evaluate("switchView('backups')")
     expect(page.locator("#btn-open-backup")).to_be_hidden()
+
+
+def test_a_phone_that_cannot_read_its_tasks_says_so_and_not_that_a_server_is_away(app):
+    page = app()
+    page.evaluate("localStorage.setItem('atreus_server_url', ON_DEVICE)")
+    page.add_init_script("window.Capacitor.Plugins.OnDevice.request = async () => { throw new Error('no start'); }")
+    page.reload()
+    expect(page.get_by_text("Atreus could not read your tasks")).to_be_visible()
+    expect(page.get_by_text("cannot reach your server")).to_have_count(0)

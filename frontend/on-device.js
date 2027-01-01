@@ -12,8 +12,8 @@ function isOnDevice() {
     return SERVER_URL === ON_DEVICE;
 }
 
-// What `fetch` does for a server. A time limit is not kept: the phone always answers, and a
-// change given up on would still be made.
+// What `fetch` does for a server. A time limit is not kept: nothing can be lost on the
+// way, and a change given up on would still be made.
 async function deviceFetch(input, options = {}) {
     const plugin = onDevicePlugin();
     if (!plugin) throw new TypeError('The tasks are kept on a phone, and this is not its app');
@@ -30,7 +30,8 @@ async function deviceFetch(input, options = {}) {
 // Everything this device knows of the place that is left, but not what is kept there.
 async function moveTo(address) {
     if (!await mayLeaveServer()) return false;
-    localStorage.removeItem(TOKEN_KEY); // it belongs to the server being left
+    localStorage.removeItem(TOKEN_KEY); // they belong to the server being left
+    localStorage.removeItem(VERIFIER_KEY);
     localStorage.setItem('atreus_server_url', address);
     writeFocusTimer(null); // its task is the old server's
     forgetLogbookDrafts();
@@ -63,9 +64,12 @@ async function settleOnServer(event) {
     const address = normalizeServerUrl(document.getElementById('home-address').value);
     error.textContent = address ? '' : 'Type the address of your server.';
     if (!address) return;
-    button.disabled = true;
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true'); // not disabled, which would lose the focus
+    button.textContent = 'Checking…';
     const reached = await reachesServer(address);
-    button.disabled = false;
+    button.removeAttribute('aria-busy');
+    button.textContent = 'Use this server';
     if (reached) settleIn(address);
     else error.textContent = 'Atreus did not answer there. Check the address and the network.';
 }
