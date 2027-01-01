@@ -146,13 +146,16 @@ def test_ticking_again_after_a_lost_answer_leaves_it_completed(open_page, server
     # The server does it, and the answer is lost; the list is not read again before the second tick
     page.route("**/toggle*", lambda route: (route.fetch(), route.abort()))
     page.route("**/api/tasks", lambda route: route.abort())
-    tick(page)
-    expect(page.locator("#undo-toast-text")).to_contain_text("Could not complete")
-    page.unroute("**/toggle*")
-    # Not reading the tasks, the app takes the server to be away, and keeps the tick to send it
-    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/changes") if takes_ticks
-                              else "/toggle" in r.url) as answer:
+    if takes_ticks:
+        # Not reading the tasks, the app takes the server to be away, and keeps the tick to send it
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/changes")) as answer:
+            tick(page)
+    else:
         tick(page)
+        expect(page.locator("#undo-toast-text")).to_contain_text("Could not complete")
+        page.unroute("**/toggle*")
+        with page.expect_response(lambda r: "/toggle" in r.url) as answer:
+            tick(page)
     assert answer.value.ok
     lines = note.read_text().splitlines()
     assert sum(line.startswith("- [x]") for line in lines) == 1

@@ -36,6 +36,6 @@ def test_the_status_bar_icon_is_the_one_the_plugin_is_told_of(tmp_path):
     assert config["plugins"]["LocalNotifications"]["smallIcon"] == written.stem
 
 
-@pytest.mark.parametrize("build", ["build-apk.sh", ".github/workflows/release.yml"])
+@pytest.mark.parametrize("build", ["build-apk.sh", ".github/actions/android-project/action.yml"])
 def test_every_build_does_it(build):
     assert "python3 scripts/android_reminders.py" in (ROOT / build).read_text()

@@ -26,7 +26,7 @@ def test_the_android_sources_are_square_and_big_enough_for_every_density():
 
 
 def test_the_release_build_makes_the_android_icons_before_syncing():
-    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/actions/android-project/action.yml").read_text(encoding="utf-8")
     assert workflow.index("npx cap add android") < workflow.index("capacitor-assets generate --android") \
         < workflow.index("npx cap sync android")
 

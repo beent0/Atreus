@@ -6,13 +6,15 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from backend import auth, google_auth, sync, upgrade, year_plan
+from backend import auth, google_auth, note_copies, phone_sync, sync, upgrade, year_plan
 from backend.frontend_files import FrontendFiles
 from backend.origins import ListedCORS, OriginGuard
-from backend.paths import templates_folder
+from backend.paths import on_device, templates_folder
 from backend.routes import (
-    activity, assistant, backups, calendar, changes, filters, logbook, projects, settings, sign_in, tasks, templates, year
+    activity, assistant, backups, calendar, changes, copies, filters, logbook, projects, settings, sign_in, tasks,
+    templates, year
 )
+from backend.routes import phone_sync as phone_sync_routes
 from backend.vault_parser import StaleTask
 
 # Starting anyway would show an empty vault to someone whose tasks are still in CouchDB.
@@ -43,25 +45,32 @@ async def invalid_year_item(request: Request, error: year_plan.InvalidItem):
 async def startup_event():
     sync.main_event_loop = asyncio.get_running_loop()
 
-    # Start the folder watcher in the background
-    asyncio.create_task(sync.watch_vault_changes())
+    # Start the folder watcher in the background. No other app can write in the phone's own folder.
+    if not on_device():
+        asyncio.create_task(sync.watch_vault_changes())
     
+    try:  # before anything reads notes that are half written
+        phone_sync.finish() if on_device() else note_copies.finish_writing()
+    except Exception as e:
+        print(f"Writing the notes of the other side was cut off and could not be ended: {e!r}")
+
     # Initialize Backups Directory
     os.makedirs(backups.BACKUP_DIR, exist_ok=True)
 
     # Lines from an older version are rewritten before anything reads them.
     upgrade.at_start(templates_folder(), backups.BACKUP_DIR, backups.create_zip_backup)
     
-    # Trigger an auto-backup on launch, then keep making them
+    # Trigger an auto-backup on launch, then keep making them. A phone starts the app many times a day.
     try:
-        backups.create_zip_backup(auto=True)
+        if not (on_device() and backups.backed_up_today()):
+            backups.create_zip_backup(auto=True)
     except Exception as e:
         print(f"Auto backup failed: {e}")
     app.state.backups = asyncio.create_task(backups.back_up_periodically())  # held, so it is not collected
 
 # Matched in this order. The web files come last, as they answer every other path.
 for module in (sync, tasks, projects, year, logbook, activity, sign_in, settings, filters, backups, templates, assistant,
-               calendar, changes, upgrade):
+               calendar, changes, copies, phone_sync_routes, upgrade):
     app.include_router(module.router)
 
 # Slim images have no system MIME table, so name the font type here.
@@ -71,5 +80,5 @@ mimetypes.add_type("font/woff2", ".woff2")
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 if os.path.exists(frontend_dir):
     app.mount("/", FrontendFiles(directory=frontend_dir, html=True), name="frontend")
-else:
+elif not on_device():  # there the app holds them
     print(f"Warning: Frontend directory '{frontend_dir}' not found. UI files will need to be written first.")

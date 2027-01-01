@@ -14,7 +14,7 @@ from typing import Dict
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from backend import paths, upgrade
+from backend import note_copies, paths, phone_sync, upgrade
 from backend.activity_db import copy_db, get_setting, log_action, set_setting
 from backend.checks import require_vault_dir
 from backend.field_markers import DONE, convert_text, converted_lines, shown
@@ -47,7 +47,7 @@ def files_to_save(vault_path: str):
     left_out = []
     files = []
     for root, _, names in os.walk(vault_path, onerror=lambda error: left_out.append(error.filename)):
-        for path in (os.path.join(root, name) for name in names):
+        for path in (os.path.join(root, name) for name in names if name != note_copies.IDENTITY):
             usable = os.path.isfile(path) and os.access(path, os.R_OK) and shown(path) == path
             (files if usable else left_out).append(path)
     return files, sorted(os.path.relpath(path, vault_path) for path in left_out)
@@ -73,6 +73,12 @@ def made_at(path: str) -> datetime:
         return datetime.strptime(stamp[1], "%Y-%m-%d_%H%M%S")
     except (TypeError, ValueError):  # named by someone else
         return datetime.fromtimestamp(os.path.getmtime(path))
+
+def backed_up_today() -> bool:
+    """Whether a whole automatic backup was made today."""
+    today = datetime.now().date()
+    return any(made_at(os.path.join(BACKUP_DIR, name)).date() == today for name in os.listdir(BACKUP_DIR)
+               if name.startswith("auto_") and name.endswith(".zip") and INCOMPLETE not in name)
 
 def rotate(prefix: str, *spared: str):
     """Deletes the older backups of a kind. These stay: the KEPT made last, the KEPT with the
@@ -381,6 +387,7 @@ class Replacement:
 
     def extract(self):
         entries = entries_of(self.zipf)
+        entries.pop(note_copies.IDENTITY, None)
         entries.pop(DONE, None)  # the record follows, once the notes are there
         extra = [name for name in notes_in(self.vault_path) if name not in entries]
         for name, entry in entries.items():
@@ -490,7 +497,7 @@ def restore_backup(data: Dict[str, str]):
     check_restorable(zip_path, vault_path)
 
     snapshot = None
-    if any(name != DONE for _, _, names in os.walk(vault_path) for name in names):
+    if any(name not in (DONE, note_copies.IDENTITY) for _, _, names in os.walk(vault_path) for name in names):
         try:
             require_all_saved(zip_path, vault_path)
             snapshot = create_zip_backup(prefix="pre_restore_", keep=zip_path)
@@ -503,6 +510,10 @@ def restore_backup(data: Dict[str, str]):
     with kept as before, zipfile.ZipFile(zip_path) as zipf:
         replacement = Replacement(vault_path, zipf, before)
         try:
+            # A phone and its server then join their notes, instead of deleting what came after the backup
+            note_copies.forget_identity(vault_path)
+            if paths.on_device():
+                phone_sync.forget()
             replacement.changed[DONE] = None  # written here, so `undo` returns it too
             upgrade.before_restore(vault_path, filename)
             replacement.extract()

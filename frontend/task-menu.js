@@ -33,7 +33,7 @@ let applyReschedule = null; // what to do with the day that is picked
 function openRescheduleSheet(taskId, apply = updates => updateTaskSingleField(taskId, updates)) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'edit')) return;
     reschedulingTaskId = taskId;
     applyReschedule = apply;
     document.getElementById('reschedule-task-title').textContent = task.title;
@@ -173,7 +173,7 @@ function bindMenuActions(menuEl, actions) {
 function showTaskContextMenu(e, taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'edit')) return;
     
     const menuEl = getContextMenuElement();
     

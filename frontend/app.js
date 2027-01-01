@@ -31,7 +31,8 @@ function normalizeServerUrl(value) {
     return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`;
 }
 
-let SERVER_URL = normalizeServerUrl(localStorage.getItem('atreus_server_url') || '');
+// The Android app keeps its tasks on the phone, unless it still has them on a server from before
+let SERVER_URL = normalizeServerUrl(localStorage.getItem('atreus_server_url') || '') || (onDevicePlugin() ? ON_DEVICE : '');
 let API_BASE = SERVER_URL ? `${SERVER_URL}/api` : '/api';
 
 async function reachesServer(url) {
@@ -60,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
+    hideAddButtonOnScroll();
     // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
@@ -96,8 +98,11 @@ function setupWebSocket() {
         clearTimeout(wsReconnectTimeout);
         wsReconnectTimeout = null;
     }
+    if (state.ws) state.ws.onclose = null; // of a server that was left
+    state.ws?.close();
+    if (isOnDevice() && !SYNC_URL) return; // nobody else changes the tasks there
 
-    const base = SERVER_URL || window.location.origin;
+    const base = homeServer() || window.location.origin;
     const wsUrl = `${base.replace(/^http/i, 'ws')}/ws`;
     
     try {
@@ -112,7 +117,7 @@ function setupWebSocket() {
         try {
             const data = JSON.parse(event.data);
             if (data.type === 'sync_tasks') {
-                syncAllData();
+                isOnDevice() ? syncSoon() : syncAllData();
             }
         } catch (err) {
             console.error("WebSocket message error:", err);
@@ -120,7 +125,7 @@ function setupWebSocket() {
     };
     
     state.ws.onclose = () => {
-        wsReconnectTimeout = setTimeout(setupWebSocket, 3000);
+        wsReconnectTimeout = setTimeout(setupWebSocket, isOnDevice() ? 30000 : 3000);
     };
 
     state.ws.onerror = (err) => {
@@ -132,7 +137,8 @@ function showSyncBanner() {
     const banner = document.getElementById('sync-banner');
     if (banner) banner.style.display = 'block';
     // A banner that was hidden is not announced as it appears
-    sayIn('sync-status', 'Updating changes from Obsidian');
+    if (isOnDevice()) banner.lastChild.textContent = ' Updating your tasks...'; // no Obsidian there
+    sayIn('sync-status', isOnDevice() ? 'Updating your tasks' : 'Updating changes from Obsidian');
 }
 
 function hideSyncBanner() {
@@ -192,7 +198,7 @@ async function sendChange(path, body, method = 'POST', keepalive = false) {
         return { error: whyRefused(result) };
     } catch (err) {
         console.error(`Error sending ${method} ${path}:`, err);
-        return { error: 'the server did not answer' };
+        return { error: 'the server did not answer', unanswered: true };
     }
 }
 
@@ -206,14 +212,19 @@ async function sayChange(result, done, failed) {
 async function changeTask(taskId, updates, done, failed) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'edit')) return;
     if (keepsChange(task)) {
         const changed = { ...task, ...updates, ...('due_date' in updates && dueDateChange(task, updates.due_date)) };
         const problem = await keepEdit(task, changed);
         return problem && reportChanges(null, `${failed} \u201c${task.title}\u201d: ${problem}`);
     }
-    const result = await saveInTurn(task, copy => ({ ...copy, ...updates,
-        ...('due_date' in updates && dueDateChange(copy, updates.due_date)) }));
+    const change = copy => ({ ...copy, ...updates, ...('due_date' in updates && dueDateChange(copy, updates.due_date)) });
+    const result = await saveInTurn(task, change);
+    if (result.unanswered) {
+        const now = await keepsUnanswered(task);
+        const problem = now && await keepEdit(now, change(now));
+        if (now) return problem && reportChanges(null, `${failed} \u201c${task.title}\u201d: ${problem}`);
+    }
     if (!result.error) renderTasksChanged(); // the sync may fail
     await sayChange(result, `${done} \u201c${task.title}\u201d`, `${failed} \u201c${task.title}\u201d`);
 }
@@ -250,7 +261,7 @@ async function syncAllData() {
         if (sync <= newestSync) return true;
         appliedSync = sync;
         // A save says which note its task was read from, as two notes may share an ID.
-        state.tasks = overlay(hideCompleting(tasks.map(asRead)), state.waiting);
+        showWaiting(tasks.map(asRead));
         state.offline = false;
         state.showsCopy = false;
         const fetchedAt = state.fetchedAt = Date.now();
@@ -272,6 +283,7 @@ async function syncAllData() {
         renderActiveView();
         renderDayStatus();
         window.refreshReminders?.();
+        adoptServer();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
         return true;
     } catch (err) {
@@ -282,7 +294,7 @@ async function syncAllData() {
         if (sync >= newestSync) {
             state.offline = true;
             if (copy && !appliedSync) showCopy(copy);
-            else state.tasks = overlay(state.tasks, state.waiting);
+            else showWaiting(state.tasks);
             renderOfflineBar();
             renderActiveView();
             renderDayStatus();
@@ -300,7 +312,7 @@ function copyOf(tasks, savedAt) {
 function showCopy(copy) {
     state.showsCopy = true;
     state.fetchedAt = copy.savedAt;
-    state.tasks = overlay(hideCompleting(copy.tasks.map(asRead)), state.waiting);
+    showWaiting(copy.tasks.map(asRead));
     state.projects = copy.projects;
     state.takes ??= copy.takes;
     renderSidebar();
@@ -325,7 +337,7 @@ function renderOfflineBar() {
         const read = new Date(state.fetchedAt);
         const time = read.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
         const day = toLocalISO(read);
-        text = `Not connected · tasks as of ${day === getTodayISO() ? time : `${formatDateDMY(day)} ${time}`}`;
+        text = `${isOnDevice() ? 'The tasks could not be read again' : 'Not connected'} · tasks as of ${day === getTodayISO() ? time : `${formatDateDMY(day)} ${time}`}`;
     }
     const bar = document.getElementById('offline-bar');
     // Written only on change, so a screen reader is not told again at every sync.
@@ -386,6 +398,7 @@ async function readSettings() {
         if (!res.ok) return;
         state.settings = await res.json();
         state.settingsLoaded = true;
+        showAssistantButtons();
         if (state.activeView === 'settings') populateServerSettings();
     } catch (err) {
         console.error("Error fetching settings:", err);
@@ -502,6 +515,7 @@ function setupEventListeners() {
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
+    titleInput.onscroll = followTitleScroll;
     for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
         // The title keeps the focus, so the keyboard stays up and nothing is read early
         chip.onpointerdown = (e) => e.preventDefault();
@@ -511,10 +525,16 @@ function setupEventListeners() {
             updateQuickAddPreview();
         };
     }
+    // Reading the title may open More options, which would move the button from under the press
+    for (const id of ['btn-task-modal-close', 'btn-task-modal-cancel', 'btn-task-modal-save']) {
+        document.getElementById(id).onpointerdown = (e) => {
+            if (document.activeElement === titleInput) e.preventDefault();
+        };
+    }
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
         if (field === 'title' || field === 'labels') continue;
         document.getElementById(id).addEventListener('input', () => {
-            quickAddKept.add(field);
+            setByHand(field);
             updateQuickAddPreview();
         });
     }
@@ -524,20 +544,11 @@ function setupEventListeners() {
         const selectedProject = e.target.value;
         if (selectedProject) {
             const task = activeEditingTask;
-            let section = (task?.project === selectedProject && task.section) || 'Default';
-            // A /Section typed before its project was picked
-            const title = document.getElementById('task-input-title');
-            if (quickAddOn && !quickAddKept.has('section')) {
-                const quoted = [];
-                const read = takeSection(title.value.replace(QUOTED_TEXT, m => `\u0000${quoted.push(m) - 1}\u0000`),
-                    selectedProject);
-                if (read.section && hasWords(read.title)) {
-                    section = read.section;
-                    title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
-                    quickAddTitle = title.value;
-                }
-            }
+            const section = (task?.project === selectedProject && task.section) || 'Default';
             updateSectionsDropdownForProject(selectedProject, section);
+            // A /Section typed before its project was picked
+            if (quickAddFilled) quickAddFilled.title = null;
+            quickAddIntoForm();
         }
     };
     
@@ -584,7 +595,7 @@ function setupEventListeners() {
         const id = document.getElementById('task-input-id').value
             || (forms.task.newId ||= '^' + randomId(12));
         const title = shownShare ? literalTitle(titleInput.value.trim())
-            : quickAddOn ? unescapeQuickAdd(titleInput.value.trim(), document.getElementById('task-input-project').value) : titleInput.value.trim();
+            : quickAddOn ? unescapeQuickAdd(titleToSave(), document.getElementById('task-input-project').value) : titleInput.value.trim();
         if (!title) return showFormError('task-form-error', 'Write a title for the task.');
         const due_date = document.getElementById('task-input-due').value || null;
         const due_time = document.getElementById('task-input-due-time')?.value.trim() || null;
@@ -689,6 +700,14 @@ function setupEventListeners() {
         saving = sent;
         const result = await sent;
         if (opened && !result.error) applySaved(opened, { ...opened, ...taskPayload }, result.task);
+        if (result.unanswered) {
+            if (added && !parent) {
+                if (await isAway() && state.takes?.includes('add')) return keepForLater(taskPayload, null, finishSaving);
+            } else {
+                const now = await keepsUnanswered(opened || parent, parent ? 'subtask' : 'edit');
+                if (now) return parent ? keepForLater(taskPayload, now, finishSaving) : saveEditForLater(now, taskPayload, finishSaving);
+            }
+        }
         const stillOpen = finishSaving();
         if (result.error) {
             const message = `The task was not saved: ${result.error}.`
@@ -800,26 +819,25 @@ function setupEventListeners() {
     document.getElementById('settings-form').onsubmit = async (e) => {
         e.preventDefault();
         
-        const newServerUrl = normalizeServerUrl(document.getElementById('setting-server-url').value);
-        if (newServerUrl !== SERVER_URL) {
+        const typed = document.getElementById('setting-server-url').value;
+        const newServerUrl = normalizeServerUrl(typed);
+        if (newServerUrl !== (isOnDevice() ? SYNC_URL : SERVER_URL)) {
             if (newServerUrl && !await reachesServer(newServerUrl)) {
                 // What has an @ may hold a password, which is not to be shown.
-                const typed = document.getElementById('setting-server-url').value;
                 alert(typed.includes('@')
                     ? 'Cannot reach that address. Leave out any user name and password, up to the @. The address was not changed.'
                     : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
-            if (!await mayLeaveServer()) return;
-            localStorage.removeItem('atreus_token'); // it belongs to the server being left
-            localStorage.setItem('atreus_server_url', newServerUrl);
-            writeFocusTimer(null); // its task is the old server's
-            forgetLogbookDrafts();
-            storeShares([]);
-            await forgetOffline();
-            alert("Atreus Backend Server URL updated! Reconnecting...");
-            window.location.reload();
-            return;
+            if (!isOnDevice()) {
+                const toPhone = !newServerUrl && onDevicePlugin();
+                if (!await moveTo(toPhone ? ON_DEVICE : newServerUrl)) return;
+                alert(toPhone ? "Atreus now keeps its tasks on this phone. Those on your server stay there."
+                    : "Atreus Backend Server URL updated! Reconnecting...");
+                window.location.reload();
+                return;
+            }
+            if (!await shareWith(newServerUrl)) return;
         }
         // The form holds defaults, which would replace what the server has.
         if (!state.settingsLoaded) {
@@ -874,7 +892,7 @@ function setupEventListeners() {
             }
         } catch (err) {
             console.error(err);
-            alert("The settings were not saved: the server did not answer.");
+            alert(`The settings were not saved: ${isOnDevice() ? 'Atreus could not store them on this phone' : 'the server did not answer'}.`);
         } finally {
             hideSyncBanner();
         }

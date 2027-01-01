@@ -24,6 +24,10 @@ _Avoid_: Energy score, capacity; tasks have none
 An open task whose part for the user is done, and that someone else still has to finish or deliver. Marked with the label `not-dependent`.
 _Avoid_: Blocked, delegated; not a waiting change
 
+**On this phone**:
+Where the Android app always keeps the tasks. With a server, the same tasks are there too, and the phone works without it.
+_Avoid_: Offline mode, local mode; it is not the stored copy
+
 **Stored copy**:
 The open tasks as the server last sent them, kept on one device for when the server cannot be reached. It is only shown: nothing is changed from it.
 _Avoid_: Cache, offline data; it is not a backup

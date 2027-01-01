@@ -4,6 +4,8 @@ from contextlib import closing
 from datetime import datetime, date, timedelta
 import json
 
+from backend.paths import on_device
+
 DB_PATH = os.environ.get("ATREUS_DB_PATH") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "activity.db")
 
 def get_db():
@@ -49,7 +51,8 @@ def init_db():
 
         # Initialize default settings if not exists
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('obsidian_vault_path', '')")
-        cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ollama_url', 'http://localhost:11434')")
+        cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ollama_url', ?)",
+                       ("" if on_device() else "http://localhost:11434",))  # a phone has no Ollama: no assistant yet
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ollama_model', 'llama3')")
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('week_start', 'monday')")
         cursor.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('carry_over_overdue', 'true')")

@@ -15,15 +15,22 @@ async function fetchTakes() {
 
 async function loadWaiting() {
     state.waiting = await readWaiting(SERVER_URL);
-    state.tasks = overlay(state.tasks, state.waiting);
+    showWaiting(state.tasks);
     renderWaiting();
+}
+
+// The server's tasks with what waits over them, but for those whose completion can still be undone
+function showWaiting(tasks) {
+    state.tasks = hideCompleting(overlay(tasks, state.waiting));
 }
 
 // The server has it now: the row is its task, or goes with it to the archive
 function changeSent(change, answer) {
     const { task, archived } = answer;
     const rest = state.waiting.filter(c => c.seq !== change.seq);
-    state.waiting = change.kind === 'move' ? rest.map(c => afterMove(c, change, answer)) : rest;
+    state.waiting = change.kind === 'move' ? rest.map(c => afterMove(c, change, answer))
+        : isNew(change) ? afterNew(rest, change, task) : rest;
+    if (isNew(change)) nowOnServer(change, asRead(task));
     let tasks = state.tasks.filter(t => !t.waiting).map(t => t.before || t);
     if (change.kind === 'move') {
         const now = movedTo(change, answer);
@@ -32,9 +39,22 @@ function changeSent(change, answer) {
     } else if (tasks.some(t => sameTask(t, change.task))) {
         tasks = tasks.flatMap(t => !sameTask(t, change.task) ? [t] : archived ? [] : [asRead(task)]);
     } else if (isNew(change)) tasks.push(asRead(task));
-    state.tasks = overlay(tasks, state.waiting);
+    showWaiting(tasks);
     renderWaiting();
     renderTasksChanged();
+}
+
+// Who holds a copy of a task that was only on this device: the open form, a completion and a
+// subtask being written. They go on with the one the server made.
+function nowOnServer(change, task) {
+    const isIt = t => t?.waiting && sameTask(t, change.task);
+    completing.forEach(entry => { if (isIt(entry.task)) entry.task = task; });
+    for (const open of [activeEditingTask, subtaskParent]) {
+        if (!isIt(open)) continue;
+        open.id = task.id;
+        delete open.waiting;
+        if (open === activeEditingTask) document.getElementById('task-input-id').value = task.id;
+    }
 }
 
 // What a sent move makes of a task as it was: the moved one, one under it, or any other.
@@ -108,15 +128,39 @@ function useMine(change) {
 async function addAgain(change) {
     const later = (await readWaiting(SERVER_URL))
         .filter(c => ['edit', 'move'].includes(c.kind) && c.seq > change.seq && sameTask(c.task, change.task));
-    const all = later.reduce((values, c) => ({ ...values, ...(c.kind === 'move' ? c.to : changedValues(c)) }),
-        { project: change.task.project, ...change.values });
+    const all = withLater(change, later);
     const recurring = change.kind === 'subtask' ? change.values.recurring : undefined;
     const { project, priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, title, section } = all;
-    await settleChange(change, { seq: change.seq, server: change.server, change_id: randomId(22), kind: 'add',
+    await remake(change, { seq: change.seq, server: change.server, change_id: randomId(22), kind: 'add',
         task: { id: randomId(12), project }, base: null, day: change.day,
         values: { title, recurring, priority, due_date, due_time, deadline, is_deadline, duration, labels, comments, section } });
-    for (const taken of later) await settleChange(taken, null);
 }
+
+// What a change says of its task, with the edits and moves made `later`
+const withLater = (change, later) => later.reduce(
+    (values, c) => ({ ...values, ...(c.kind === 'move' ? c.to : changedValues(c)) }),
+    { project: change.task.project, ...change.values });
+
+// The new tasks among `waiting`, to be added on this phone instead of on the server that is left,
+// with what was changed on them. A subtask whose parent stays behind is added on its own.
+function takenAlong(waiting) {
+    const taken = [];
+    for (const change of waiting.filter(isNew)) {
+        const later = waiting.filter(c => !isNew(c) && follows(c, change));
+        const { project, ...values } = withLater(change, later.filter(c => ['edit', 'move'].includes(c.kind)));
+        const parent = change.kind === 'subtask'
+            && taken.find(c => isNew(c) && c.task.id === change.parent && c.from === change.task.project);
+        const task = { id: change.task.id, project: parent ? parent.task.project : project };
+        const here = { server: ON_DEVICE, task, day: change.day };
+        taken.push({ ...here, change_id: randomId(22), values, from: change.task.project,
+            ...(parent ? { kind: 'subtask', parent: change.parent, under: change.under, base: change.base } : { kind: 'add', base: null }) });
+        taken.push(...later.filter(isTick).map(c => ({ ...here, change_id: randomId(22), kind: c.kind, base: c.base, day: c.day, under: [] })));
+    }
+    return taken.map(({ from, ...change }) => change);
+}
+
+// What a server that is left for this phone would lose
+const leftBehind = waiting => waiting.filter(c => !isNew(c) && !waiting.some(first => isNew(first) && follows(c, first)));
 
 function waitingRow(change) {
     const row = document.createElement('li');
@@ -157,7 +201,7 @@ function waitingRow(change) {
         button(change.decision.state === 'moved' ? 'Leave it open' : 'Discard', () => settleChange(change));
     } else if (change.decision && change.kind === 'subtask') {
         button('Add it on its own', () => addAgain(change));
-        button('Discard', () => settleChange(change), `Discard \u201c${title}\u201d?`);
+        button('Discard', () => discardNew(change), `Discard \u201c${title}\u201d?`);
     } else if (change.decision && change.kind === 'move') {
         const gone = change.decision.state === 'gone';
         if (!gone) button('Move it', () => settleChange(change, useMine(change)));
@@ -169,7 +213,8 @@ function waitingRow(change) {
         button('Use mine', () => settleChange(change, useMine(change)));
         button("Keep the note's", () => settleChange(change));
     } else if (change.refused) {
-        button('Discard', () => settleChange(change), `Discard \u201c${title}\u201d? The server never took it.`);
+        button('Discard', () => isNew(change) ? discardNew(change) : settleChange(change),
+            `Discard \u201c${title}\u201d? The server never took it.`);
     }
     return row;
 }
@@ -196,11 +241,30 @@ function changesOf(task) {
 }
 const isToBeSent = change => !change.decision && !change.refused;
 
+// The waiting change that adds this task, if only this device has it. None for a subtask shown where
+// a move of its parent, not yet sent, puts it.
+const newChange = task => task.waiting && state.waiting.find(c => isNew(c) && sameTask(c.task, serverCopy(task)));
+
 // Whether a change to this task is kept on the device: the server takes that kind, and it is away
-// or an earlier change to the task is still to be sent, and must go first. One that only awaits a
+// or the task itself or an earlier change to it is still to be sent, and must go first. One that only awaits a
 // decision, or was refused, holds nothing sent from the form now.
 function keepsChange(task, kind = 'edit') {
-    return Boolean(state.takes?.includes(kind) && (state.offline || changesOf(task).some(isToBeSent) || isMovedHere(task)));
+    return Boolean(state.takes?.includes(kind) && (state.offline || newChange(task)
+        || changesOf(task).some(isToBeSent) || isMovedHere(task)));
+}
+
+// After a change got no answer: whether the server is away, which the app may not have noticed yet.
+async function isAway() {
+    await syncAllData();
+    return state.offline;
+}
+
+// The task as it is now, if a change to it that got no answer can be kept on the device. It may
+// have arrived all the same: sent again, the server finds it done.
+async function keepsUnanswered(task, kind = 'edit') {
+    if (!await isAway()) return null;
+    const now = state.tasks.find(t => sameTask(t, task)) || task;
+    return keepsChange(now, kind) ? now : null;
 }
 
 // A task as the device sees it, for the server to compare with the note.
@@ -222,6 +286,8 @@ function changeTo(task, kind) {
 // could not be kept, if it could not.
 async function keepEdit(task, changed) {
     const values = seenAs(changed);
+    const added = newChange(task);
+    if (added?.refused) return sendAnew(added, task, changed);
     const change = { ...changeTo(task, 'edit'), values: { ...values, section: task.section || 'Default' } };
     const changes = Object.keys(changedValues(change)).length ? [change] : [];
     if (!inOnePlace(task, changed)) {
@@ -240,6 +306,24 @@ async function keepEdit(task, changed) {
     renderTasksChanged();
     reportChanges(`Saved on this device: \u201c${values.title}\u201d. ${whenSent(task)}`);
     syncAllData(); // it may be back already
+    return '';
+}
+
+// An edit of a new task that the server refused: it is sent as it is now, in place of what was refused.
+async function sendAnew(added, task, changed) {
+    const { error, refused, ...rest } = added;
+    const { project, section } = notePlace(changed);
+    try {
+        await remake(added, { ...rest, change_id: randomId(22), values: { ...added.values, ...seenAs(changed), section },
+            task: { id: added.task.id, project: added.kind === 'add' ? project : added.task.project } });
+    } catch (err) {
+        console.error("Could not keep the edit:", err);
+        return 'this device could not keep the edit.';
+    }
+    await loadWaiting();
+    renderTasksChanged();
+    reportChanges(`Saved on this device: \u201c${changed.title}\u201d. ${whenSent(task)}`);
+    syncAllData();
     return '';
 }
 
@@ -271,7 +355,7 @@ async function keepCompletion(entry) {
     const kept = await keepTick(task, 'complete');
     setUnsent(task.id);
     completing.delete(entry);
-    if (!state.tasks.some(t => sameTask(t, task))) state.tasks = overlay([...state.tasks, task], state.waiting);
+    if (!state.tasks.some(t => sameTask(t, task))) showWaiting([...state.tasks, task]);
     if (!kept) forgetReviewed([task]);
     renderTasksChanged();
     const message = kept ? `Completed on this device: \u201c${task.title}\u201d. ${whenSent(task)}`
@@ -308,7 +392,7 @@ async function reopenOffline(task) {
 // The IDs of the tasks it is under, as the server has them
 function ancestorsOf(task) {
     const ids = [], own = serverCopy(task);
-    const theirs = state.tasks.filter(t => !t.waiting).map(t => t.before || t);
+    const theirs = state.tasks.map(t => t.before || t);
     for (let id = own.parent_id; id && !ids.includes(plainId(id));) {
         ids.push(plainId(id));
         id = theirs.find(t => t.project === own.project && plainId(t.id) === plainId(id))?.parent_id;
@@ -317,12 +401,12 @@ function ancestorsOf(task) {
 }
 
 // The edit form's Save while the server is away.
-async function saveEditForLater(opened, payload) {
+async function saveEditForLater(opened, payload, finishSaving = startSaving('task')) {
     if (!inOnePlace(payload, opened) && !canKeepMove(opened, payload.project)) {
-        return showFormError('task-form-error', `The task was not saved: ${MOVES_NEED_SERVER}. `
+        if (finishSaving()) showFormError('task-form-error', `The task was not saved: ${MOVES_NEED_SERVER}. `
             + 'Put the project and section back to save the rest.');
+        return;
     }
-    const finishSaving = startSaving('task');
     const problem = await keepEdit(opened, { ...opened, ...payload });
     const stillOpen = finishSaving();
     if (!problem) return stillOpen && closeTaskModal();
@@ -331,9 +415,8 @@ async function saveEditForLater(opened, payload) {
 }
 
 // Keeps a new task on this device until the server takes it. The form stays if it cannot be kept.
-async function keepForLater(payload, parent) {
+async function keepForLater(payload, parent, finishSaving = startSaving('task')) {
     const { id, project, completed, indent_level, loaded_from, loaded_recurring, ...values } = payload;
-    const finishSaving = startSaving('task');
     let failed = '';
     try {
         const change = { server: SERVER_URL, change_id: randomId(22), kind: 'add',
@@ -362,14 +445,15 @@ async function keepForLater(payload, parent) {
     syncAllData(); // it may be back already
 }
 
-// Says why a task still waiting to be sent, or whose tick is, cannot be changed.
-function notSentYet(task) {
+// Says why a task whose tick waits to be sent cannot be changed, or one that is not sent itself:
+// it takes the `kind` of change that can wait behind it, and nothing without one.
+function notSentYet(task, kind) {
     if (task && waitingTick(task)) {
         showToast(`\u201c${task.title}\u201d was completed on this device and is not sent yet: reopen it to change it.`);
         return true;
     }
-    if (!task?.waiting) return false;
-    showToast(`\u201c${task.title}\u201d has not been sent yet: it can be changed once the server has it.`);
+    if (!task?.waiting || (kind && state.takes?.includes(kind) && newChange(task) && !newChange(task).decision)) return false;
+    showToast(`\u201c${task.title}\u201d has not been sent yet: that can be done once the server has it.`);
     return true;
 }
 
@@ -396,19 +480,21 @@ async function copyText(text) {
 }
 
 // Whether the server may be left. With nothing kept the answer comes at once.
-function mayLeaveServer() {
-    return localStorage.getItem(WAITING_MARK) ? askBeforeLosing() : mayForgetLogbookDrafts();
+function mayLeaveServer(toPhone = false) {
+    return localStorage.getItem(WAITING_MARK) ? askBeforeLosing(toPhone) : mayForgetLogbookDrafts();
 }
 
-// What can be sent is, and the rest is asked about, once.
-async function askBeforeLosing() {
+// What can be sent is, and the rest is asked about, once. New tasks go along to this phone.
+async function askBeforeLosing(toPhone) {
     await Promise.race([sendWaiting(), new Promise(done => setTimeout(done, FINISH_MS))]);
-    const waiting = await readWaiting();
+    const all = await readWaiting();
+    const waiting = toPhone ? leftBehind(all) : all;
     if (!waiting.length) return mayForgetLogbookDrafts();
     const count = waiting.length === 1 ? '1 change has' : `${waiting.length} changes have`;
     const dialog = document.getElementById('unsent-dialog');
     document.getElementById('unsent-message').textContent =
-        `${count} not been sent and will be lost.` + (logbookUnsent() ? ` ${LOGBOOK_WARNING}` : '');
+        `${count} not been sent and will be lost.`
+        + (waiting.length < all.length ? ' The new tasks come along to this phone.' : '') + (logbookUnsent() ? ` ${LOGBOOK_WARNING}` : '');
     const copy = document.getElementById('unsent-copy');
     copy.textContent = 'Copy as text';
     copy.onclick = async () => {

@@ -22,9 +22,9 @@ Refetch happens:
 
 The server also watches the vault and broadcasts when a `.md` file changes, so edits made in Obsidian appear.
 
-The socket reconnects 3 s after closing.
+The socket reconnects 3 s after closing. On the phone it is the one of the server it shares its tasks with, if any, and starts a round with it ([[Phone and Server]]).
 
-Detail: [[Server Address and Offline]]
+Detail: [[Server Address and Offline]], [[Phone and Server]]
 
 Related: [[Task and Project Routes]], [[Markdown Storage]]
 

@@ -2,7 +2,9 @@
 // Shares the globals of app.js and the other scripts.
 
 function populateSettingsForm() {
-    document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
+    document.getElementById('setting-server-url').value = homeServer();
+    renderServerSync();
+    showHomeSettings();
     forgetSettingsEdits();
     populateServerSettings();
 }
@@ -30,10 +32,11 @@ function populateServerSettings() {
     if (state.settings) {
         fillSetting('setting-vault-path', state.settings.obsidian_vault_path || '');
         const ollamaUrl = document.getElementById('setting-ollama-url');
-        fillSetting('setting-ollama-url', state.settings.ollama_url || 'http://localhost:11434');
+        fillSetting('setting-ollama-url', state.settings.ollama_url || (isOnDevice() ? '' : 'http://localhost:11434'));
         ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
         document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
             ? 'Set on the server. To change it here, require signing in and leave OLLAMA_URL unset.'
+            : isOnDevice() ? 'Optional. The assistant needs Ollama on a computer in your network, and sends it your tasks. Empty: no assistant.'
             : 'Ollama must be running there. In Docker, localhost is the container: use http://host.docker.internal:11434 for Ollama on the same machine.';
         document.getElementById('setting-vault-path').readOnly = Boolean(state.settings.vault_path_locked);
         document.getElementById('setting-vault-path-tip').textContent = state.settings.vault_path_locked
@@ -70,9 +73,14 @@ function renderBackups() {
                 <button class="btn btn-secondary-sm" aria-label="Restore Vault from ${timeFormatted}">
                     <i class="fa-solid fa-rotate-left"></i> Restore Vault
                 </button>
+                ${isOnDevice() ? `<button class="btn btn-secondary-sm" data-save-copy aria-label="Save a copy of ${timeFormatted}">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i> Save a copy
+                </button>` : ''}
             </td>
         `;
         tr.querySelector('button').onclick = () => triggerRestoreBackup(b.filename);
+        const copy = tr.querySelector('[data-save-copy]');
+        if (copy) copy.onclick = () => saveBackupCopy(b.filename);
         listEl.appendChild(tr);
     });
 }
@@ -103,7 +111,8 @@ async function triggerRestoreBackup(filename) {
         }
     } catch (err) {
         console.error(err);
-        alert(!sent ? "No answer from the server, so nothing was restored." : "No answer from the server, so the restore may have stopped halfway. Once it is back, restore the backup again, or the newest pre_restore backup to undo it.");
+        alert(isOnDevice() ? 'The restore did not finish. Close Atreus, open it again and look at your tasks. If some are missing, restore the newest pre_restore backup.'
+            : !sent ? "No answer from the server, so nothing was restored." : "No answer from the server, so the restore may have stopped halfway. Once it is back, restore the backup again, or the newest pre_restore backup to undo it.");
     } finally {
         hideSyncBanner();
     }

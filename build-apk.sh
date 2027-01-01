@@ -45,6 +45,14 @@ if [ "$JAVA_MAJOR" != "21" ] || ! command -v "${JAVA}c" > /dev/null; then
 fi
 echo -e "${GREEN}✔ JDK 21 is installed${NC}"
 
+# The server's code goes into the app with Python 3.13, and one package of it is compiled here.
+for TOOL in rustup python3.13; do
+    if ! command -v "$TOOL" > /dev/null; then
+        echo -e "${RED}Error: $TOOL is required to put the server's code in the app.${NC}"
+        exit 1
+    fi
+done
+
 # 2. Capacitor Initialisation
 echo -e ""
 echo -e "${BLUE}[2/4] Setting up Capacitor wrapper...${NC}"
@@ -80,6 +88,12 @@ python3 scripts/android_share.py
 python3 scripts/android_no_backup.py
 # Reminders come on time, with their own status bar icon
 python3 scripts/android_reminders.py
+# Dark at the start and in message boxes too, on a phone in light mode
+python3 scripts/android_theme.py
+# The server's code goes in too, for tasks kept on the phone. Its one compiled package is built
+# here the first time, with Rust and the Android NDK.
+python3 scripts/android_wheels.py
+python3 scripts/android_on_device.py
 
 # 4. Compilation Instructions
 echo -e ""
