@@ -15,6 +15,7 @@ sources:
   - scripts/android_no_backup.py
   - scripts/android_reminders.py
   - scripts/android_share.py
+  - scripts/android_theme.py
   - scripts/MainActivity.java
   - scripts/release_version.py
 ---
@@ -41,6 +42,9 @@ Capacitor's template allows Android to back the app up, which would copy the sig
 
 ## Status bar and camera cutout
 The app draws edge to edge. `index.html` sets `viewport-fit=cover`, so Capacitor's SystemBars plugin stops padding the webview and passes the real insets as `--safe-area-inset-*` variables (older WebViews report `env(safe-area-inset-*)` as 0, so those are the fallback). The end of `styles.css` turns them into `--inset-*` variables: the header gradient runs up under the status bar, and the drawer, floating buttons and toast stay clear of the cutout and gesture bar. `capacitor.config.json` keeps the bar icons light (`style: DARK`) for the dark app. The phone header rules in `styles.css` use `!important`, so the inset rules for phones do too. `tests/e2e/test_issue_157_status_bar.py` fakes a status bar the way Capacitor does and measures the header. The insets are 0 on the web, so nothing changes there.
+
+## Dark on a light phone
+Capacitor's template follows the phone's light or dark mode. `scripts/android_theme.py`, run by the same two builds, replaces its `styles.xml` with a dark theme in the app's colours, for the start screen, the window behind the page, message boxes, drop-down lists and the date picker. `backgroundColor` in `capacitor.config.json` is the web view's own colour until the page is drawn. A test compares the colours with `styles.css`.
 
 ## App icon
 `generate_icons.py` draws the icon once: the night gradient, the gold ridge from the Today header and a gold diamond (the task checkbox shape). It writes the web icons (`frontend/icons/`, listed in `manifest.json`) and the Android sources in `assets/`: `icon-only.png` for older launchers, and `icon-background.png` with `icon-foreground.png` for the adaptive icon. A launcher shows only the middle two thirds of an adaptive icon, so the foreground draws the scene at that size. The release workflow and `build-apk.sh` run `capacitor-assets generate --android` after `cap add android`, which writes the launcher icons into `android/`; without it the APK keeps Capacitor's default icon. To change the icon, edit the script (`pip install pillow`), run it from the repo root and commit the PNGs.

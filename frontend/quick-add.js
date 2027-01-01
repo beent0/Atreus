@@ -58,12 +58,14 @@ function sectionNamed(project, word) {
     return sections.find(name => name.toLowerCase().replace(/\s+/g, '-') === word.toLowerCase()) || null;
 }
 
-// Marks where quick add took words out. It counts as a space, and tidyTitle removes it.
+// Marks where quick add took words out, one for each character, so that what is left keeps its
+// place in the title. It counts as a space, and tidyTitle removes it.
 const TAKEN = '\u2028';
 
 // The title with the gaps closed, and without the punctuation that joined only what was taken out.
 function tidyTitle(title) {
     return title
+        .replace(/\u2028+/g, TAKEN)
         .replace(/^(?: *\u2028[.,;:!?)]*)+(?!\S)/, '')
         .replace(/[,;:\s]*\u2028[,;:]*[^\S\u2028]*$/, '')
         .replace(/[,;:]*\s*\u2028(?=[.,;:!?)])/g, '')
@@ -71,15 +73,17 @@ function tidyTitle(title) {
 }
 
 // The first /word of `title` that names a section of `project`, and the title without it.
-function takeSection(title, project) {
+// `found` is told where the word is.
+function takeSection(title, project, found = () => {}) {
     let section = null;
-    title = title.replace(/(^|\s)\/(\S+)/g, (match, before, word) => {
+    title = title.replace(/(^|\s)\/(\S+)/g, (match, before, word, at) => {
         if (section) return match;
         // The whole word first, as a section's name may itself end in punctuation
         let name = word;
         while (!(section = sectionNamed(project, name)) && /[.,;:!?)]$/.test(name)) name = name.slice(0, -1);
         if (!section) return match;
-        return before + TAKEN + word.slice(name.length);
+        found(at + before.length, name.length + 1);
+        return before + TAKEN.repeat(name.length + 1) + word.slice(name.length);
     });
     return { title, section };
 }
@@ -168,8 +172,9 @@ function totalDuration(tasks) {
     return minutes ? formatDuration(minutes) : '';
 }
 
-// `keep` names the fields not to read: their words stay in the title.
-function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
+// `keep` names the fields not to read: their words stay in the title. `words`, when given, is
+// filled with where each word that was read stands in `text`, and its kind (quickAddWords).
+function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words = []) {
     let title = text;
     let priority = null;
     let due_date = null;
@@ -178,80 +183,95 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     let labels = [];
     let recurring = null;
 
-    // Hidden text is put back untouched at the end.
+    // Hidden text is put back untouched at the end. Like what is taken, it keeps its length.
     const hidden = [];
-    const hide = (match) => `\u0000${hidden.push(match) - 1}\u0000`;
-    title = title.replace(QUOTED_TEXT, hide);
+    title = title.replace(QUOTED_TEXT, (match) => {
+        hidden.push(match);
+        return '\u0000'.repeat(match.length);
+    });
 
-    const cut = (match) => {
-        title = title.slice(0, match.index) + TAKEN + title.slice(match.index + match[0].length);
+    // Around what was taken before, as in "next p1 week", there are two words to show
+    const found = (kind, at, length) => {
+        for (const part of title.slice(at, at + length).matchAll(/[^\s\u2028](?:[^\u2028]*[^\s\u2028])?/g)) {
+            words.push({ kind, start: at + part.index, end: at + part.index + part[0].length });
+        }
     };
-    const take = (pattern) => {
+    const cut = (match, kind) => {
+        found(kind, match.index, match[0].length);
+        title = title.slice(0, match.index) + TAKEN.repeat(match[0].length) + title.slice(match.index + match[0].length);
+    };
+    const take = (pattern, kind) => {
         const match = title.match(quickAddWord(pattern));
-        if (match) cut(match);
+        if (match) cut(match, kind);
         return match;
     };
 
     // 1. Extract the project (#name) and labels (@word). A # word that names no project is a
     // label too, as that is how the file reads it. A word that is not wholly a tag stays.
     let project = null;
-    title = title.replace(/(^|\s)([#@])(\S+)/gu, (match, before, mark, word) => {
+    title = title.replace(/(^|\s)([#@])(\S+)/gu, (match, before, mark, word, at) => {
         const tag = word.replace(/[.,;:!?)]+$/, '');
-        const rest = before + TAKEN + word.slice(tag.length);
+        const taken = (kind) => {
+            found(kind, at + before.length, tag.length + 1);
+            return before + TAKEN.repeat(tag.length + 1) + word.slice(tag.length);
+        };
         const named = mark === '#' && !/^\p{N}+$/u.test(tag) && projectNamed(tag);
         if (named) {
             if (project || keep.has('project')) return match;
             project = named;
-            return rest;
+            return taken('project');
         }
         if (!/^[\p{L}\p{M}\p{N}_\/-]+$/u.test(tag) || /^\p{N}+$/u.test(tag)) return match;
         labels.push(tag);
-        return rest;
+        return taken('label');
     });
 
     // /Name is a section of the project typed, or already chosen
     let section = null;
-    if (!keep.has('section')) ({ title, section } = takeSection(title, project || chosen));
+    if (!keep.has('section')) {
+        ({ title, section } = takeSection(title, project || chosen, (at, length) => found('project', at, length)));
+    }
 
     // 2. A date in braces is the hard deadline, as in Todoist: {friday}, {2026-12-25}
     let deadline_date = null;
     if (!keep.has('is_deadline') && !keep.has('deadline_date')) {
-        title = title.replace(/(?<!\S)\{([^{}]*)\}(?=[.,;:!?)]*(?!\S))/g, (match, inside) => {
+        title = title.replace(/(?<!\S)\{([^{}]*)\}(?=[.,;:!?)]*(?!\S))/g, (match, inside, at) => {
             const date = !deadline_date && dateNamed(inside.trim());
             if (!date) return match;
             deadline_date = date;
             is_deadline = true;
-            return TAKEN;
+            found('deadline', at, match.length);
+            return TAKEN.repeat(match.length);
         });
     }
 
     // 3. Extract 12h & 24h Time formats (e.g. 2:30pm, 9am, at 14:30, 14h30)
     if (!keep.has('due_time') && !due_time) {
-        const time12 = take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)');
+        const time12 = take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)', 'date');
         if (time12) {
             const hh = Number(time12[1]) % 12 + (time12[3].toLowerCase() === 'pm' ? 12 : 0);
             due_time = `${String(hh).padStart(2, '0')}:${time12[2] || '00'}`;
         } else {
-            const time24 = take('(?:at\\s+)?([01]?\\d|2[0-3])[:h]([0-5]\\d)');
+            const time24 = take('(?:at\\s+)?([01]?\\d|2[0-3])[:h]([0-5]\\d)', 'date');
             if (time24) due_time = `${time24[1].padStart(2, '0')}:${time24[2]}`;
         }
     }
 
     // 4. Extract Priorities (p1, p2, p3, p4)
-    const prioMatch = !keep.has('priority') && take('p([1-4])');
+    const prioMatch = !keep.has('priority') && take('p([1-4])', 'priority');
     if (prioMatch) priority = Number(prioMatch[1]);
 
     // 5. Extract Recurring (every monday, every day, etc.)
     const recurMatch = !keep.has('recurring')
-        && take('every\\s+(?:day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)');
-    if (recurMatch) recurring = recurMatch[0].toLowerCase();
+        && take('every\\s+(?:day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)', 'repeat');
+    if (recurMatch) recurring = recurMatch[0].toLowerCase().replace(/\s+/g, ' '); // "every p1 week"
 
     // 6. Extract Due Dates (2026-12-20, today, tomorrow, in X days, monday, etc.)
     if (!keep.has('due_date')) {
         for (const [pattern, dateOf] of DATE_WORDS) {
             const match = [...title.matchAll(quickAddWord(pattern, 'giu'))].find(dateOf);
             if (!match) continue;
-            cut(match);
+            cut(match, 'date');
             due_date = dateOf(match);
             break;
         }
@@ -262,12 +282,12 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
     const lasting = !keep.has('duration') && title.match(quickAddWord(QUICK_DURATION, 'u'));
     const minutes = lasting ? durationMinutes(lasting[1]) : 0;
     if (minutes && minutes <= 24 * 60) {
-        cut(lasting);
+        cut(lasting, 'duration');
         duration = formatDuration(minutes);
     }
 
     return {
-        title: tidyTitle(title).replace(/\u0000(\d+)\u0000/g, (_, i) => hidden[i]).replace(/\s+/g, ' '),
+        title: tidyTitle(title).replace(/\u0000+/g, (gap) => hidden.shift() ?? gap).replace(/\s+/g, ' '),
         priority,
         due_date,
         due_time,
@@ -279,6 +299,16 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null) {
         ...(duration && { duration }),
         ...(project && { project }),
     };
+}
+
+// The words of a title that quick add reads, in order, for the form to colour while typing:
+// where each starts and ends, and its kind. A priority's has the number in it, as `priority-1`.
+function quickAddWords(title, keep = new Set(), project = null) {
+    const words = [];
+    const { priority } = parseNaturalLanguageTask(title, keep, project, words);
+    return words
+        .map(word => word.kind === 'priority' ? { ...word, kind: `priority-${priority}` } : word)
+        .sort((a, b) => a.start - b.start);
 }
 
 // Whether a title has more than spaces and punctuation left once its shortcuts are read.

@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
+    hideAddButtonOnScroll();
     // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.
@@ -504,6 +505,7 @@ function setupEventListeners() {
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
+    titleInput.onscroll = followTitleScroll;
     for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
         // The title keeps the focus, so the keyboard stays up and nothing is read early
         chip.onpointerdown = (e) => e.preventDefault();
@@ -511,6 +513,12 @@ function setupEventListeners() {
             tapChip(titleInput, chip.dataset);
             titleInput.focus();
             updateQuickAddPreview();
+        };
+    }
+    // Reading the title may open More options, which would move the button from under the press
+    for (const id of ['btn-task-modal-close', 'btn-task-modal-cancel', 'btn-task-modal-save']) {
+        document.getElementById(id).onpointerdown = (e) => {
+            if (document.activeElement === titleInput) e.preventDefault();
         };
     }
     for (const [field, id] of Object.entries(TASK_FORM_FIELDS)) {
@@ -536,7 +544,7 @@ function setupEventListeners() {
                 if (read.section && hasWords(read.title)) {
                     section = read.section;
                     title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
-                    quickAddTitle = title.value;
+                    setQuickAddTitle(title.value);
                 }
             }
             updateSectionsDropdownForProject(selectedProject, section);

@@ -98,7 +98,6 @@ async function openAddTaskModal(defaultDate = null, project = null, section = 'D
     quickAddTitle = null;
     quickAddKept.clear();
     chipWords.clear();
-    showQuickAddPreview([]);
     setQuickAdd(true); // only a new title is read
     const onToday = !state.activeProject && state.activeView === 'today';
     document.getElementById('task-input-due').value = defaultDate || (onToday ? getTodayISO() : '');
@@ -237,6 +236,11 @@ function writeTaskForm(form) {
 // reading them again on Save would overwrite what the first reading set.
 let quickAddTitle = null;
 
+function setQuickAddTitle(title) {
+    quickAddTitle = title;
+    drawTitleWords();
+}
+
 // Off in the edit form, and for a title shared from another app
 let quickAddOn = true;
 
@@ -244,6 +248,8 @@ function setQuickAdd(on) {
     quickAddOn = on;
     document.querySelector('.task-protip').hidden = !on;
     document.getElementById('task-quick-add-chips').hidden = !on;
+    showQuickAddPreview([]); // what the last title said
+    drawTitleWords();
 }
 
 // Fields set by hand in the add form: words in the title do not replace them.
@@ -276,7 +282,35 @@ function showQuickAddPreview(items) {
     document.getElementById('task-quick-add-read').textContent = items.join(' · ');
 }
 
+// Colours the words of a new title that quick add will read, as they are typed. The field itself
+// keeps the text: the same title is laid out behind it, where only the words' boxes show.
+function drawTitleWords() {
+    const input = document.getElementById('task-input-title');
+    const title = input.value;
+    const words = quickAddOn && title !== quickAddTitle
+        ? quickAddWords(title, quickAddKept, document.getElementById('task-input-project').value) : [];
+    const parts = [];
+    let end = 0;
+    for (const word of words) {
+        const box = document.createElement('span');
+        box.dataset.kind = word.kind;
+        box.textContent = title.slice(word.start, word.end);
+        parts.push(title.slice(end, word.start), box);
+        end = word.end;
+    }
+    // Nothing to colour, nothing behind the field: the page would hold the title twice
+    document.getElementById('task-title-words').replaceChildren(...(words.length ? [...parts, title.slice(end)] : []));
+    followTitleScroll();
+}
+
+// A title longer than its field scrolls sideways, and its colours go along
+function followTitleScroll() {
+    document.getElementById('task-title-words').style.translate =
+        `${-document.getElementById('task-input-title').scrollLeft}px`;
+}
+
 function updateQuickAddPreview() {
+    drawTitleWords();
     if (!quickAddOn) return showQuickAddPreview([]);
     const form = readTaskForm();
     showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
@@ -292,7 +326,7 @@ function quickAddIntoForm() {
     writeTaskForm(result);
     // One project is read per task: a later edit leaves the choice alone
     if (result.project !== form.project) quickAddKept.add('project');
-    quickAddTitle = result.title;
+    setQuickAddTitle(result.title);
     // Do not fold away a value the typed words just filled in.
     if (['due_time', 'is_deadline', 'recurring', 'duration', 'labels'].some(field => result[field] !== form[field])) {
         document.getElementById('task-more-options').open = true;

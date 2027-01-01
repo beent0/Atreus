@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=78">
+    <link rel="stylesheet" href="styles.css?v=80">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -731,13 +731,17 @@
 
                 <div class="form-group-col">
                     <label for="task-input-title">Task Content</label>
-                    <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries" required>
+                    <div class="typed-title">
+                        <!-- Colours the words quick add reads, behind the field that holds the text -->
+                        <div class="typed-words" aria-hidden="true"><div id="task-title-words"></div></div>
+                        <input type="text" id="task-input-title" class="form-control" placeholder="Buy groceries" enterkeyhint="done" required>
+                    </div>
                     <div class="quick-add-chips" id="task-quick-add-chips" role="group" aria-label="Add to the title">
-                        <button type="button" data-word="today" data-field="due_date">Today</button>
-                        <button type="button" data-word="tomorrow" data-field="due_date">Tomorrow</button>
-                        <button type="button" data-word="p1" data-field="priority">p1</button>
-                        <button type="button" data-word="every week" data-field="recurring">Weekly</button>
-                        <button type="button" data-word="@" data-field="labels">@</button>
+                        <button type="button" data-word="today" data-field="due_date" data-kind="date">Today</button>
+                        <button type="button" data-word="tomorrow" data-field="due_date" data-kind="date">Tomorrow</button>
+                        <button type="button" data-word="p1" data-field="priority" data-kind="priority-1">p1</button>
+                        <button type="button" data-word="every week" data-field="recurring" data-kind="repeat">Weekly</button>
+                        <button type="button" data-word="@" data-field="labels" data-kind="label">@</button>
                     </div>
                     <div class="quick-add-preview" id="task-quick-add-preview" aria-live="polite" hidden>
                         <p>From the title: <strong id="task-quick-add-read"></strong></p>
@@ -1165,12 +1169,12 @@
     <script src="offline.js?v=8"></script>
     <script src="on-device.js?v=1"></script>
     <script src="auth.js?v=22"></script>
-    <script src="app.js?v=106"></script>
+    <script src="app.js?v=108"></script>
     <script src="dates.js?v=1"></script>
     <script src="share.js?v=1"></script>
     <script src="unsent.js?v=1"></script>
-    <script src="quick-add.js?v=1"></script>
-    <script src="navigation.js?v=2"></script>
+    <script src="quick-add.js?v=2"></script>
+    <script src="navigation.js?v=3"></script>
     <script src="task-lists.js?v=5"></script>
     <script src="calendar.js?v=1"></script>
     <script src="filters.js?v=2"></script>
@@ -1178,7 +1182,7 @@
     <script src="activity.js?v=2"></script>
     <script src="matrix.js?v=2"></script>
     <script src="changes.js?v=1"></script>
-    <script src="forms.js?v=1"></script>
+    <script src="forms.js?v=2"></script>
     <script src="settings.js?v=2"></script>
     <script src="shortcuts.js?v=1"></script>
     <script src="assistant.js?v=1"></script>
@@ -1187,7 +1191,7 @@
     <script src="focus-timer.js?v=2"></script>
     <script src="datefields.js?v=4"></script>
     <script src="js/year-layout.js?v=1"></script>
-    <script src="year.js?v=11"></script>
+    <script src="year.js?v=12"></script>
     <script src="plan-year.js?v=6"></script>
     <script src="logbook.js?v=6"></script>
     <script src="review.js?v=4"></script>

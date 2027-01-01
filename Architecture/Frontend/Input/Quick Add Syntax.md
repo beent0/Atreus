@@ -21,6 +21,13 @@ sources:
 
 Under a new title, chips (`#task-quick-add-chips`: Today, Tomorrow, p1, Weekly, @) append their word, as the written tip is hidden on phones. A tap keeps the title focused, so nothing is read before the user is done. A chip takes back or replaces the word it wrote before (tags add up), and overrides a field set by hand. An @ left without a tag is dropped on save.
 
+## Colours while typing
+
+Each word that will be read gets a box in the title at once, in the colour of its kind, which its chip has too (`[data-kind]` in `styles.css`, `DESIGN.md`). `quickAddWords` asks the parser itself where the words stand: it takes words out without changing the length of the title, so a place in it is a place in what was typed. `drawTitleWords` lays the same title out behind the field (`#task-title-words`), where only the boxes show and take no room; the field keeps the text, the caret and the scroll, which the boxes follow. Both need the same font, size and word spacing.
+
+- A word alone in the title is coloured too, though it is saved as text if nothing follows it.
+- Words left as text have no box: quoted ones, those for a field set by hand, a title already read, a shared one, and the edit form.
+
 ## Preview
 
 While a new title is typed, `quickAddPreview` lists under the field what will be read: date, time, deadline, priority, repeat, time estimate, project, section and labels, with the year of a date outside this one, and a hint to quote a word. It is not redrawn on blur, which would move the button being tapped.

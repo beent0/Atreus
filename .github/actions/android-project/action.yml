@@ -34,5 +34,6 @@ runs:
         python3 scripts/android_share.py
         python3 scripts/android_no_backup.py
         python3 scripts/android_reminders.py
+        python3 scripts/android_theme.py
         python3 scripts/android_wheels.py
         python3 scripts/android_on_device.py

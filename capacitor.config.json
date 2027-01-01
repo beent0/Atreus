@@ -3,6 +3,7 @@
   "appName": "Atreus",
   "webDir": "frontend",
   "loggingBehavior": "none",
+  "backgroundColor": "#0a1118",
   "server": {
     "androidScheme": "http",
     "cleartext": true

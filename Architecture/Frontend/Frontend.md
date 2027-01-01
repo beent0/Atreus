@@ -98,6 +98,8 @@ Date and time fields read `dd/mm/yyyy` and a 24-hour clock in any browser langua
 
 The edit form shows the due date, one time (`due_time`, else the time in the deadline) and, while the deadline box is checked, a deadline date, empty when the deadline follows the due date (`deadlineFormDate`). A time typed by hand as `9:00` is read as `09:00` (`asRead`); a save keeps the note's spelling while the time is unchanged. Saving keeps the task's deadline as it is unless one of these or the box changes; a deadline on its own day stays there when the due date changes (`resolveDeadline`). The time of such a deadline is not saved as a due time when the task has none (`resolveDueTime`). A checked box with no deadline to keep takes the deadline date or due date and the time, or `23:59` when all are empty. How it is written: [[Task Line Format]]. The form opens at once with the sections already known, and the list is completed when the server answers; cancelling a new section keeps the one chosen before. The section field is hidden for Inbox but still holds the task's section, so an edit leaves it under its heading.
 
+The title's `enterkeyhint` makes the main key of a phone's keyboard Done, which submits as Enter does; without it Android goes to the next field. Close, Cancel and Save leave the focus in the title when pressed from there: reading it on blur may open More options and move the button from under the finger.
+
 Title, project, due date and priority come first; section, time, hard deadline, recurrence and labels sit under More options. A phone (`isPhone`: 576px wide or less) starts with it closed, unless the edited task already holds one of those (`setMoreOptions`). The modal footer is sticky, so Save stays on screen while the form scrolls.
 
 The edit form also lists the task's subtasks at every depth, ticked ones too but not archived ones (`renderModalSubtasks`); pressing one opens it. "Add subtask", there and in the task menu of a task not completed, opens the add form for a child (`openAddSubtaskModal`): project and section are the parent's and disabled, and quick add leaves the words for them in the title. It saves through `POST …/subtasks`; a refusal keeps the form and what was typed. Leaving the open task this way asks first if it would lose changes (`leaveOpenTask`).
@@ -140,12 +142,13 @@ Motion never delays a change: a view is drawn first, and the animation runs over
 ## Phone and touch
 `isPhone` in `dates.js` and the 576px media query in `styles.css` are the one phone breakpoint. The Priority Matrix also counts a phone turned sideways ([[View Rules#Matrix on a phone]]).
 - The floating button (`#fab-add`) adds a task; the AI assistant opens from the header. Wider screens keep the floating AI button, drawn on a card so it does not outshine the content. From 577px to 992px the header has an Add Task; above that only the sidebar does. Above 576px the views that scroll as a page end with room to bring the last row out from under that button; the matrix, the calendar, the Year and a project's columns are laid out to fill the viewport and have none (#336).
+- `#fab-add` lies over the rows' own buttons, so it goes while a list is scrolled down and returns with a scroll up or at either end (`hideAddButtonOnScroll`). It is not shown in Settings, Backups and Archive, nor while a text field of the page or the assistant has the focus.
 - The hamburger, the row and project menu buttons, the checkbox's hit area and the task menu entries are 44px.
 - A project's sections are columns; on a phone they stack and the viewport scrolls them. A section with no tasks (`section-empty`) shows only its header row.
 - At 576px and narrower the backup table is a card per backup, so Restore stays on screen.
 - The task menu's submenus open under their entry on a tap, not beside it on hover.
 - At 992px or less the sidebar is an opaque drawer over a scrim. A tap on the scrim or `Escape` closes it, as does widening past 992px. Closed, it is `visibility: hidden`, so Tab skips it. Opening it focuses the Inbox entry, and closing it with the focus inside hands the focus back to the menu button.
-- The drawer and the sidebar scroll as a whole when their parts do not fit. With four projects or more the project list keeps at least 240px, so saved filters do not leave it one row (#335).
+- The drawer's entries are 44px high and it scrolls as a whole, project list included. So does the sidebar of a wider window when its parts do not fit; there, with four projects or more, the project list keeps at least 240px, so saved filters do not leave it one row (#335).
 - The floating buttons and the chat panel stack below the scrim, and the drawer below the modals.
 
 ## Rendering rules
