@@ -97,4 +97,4 @@ def test_an_open_task_and_the_next_form_have_none(phone):
     phone.click("#btn-task-modal-close")
     row(phone, "Water the plants").locator(".task-title").tap()
     title(phone).fill("Water the plants today")
-    expect(words(phone)).to_have_count(0)
+    expect(phone.locator("#task-title-words")).to_be_empty()

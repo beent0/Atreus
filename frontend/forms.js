@@ -298,7 +298,8 @@ function drawTitleWords() {
         parts.push(title.slice(end, word.start), box);
         end = word.end;
     }
-    document.getElementById('task-title-words').replaceChildren(...parts, title.slice(end));
+    // Nothing to colour, nothing behind the field: the page would hold the title twice
+    document.getElementById('task-title-words').replaceChildren(...(words.length ? [...parts, title.slice(end)] : []));
     followTitleScroll();
 }
 
