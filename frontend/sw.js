@@ -1,18 +1,19 @@
 // How long the server has before the cached shell is shown
 const NETWORK_WAIT_MS = 3000;
-const CACHE_NAME = 'atreus-cache-v128';
+const CACHE_NAME = 'atreus-cache-v129';
 const ASSETS = [
   './',
   './index.html',
   './styles.css?v=80',
   './focus.js?v=5',
   './offline.js?v=9',
-  './on-device.js?v=2',
-  './auth.js?v=22',
-  './app.js?v=109',
+  './on-device.js?v=3',
+  './auth.js?v=23',
+  './app.js?v=110',
   './dates.js?v=1',
   './share.js?v=1',
   './unsent.js?v=2',
+  './server-sync.js?v=1',
   './quick-add.js?v=2',
   './navigation.js?v=3',
   './task-lists.js?v=5',
@@ -23,9 +24,9 @@ const ASSETS = [
   './matrix.js?v=2',
   './changes.js?v=2',
   './forms.js?v=3',
-  './settings.js?v=2',
+  './settings.js?v=3',
   './shortcuts.js?v=1',
-  './assistant.js?v=1',
+  './assistant.js?v=2',
   './task-menu.js?v=3',
   './reminders.js?v=3',
   './focus-timer.js?v=2',

@@ -1,6 +1,6 @@
-// Atreus without a server: in the Android app the tasks can be kept on the phone itself, where
-// the server's own code answers inside the app (scripts/OnDevicePlugin.java, backend/on_device.py).
-// The rest of the app takes the phone for one more server, at an address that leads nowhere.
+// The Android app keeps the tasks on the phone itself, where the server's own code answers inside
+// the app (scripts/OnDevicePlugin.java, backend/on_device.py). The rest of the app takes the
+// phone for one more server, at an address that leads nowhere. Sharing them: server-sync.js.
 const ON_DEVICE = 'http://this-phone.invalid';
 const STARTING_MS = 800; // a start quicker than this is not spoken of
 
@@ -25,7 +25,7 @@ async function deviceFetch(input, options = {}) {
     return new Response(body, { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-// ----------------- Choosing where the tasks are kept -----------------
+// ----------------- Leaving a server that had the tasks -----------------
 
 // Everything this device knows of the place that is left, but not what is kept there.
 async function moveTo(address) {
@@ -41,59 +41,25 @@ async function moveTo(address) {
     return true;
 }
 
-// Asked once, by an app that has neither
-function offerHome() {
-    const screen = document.getElementById('choose-home');
-    if (!onDevicePlugin() || SERVER_URL) return;
-    screen.hidden = false;
-    for (const other of document.body.children) {
-        if (other !== screen) other.inert = true;
-    }
-    document.getElementById('btn-home-phone').focus();
-}
-
-// What was shared before the choice waits for the add form, as nothing is left here.
-function settleIn(address) {
-    localStorage.setItem('atreus_server_url', address);
-    location.reload();
-}
-
-async function settleOnServer(event) {
-    event.preventDefault();
-    const error = document.getElementById('home-error');
-    const button = document.getElementById('btn-home-server');
-    const address = normalizeServerUrl(document.getElementById('home-address').value);
-    error.textContent = address ? '' : 'Type the address of your server.';
-    if (!address) return;
-    if (button.getAttribute('aria-busy') === 'true') return;
-    button.setAttribute('aria-busy', 'true'); // not disabled, which would lose the focus
-    button.textContent = 'Checking…';
-    const reached = await reachesServer(address);
-    button.removeAttribute('aria-busy');
-    button.textContent = 'Use this server';
-    if (reached) settleIn(address);
-    else error.textContent = 'Atreus did not answer there. Check the address and the network.';
-}
-
 // ----------------- Settings and Backups -----------------
 
 // The fields that mean something only with a server, or only on the phone
 function showHomeSettings() {
-    const home = document.getElementById('setting-home');
-    const phone = home.value === 'phone';
-    document.getElementById('home-setting').hidden = !onDevicePlugin();
-    document.getElementById('server-url-setting').hidden = phone;
     for (const id of ['vault-path-setting', 'calendar-card']) document.getElementById(id).hidden = isOnDevice();
-    document.getElementById('setting-home-tip').textContent = phone
-        ? 'No server and no network needed. The tasks are on this phone only, and uninstalling Atreus deletes them: save a copy from Backups.'
-        : 'This phone and your other devices share the tasks on your server.';
+    if (!onDevicePlugin()) return;
+    document.querySelector('label[for="setting-server-url"]').textContent = 'Your Atreus server (optional)';
+    document.getElementById('setting-server-url-tip').hidden = true;
 }
 
-// The phone has no assistant of its own. With the address of an Ollama it has one; until the
-// settings are read there is none to show.
+// The phone has no assistant of its own: with the address of an Ollama it has one, and with a
+// server it asks the server's. Until the settings are read there is none to show.
+const hasOllama = () => Boolean(state.settingsLoaded && state.settings.ollama_url);
+
 function showAssistantButtons() {
-    document.body.classList.toggle('no-assistant', isOnDevice() && !(state.settingsLoaded && state.settings.ollama_url));
+    document.body.classList.toggle('no-assistant', isOnDevice() && !SYNC_URL && !hasOllama());
 }
+
+const assistantApi = () => isOnDevice() && SYNC_URL && !hasOllama() ? `${SYNC_URL}/api` : API_BASE;
 
 async function saveBackupCopy(filename) {
     try {
@@ -119,11 +85,7 @@ async function openBackupFile() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    offerHome();
     showAssistantButtons();
-    document.getElementById('btn-home-phone').onclick = () => settleIn(ON_DEVICE);
-    document.getElementById('home-form').onsubmit = settleOnServer;
-    document.getElementById('setting-home').onchange = showHomeSettings;
     document.getElementById('btn-open-backup').hidden = !isOnDevice();
     document.getElementById('btn-open-backup').onclick = openBackupFile;
     document.getElementById('backups-on-phone').hidden = !isOnDevice();

@@ -13,6 +13,9 @@ function socketProtocols() {
     return sessionToken() ? ['atreus', sessionToken()] : undefined;
 }
 
+// The server that is signed in to: the app on the phone has its own, beside the tasks
+const signInApi = () => `${homeServer()}/api`;
+
 // Every request to the app's own API carries the token, and a refusal asks who this is
 window.fetch = async (input, options = {}) => {
     const ours = String(input).startsWith(`${API_BASE}/`);
@@ -22,10 +25,12 @@ window.fetch = async (input, options = {}) => {
         && /^\/(tasks|projects)\b/.test(String(input).slice(API_BASE.length))) {
         throw new TypeError('Not sent: the tasks on screen are the stored copy');
     }
-    if (ours && sessionToken()) {
+    const phone = String(input).startsWith(`${ON_DEVICE}/`);
+    if ((ours || (SYNC_URL && String(input).startsWith(`${SYNC_URL}/`))) && !phone && sessionToken()) {
         options = { ...options, headers: { ...options.headers, Authorization: `Bearer ${sessionToken()}` } };
     }
-    const response = await (String(input).startsWith(`${ON_DEVICE}/`) ? deviceFetch : plainFetch)(input, options);
+    const response = await (phone ? deviceFetch : plainFetch)(input, options);
+    if (phone && (options.method || 'GET') !== 'GET') syncSoon();
     if (ours && response.status === 401 && !String(input).startsWith(`${API_BASE}/auth/`)) showSignIn();
     return response;
 };
@@ -47,7 +52,7 @@ function showSignIn() {
 
 async function signInStatus() {
     try {
-        const response = await fetch(`${API_BASE}/auth/status`, { signal: AbortSignal.timeout(8000) });
+        const response = await fetch(`${signInApi()}/auth/status`, { signal: AbortSignal.timeout(8000) });
         signInKnown ||= response.status === 404; // an older server without one: no use asking again
         return response.ok ? await response.json() : null;
     } catch (err) {
@@ -69,7 +74,7 @@ function offerSignIn(status) {
     document.getElementById('sign-in-password').required = password;
     // The app goes through the phone's browser; a page on another address has no way back
     const google = status.google && (!SERVER_URL || Boolean(appPlugin()));
-    if (google && SERVER_URL) offerGoogleInBrowser();
+    if (google && homeServer()) offerGoogleInBrowser();
     else document.getElementById('btn-sign-in-google').hidden = !google;
     document.getElementById('sign-in-none').hidden = password || google;
     const refused = new URLSearchParams(location.search).get('signin');
@@ -97,7 +102,7 @@ async function offerGoogleInBrowser() {
     localStorage.setItem(VERIFIER_KEY, verifier);
     const hashed = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
     const link = document.getElementById('btn-sign-in-google');
-    link.href = `${SERVER_URL}/api/auth/google/start?app=${base64url(new Uint8Array(hashed))}`;
+    link.href = `${homeServer()}/api/auth/google/start?app=${base64url(new Uint8Array(hashed))}`;
     link.target = '_blank';
     link.hidden = false;
 }
@@ -107,10 +112,10 @@ async function returnFromGoogle(url) {
     const code = url?.startsWith('atreus://signed-in?') && new URL(url).searchParams.get('code');
     const verifier = localStorage.getItem(VERIFIER_KEY);
     // Android gives a launch link again after every reload, and both ways may bring the same one
-    if (!code || !verifier || !SERVER_URL || localStorage.getItem(LINK_KEY) === url) return;
+    if (!code || !verifier || !homeServer() || localStorage.getItem(LINK_KEY) === url) return;
     localStorage.setItem(LINK_KEY, url);
     try {
-        const response = await fetch(`${API_BASE}/auth/google/app-token`, {
+        const response = await fetch(`${signInApi()}/auth/google/app-token`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code, verifier }),
@@ -139,6 +144,7 @@ function hideSignIn() {
 
 // The app's way out of a server whose password is not known: its own settings are covered
 async function useAnotherServer() {
+    if (isOnDevice()) return hideSignIn(); // the tasks are here without it
     if (!await mayLeaveServer()) return;
     // Without a token there was never a session here: what was shared is no server's yet
     if (sessionToken()) storeShares([]);
@@ -156,7 +162,7 @@ async function signIn(event) {
     const error = document.getElementById('sign-in-error');
     error.textContent = '';
     try {
-        const response = await fetch(`${API_BASE}/auth/login`, {
+        const response = await fetch(`${signInApi()}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ password: document.getElementById('sign-in-password').value }),
@@ -184,7 +190,7 @@ const FINISH_MS = 5000;
 async function signOut() {
     const button = document.getElementById('btn-sign-out');
     button.disabled = true;
-    if (!await mayLeaveServer()) {
+    if (!isOnDevice() && !await mayLeaveServer()) {
         button.disabled = false;
         return;
     }
@@ -202,7 +208,7 @@ async function signOut() {
 
 async function endSession() {
     try {
-        const response = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(8000) });
+        const response = await fetch(`${signInApi()}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(8000) });
         if (!response.ok) throw new Error(`logout: HTTP ${response.status}`);
     } catch (err) {
         console.error("Sign-out failed:", err);
@@ -212,6 +218,7 @@ async function endSession() {
             + 'The server will keep the session open for up to 90 days.')) return;
     }
     localStorage.removeItem(TOKEN_KEY);
+    if (isOnDevice()) return location.reload(); // the tasks are this phone's
     writeFocusTimer(null); // it names a task
     forgetLogbookDrafts();
     storeShares([]);
@@ -224,13 +231,13 @@ let learning = null;
 
 // Asked at the start, and again with each sync until the server says
 function learnSignIn() {
-    if (signInKnown) return;
+    if (signInKnown || (isOnDevice() && !SYNC_URL)) return;
     learning ||= signInStatus().then(status => {
         if (!status) return;
         signInKnown = true;
         document.getElementById('btn-sign-out').hidden = !status.required;
         offerSignIn(status);
-        if (status.required && !status.signed_in) showSignIn();
+        if (status.required && !status.signed_in && !isOnDevice()) showSignIn();
     }).finally(() => { learning = null; });
 }
 
@@ -241,6 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-sign-out').hidden = !sessionToken();
     const another = document.getElementById('btn-another-server');
     another.hidden = !SERVER_URL;
+    if (isOnDevice()) another.textContent = 'Not now';
     another.addEventListener('click', useAnotherServer);
     appPlugin()?.addListener?.('appUrlOpen', ({ url }) => returnFromGoogle(url));
     // The link may be what started the app

@@ -2,8 +2,8 @@
 // Shares the globals of app.js and the other scripts.
 
 function populateSettingsForm() {
-    document.getElementById('setting-server-url').value = isOnDevice() ? '' : SERVER_URL;
-    document.getElementById('setting-home').value = isOnDevice() ? 'phone' : 'server';
+    document.getElementById('setting-server-url').value = homeServer();
+    renderServerSync();
     showHomeSettings();
     forgetSettingsEdits();
     populateServerSettings();
@@ -26,7 +26,7 @@ function fillSetting(id, value) {
 function populateServerSettings() {
     // Until they are read there is nothing of the user's to change, only defaults.
     document.getElementById('settings-not-read').hidden = state.settingsLoaded;
-    for (const field of document.querySelectorAll('#settings-form .form-control:not(#setting-server-url, #setting-home)')) {
+    for (const field of document.querySelectorAll('#settings-form .form-control:not(#setting-server-url)')) {
         field.disabled = !state.settingsLoaded;
     }
     if (state.settings) {

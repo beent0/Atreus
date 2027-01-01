@@ -73,7 +73,7 @@ async function handleSendAIChat() {
     container.scrollTop = container.scrollHeight;
     
     try {
-        const res = await fetch(`${API_BASE}/assistant/chat`, {
+        const res = await fetch(`${assistantApi()}/assistant/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ messages: aiMessagesHistory }),

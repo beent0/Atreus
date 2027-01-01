@@ -1,4 +1,5 @@
-"""The Android app keeping its tasks on the phone, with no server (frontend/on-device.js).
+"""The Android app keeping its tasks on the phone (frontend/on-device.js), and sharing them with a
+server (frontend/server-sync.js).
 
 The page comes from the test server, as the app's own web view would give it, and every request
 to the phone goes to the real backend in a process of its own (phone_app.py)."""
@@ -46,10 +47,14 @@ def app(browser, server, tmp_path):
     context.add_init_script(PLUGINS)
     context.on("request", lambda r: asked.append(r.url))
 
-    def start():
+    def start(server_url=None):
+        """`server_url` is that of an app from before, which had its tasks on the server."""
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("dialog", lambda dialog: dialog.accept())
+        if server_url:
+            page.goto(f"{server.url}/manifest.json")
+            page.evaluate("url => localStorage.setItem('atreus_server_url', url)", server_url)
         page.goto(server.url)
         return page
 
@@ -64,7 +69,6 @@ def app(browser, server, tmp_path):
 @pytest.fixture
 def on_phone(app):
     page = app()
-    page.get_by_role("button", name="On this phone").click()
     expect(page.get_by_text("All Clear!")).to_be_visible()
     app.asked.clear()
     return page
@@ -77,68 +81,147 @@ def add(page, title):
     expect(page.locator(".task-card, .task-item, .task-row").filter(has_text=title).first).to_be_visible()
 
 
-def test_the_first_start_asks_and_the_phone_then_works_with_no_server(app, on_phone):
-    add(on_phone, "Buy rye bread")
-    assert "Buy rye bread" in (app.data / "vault/Inbox.md").read_text()
-    assert not [url for url in app.asked if "/api" in url or "/ws" in url]
-    on_phone.close()
-    again = app()
-    expect(again.get_by_text("Buy rye bread").first).to_be_visible()
-    expect(again.locator("#choose-home")).to_be_hidden()
-
-
-def test_the_first_start_can_choose_a_server(app, server):
-    page = app()
-    page.locator("#home-address").fill("http://127.0.0.1:9")
-    page.get_by_role("button", name="Use this server").click()
-    expect(page.locator("#home-error")).to_contain_text("did not answer")
-    page.locator("#home-address").fill(server.url)
-    page.get_by_role("button", name="Use this server").click()
-    expect(page.get_by_text("Water the plants").first).to_be_visible()
-
-
-def test_settings_change_between_the_phone_and_the_server_and_each_keeps_its_tasks(app, on_phone, server):
-    page = on_phone
-    add(page, "Only on the phone")
+def share(page, server):
+    """Gives the app the address of a server, in Settings."""
     page.evaluate("switchView('settings')")
-    expect(page.locator("#vault-path-setting")).to_be_hidden()
-    expect(page.locator("#calendar-card")).to_be_hidden()
-    expect(page.locator("#server-url-setting")).to_be_hidden()
-    page.locator("#setting-home").select_option("server")
     page.locator("#setting-server-url").fill(server.url)
     page.locator("#btn-save-settings").click()
-    page.wait_for_function("SERVER_URL.includes('127.0.0.1')")
+    expect(page.locator("#server-sync-status")).to_contain_text("on this phone and on your server")
     page.evaluate("switchView('inbox')")
-    expect(page.get_by_text("Water the plants").first).to_be_visible()
-    expect(page.get_by_text("Only on the phone")).to_have_count(0)
-    page.evaluate("switchView('settings')")
-    page.locator("#setting-home").select_option("phone")
-    page.locator("#btn-save-settings").click()
-    page.wait_for_function("SERVER_URL === ON_DEVICE")
-    page.evaluate("switchView('inbox')")
-    expect(page.get_by_text("Only on the phone").first).to_be_visible()
 
 
-def test_new_tasks_a_server_never_got_come_along_to_the_phone(app, server):
+def round_now(page):
+    page.evaluate("syncing?.then(() => 0).then(() => syncWithServer()) ?? syncWithServer()")
+
+
+def phone_note(app, name="Inbox"):
+    return (app.data / f"vault/{name}.md").read_text()
+
+
+def server_note(server, name="Inbox"):
+    return (server.vault / f"{name}.md").read_text()
+
+
+def test_the_first_start_asks_nothing_and_needs_no_server(app, on_phone):
+    add(on_phone, "Buy wax")
+    assert "- [ ] Buy wax" in phone_note(app)
+    on_phone.close()
     page = app()
-    page.locator("#home-address").fill(server.url)
-    page.get_by_role("button", name="Use this server").click()
+    expect(page.get_by_text("Buy wax").first).to_be_visible()
+    assert not [url for url in app.asked if "/api/" in url or "/ws" in url]
+    page.evaluate("switchView('settings')")
+    expect(page.locator("#server-sync-status")).to_contain_text("needs no server")
+
+
+def test_with_a_server_both_have_the_same_tasks(app, on_phone, server):
+    add(on_phone, "Buy wax")
+    share(on_phone, server)
+    expect(on_phone.get_by_text("Water the plants").first).to_be_visible()
+    assert "Buy wax" in server_note(server) and "Water the plants" in phone_note(app)
+    add(on_phone, "Sharpen the skis")
+    round_now(on_phone)
+    assert "Sharpen the skis" in server_note(server)
+    note = server.vault / "Inbox.md"
+    note.write_text(note.read_text().replace("Sharpen the skis", "Sharpen both skis"))
+    expect(on_phone.get_by_text("Sharpen both skis").first).to_be_visible()
+    expect(on_phone.locator("#server-sync")).to_be_hidden()
+
+
+def test_a_server_that_is_away_is_not_needed_and_gets_the_changes_later(app, on_phone, server):
+    share(on_phone, server)
+    on_phone.route("**/api/**", lambda route: route.abort())
+    add(on_phone, "Buy wax")
+    on_phone.evaluate("changeTask(state.tasks.find(t => t.title === 'Buy wax').id, { title: 'Buy ski wax' }, 'Saved', 'Not saved')")
+    expect(on_phone.get_by_text("Buy ski wax").first).to_be_visible()
+    round_now(on_phone)
+    expect(on_phone.locator("#server-sync")).to_be_hidden()
+    expect(on_phone.locator("#waiting-changes")).to_be_hidden()
+    assert "Buy ski wax" in phone_note(app) and "wax" not in server_note(server)
+    on_phone.unroute("**/api/**")
+    round_now(on_phone)
+    assert server_note(server).count("Buy ski wax") == 1
+
+
+def test_what_both_changed_is_asked_about(app, on_phone, server):
+    share(on_phone, server)
+    on_phone.route("**/api/**", lambda route: route.abort())
+    on_phone.evaluate("changeTask(state.tasks.find(t => t.title === 'Water the plants').id, { title: 'Water all plants' }, 'Saved', 'Not saved')")
+    expect(on_phone.get_by_text("Water all plants").first).to_be_visible()
+    note = server.vault / "Inbox.md"
+    note.write_text(note.read_text().replace("Water the plants", "Water the roses"))
+    on_phone.unroute("**/api/**")
+    round_now(on_phone)
+    row = on_phone.locator("#server-sync li")
+    expect(row).to_contain_text("this phone: Water all plants · the server: Water the roses")
+    assert "Water all plants" in server_note(server)
+    row.get_by_role("button", name="Use the server's").click()
+    expect(on_phone.locator("#server-sync")).to_be_hidden()
+    expect(on_phone.get_by_text("Water the roses").first).to_be_visible()
+    round_now(on_phone)
+    assert "Water the roses" in server_note(server) and "Water all plants" not in server_note(server)
+
+
+def test_an_emptied_server_deletes_nothing_without_asking(app, on_phone, server):
+    share(on_phone, server)
+    notes = [path for path in server.vault.rglob("*.md")]
+    for path in notes:
+        path.write_text("# Empty\n")
+    round_now(on_phone)
+    row = on_phone.locator("#server-sync li")
+    expect(row).to_contain_text("gone from your server")
+    expect(on_phone.get_by_text("Water the plants").first).to_be_visible()
+    row.get_by_role("button", name="Keep them").click()
+    expect(on_phone.locator("#server-sync")).to_be_hidden()
+    round_now(on_phone)
+    assert "Water the plants" in server_note(server)
+
+
+def test_an_app_that_had_its_tasks_on_the_server_gets_them_on_the_phone(app, server):
+    page = app(server.url)
+    page.wait_for_function("typeof SERVER_URL !== 'undefined' && SERVER_URL === ON_DEVICE && state.fetchedAt && !state.offline")
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    assert "Water the plants" in phone_note(app)
+    page.route("**/api/**", lambda route: route.abort())
+    add(page, "Buy wax")
+    assert "Buy wax" in phone_note(app)
+    page.evaluate("switchView('settings')")
+    expect(page.locator("#setting-server-url")).to_have_value(server.url)
+
+
+def test_what_waited_to_be_sent_before_the_update_goes_first(app, server):
+    page = app(server.url + "/")  # normalised on the way in
+    page.route("**/api/copies**", lambda route: route.fulfill(status=404, body="{}"))
+    page.reload()
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.wait_for_function("readCopy(SERVER_URL).then(copy => Boolean(copy?.takes?.includes('add')))")
     page.route("**/api/**", lambda route: route.abort())
     page.evaluate("syncAllData()")
+    page.wait_for_function("state.offline")
     add(page, "Buy wax")
     page.evaluate("changeTask(state.tasks.find(t => t.title === 'Buy wax').id, { title: 'Buy ski wax' }, 'Saved', 'Not saved')")
     page.wait_for_function("state.waiting.length === 2")
-    page.evaluate("switchView('settings')")
-    page.locator("#setting-home").select_option("phone")
-    page.locator("#btn-save-settings").click()
-    page.wait_for_function("SERVER_URL === ON_DEVICE && !state.offline && state.fetchedAt")
-    page.evaluate("switchView('inbox')")
+    page.unroute("**/api/**")
+    page.unroute("**/api/copies**")
+    page.reload()
+    page.wait_for_function("typeof SERVER_URL !== 'undefined' && SERVER_URL === ON_DEVICE && state.fetchedAt && !state.offline")
     expect(page.get_by_text("Buy ski wax").first).to_be_visible()
     expect(page.locator("#waiting-changes")).to_be_hidden()
-    assert (app.data / "vault/Inbox.md").read_text().count("Buy ski wax") == 1
-    assert "wax" not in (server.vault / "Inbox.md").read_text()
+    for note in (phone_note(app), server_note(server)):
+        assert note.count("Buy ski wax") == 1
+
+
+def test_an_older_server_goes_on_as_before_and_settings_say_what_it_needs(app, server):
+    page = app(server.url)
+    page.route("**/api/copies**", lambda route: route.fulfill(status=404, body="{}"))
+    page.evaluate("localStorage.setItem('atreus_server_url', location.origin); localStorage.removeItem('atreus_sync_server')")
+    page.reload()
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    page.evaluate("switchView('settings')")
+    expect(page.locator("#server-sync-status")).to_contain_text("needs an update")
+    assert page.evaluate("SERVER_URL") == server.url
+    page.evaluate("switchView('inbox')")
+    add(page, "Buy wax")
+    assert "Buy wax" in server_note(server)
 
 
 def test_settings_are_saved_on_the_phone_and_the_assistant_waits_for_an_address(on_phone):

@@ -31,7 +31,8 @@ function normalizeServerUrl(value) {
     return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`;
 }
 
-let SERVER_URL = normalizeServerUrl(localStorage.getItem('atreus_server_url') || '');
+// The Android app keeps its tasks on the phone, unless it still has them on a server from before
+let SERVER_URL = normalizeServerUrl(localStorage.getItem('atreus_server_url') || '') || (onDevicePlugin() ? ON_DEVICE : '');
 let API_BASE = SERVER_URL ? `${SERVER_URL}/api` : '/api';
 
 async function reachesServer(url) {
@@ -97,9 +98,11 @@ function setupWebSocket() {
         clearTimeout(wsReconnectTimeout);
         wsReconnectTimeout = null;
     }
-    if (isOnDevice()) return; // nobody else changes the tasks there
+    if (state.ws) state.ws.onclose = null; // of a server that was left
+    state.ws?.close();
+    if (isOnDevice() && !SYNC_URL) return; // nobody else changes the tasks there
 
-    const base = SERVER_URL || window.location.origin;
+    const base = homeServer() || window.location.origin;
     const wsUrl = `${base.replace(/^http/i, 'ws')}/ws`;
     
     try {
@@ -114,7 +117,7 @@ function setupWebSocket() {
         try {
             const data = JSON.parse(event.data);
             if (data.type === 'sync_tasks') {
-                syncAllData();
+                isOnDevice() ? syncSoon() : syncAllData();
             }
         } catch (err) {
             console.error("WebSocket message error:", err);
@@ -122,7 +125,7 @@ function setupWebSocket() {
     };
     
     state.ws.onclose = () => {
-        wsReconnectTimeout = setTimeout(setupWebSocket, 3000);
+        wsReconnectTimeout = setTimeout(setupWebSocket, isOnDevice() ? 30000 : 3000);
     };
 
     state.ws.onerror = (err) => {
@@ -275,6 +278,7 @@ async function syncAllData() {
         renderActiveView();
         renderDayStatus();
         window.refreshReminders?.();
+        adoptServer();
         if (reschedulingTaskId && !state.tasks.some(t => t.id === reschedulingTaskId)) closeRescheduleSheet();
         return true;
     } catch (err) {
@@ -811,24 +815,25 @@ function setupEventListeners() {
     document.getElementById('settings-form').onsubmit = async (e) => {
         e.preventDefault();
         
-        const toPhone = onDevicePlugin() && document.getElementById('setting-home').value === 'phone';
-        const newServerUrl = toPhone ? ON_DEVICE : normalizeServerUrl(document.getElementById('setting-server-url').value);
-        if (isOnDevice() && !newServerUrl) return alert('Type the address of your server, or keep the tasks on this phone.');
-        if (newServerUrl !== SERVER_URL) {
-            if (newServerUrl && !toPhone && !await reachesServer(newServerUrl)) {
+        const typed = document.getElementById('setting-server-url').value;
+        const newServerUrl = normalizeServerUrl(typed);
+        if (newServerUrl !== (isOnDevice() ? SYNC_URL : SERVER_URL)) {
+            if (newServerUrl && !await reachesServer(newServerUrl)) {
                 // What has an @ may hold a password, which is not to be shown.
-                const typed = document.getElementById('setting-server-url').value;
                 alert(typed.includes('@')
                     ? 'Cannot reach that address. Leave out any user name and password, up to the @. The address was not changed.'
                     : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
-            if (!await moveTo(newServerUrl)) return;
-            alert(toPhone ? "Atreus now keeps its tasks on this phone. Those on your server stay there."
-                : isOnDevice() ? "Atreus now uses your server. The tasks on this phone stay here, and are back when you choose it again."
-                : "Atreus Backend Server URL updated! Reconnecting...");
-            window.location.reload();
-            return;
+            if (!isOnDevice()) {
+                const toPhone = !newServerUrl && onDevicePlugin();
+                if (!await moveTo(toPhone ? ON_DEVICE : newServerUrl)) return;
+                alert(toPhone ? "Atreus now keeps its tasks on this phone. Those on your server stay there."
+                    : "Atreus Backend Server URL updated! Reconnecting...");
+                window.location.reload();
+                return;
+            }
+            if (!await shareWith(newServerUrl)) return;
         }
         // The form holds defaults, which would replace what the server has.
         if (!state.settingsLoaded) {
