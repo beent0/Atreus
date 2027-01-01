@@ -104,7 +104,7 @@ async function toggleTaskComplete(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
     if (task.completed && (waitingTick(task) || keepsChange(task, 'reopen'))) return reopenOffline(task);
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'complete')) return;
     if (!task.completed) {
         completeTask(task);
         return;
@@ -116,7 +116,7 @@ async function toggleTaskComplete(taskId) {
 let lastCompletionAt = 0;
 
 function completeTask(task) {
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'complete')) return;
     // The row goes at once, so the second tap of a double tap would tick the next one.
     if (Date.now() - lastCompletionAt < 350) return;
     lastCompletionAt = Date.now();

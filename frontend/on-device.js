@@ -29,14 +29,15 @@ async function deviceFetch(input, options = {}) {
 
 // Everything this device knows of the place that is left, but not what is kept there.
 async function moveTo(address) {
-    if (!await mayLeaveServer()) return false;
+    const toPhone = address === ON_DEVICE;
+    if (!await mayLeaveServer(toPhone)) return false;
     localStorage.removeItem(TOKEN_KEY); // they belong to the server being left
     localStorage.removeItem(VERIFIER_KEY);
     localStorage.setItem('atreus_server_url', address);
     writeFocusTimer(null); // its task is the old server's
     forgetLogbookDrafts();
     storeShares([]);
-    await forgetOffline();
+    await forgetOffline(toPhone ? takenAlong(await readWaiting()) : []);
     return true;
 }
 

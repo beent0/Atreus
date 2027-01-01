@@ -122,6 +122,77 @@ const settleMove = (change, answer) => inStore(CHANGE_STORE, 'readwrite', store 
     return all;
 });
 
+// Takes out a new task that was sent, and points what was changed on it meanwhile to the task the
+// server made, all at once.
+const settleNew = (change, task) => inStore(CHANGE_STORE, 'readwrite', store => {
+    const all = store.getAll();
+    all.onsuccess = () => {
+        if (!all.result.some(c => c.seq === change.seq && c.change_id === change.change_id)) return;
+        store.delete(change.seq);
+        const rest = all.result.filter(c => c.seq !== change.seq);
+        afterNew(rest, change, task).forEach((next, i) => { if (next !== rest[i]) store.put(next); });
+    };
+    return all;
+});
+
+// Puts `next` where the change `old` is, which the server never took as it was. It holds the edits
+// and moves of that task made since, so those go, and what else waits for the task follows it.
+const remake = (old, next) => inStore(CHANGE_STORE, 'readwrite', store => {
+    const all = store.getAll();
+    all.onsuccess = () => {
+        if (!all.result.some(c => c.seq === old.seq && c.change_id === old.change_id)) return;
+        store.put(next);
+        for (const other of all.result) {
+            if (other.seq === old.seq || !follows(other, old)) continue;
+            if (['edit', 'move'].includes(other.kind)) store.delete(other.seq);
+            else store.put(pointedTo(other, old.task, next.task));
+        }
+    };
+    return all;
+});
+
+// Takes out a new task that is not wanted, with what was changed on it.
+const discardNew = change => inStore(CHANGE_STORE, 'readwrite', store => {
+    const all = store.getAll();
+    all.onsuccess = () => all.result
+        .filter(c => c.seq === change.seq || (!isNew(c) && follows(c, change)))
+        .forEach(c => store.delete(c.seq));
+    return all;
+});
+
+// Whether a change was made after `first`, to the same task or to add one under it
+const follows = (change, first) => change.server === first.server && change.seq > first.seq
+    && change.task.project === first.task.project
+    && plainId(change.kind === 'subtask' ? change.parent : change.task.id) === plainId(first.task.id);
+
+// A change that names the task `from`, naming it `to`
+function pointedTo(change, from, to) {
+    const named = id => plainId(id) === plainId(from.id) ? plainId(to.id) : id;
+    const next = { ...change, task: { id: change.task.id, project: to.project }, under: (change.under || []).map(named) };
+    if (change.kind === 'subtask') next.parent = named(change.parent);
+    else next.task.id = named(change.task.id);
+    return next;
+}
+
+// The waiting `changes` as they are once the new task `added` was sent and became `task`. They were
+// made on what was typed, which the server may have written otherwise: compared with that, a field
+// nobody touched would look like a conflict.
+function afterNew(changes, added, task) {
+    let now = seenAs(asRead(task));
+    return changes.map(change => {
+        if (!follows(change, added)) {
+            const under = change.server === added.server && change.task.project === added.task.project
+                && change.under?.some(id => plainId(id) === plainId(added.task.id));
+            return under ? { ...change, under: change.under.map(id => plainId(id) === plainId(added.task.id) ? plainId(task.id) : id) } : change;
+        }
+        const next = { ...pointedTo(change, added.task, task), base: { ...change.base, ...now } };
+        if (change.kind !== 'edit') return next;
+        now = { ...now, ...changedValues(change) };
+        next.values = { ...change.values, ...now };
+        return next;
+    });
+}
+
 // A waiting change as it is once the move `moved` was sent. The answer's `ids` give the ID that the
 // task and each of its subtasks now have.
 function afterMove(change, moved, { task, ids }) {
@@ -135,14 +206,18 @@ function afterMove(change, moved, { task, ids }) {
     return next;
 }
 
-// On leaving a server: every address's copy and changes go.
-async function forgetOffline() {
+// On leaving a server: every address's copy and changes go, but for those to `keep`.
+async function forgetOffline(keep = []) {
     copyForgotten = true;
-    localStorage.removeItem(WAITING_MARK);
+    if (!keep.length) localStorage.removeItem(WAITING_MARK);
     await window.forgetReminders?.(); // they hold the tasks' titles
     for (const name of [COPY_STORE, CHANGE_STORE]) {
         try {
-            await inStore(name, 'readwrite', store => store.clear());
+            await inStore(name, 'readwrite', store => {
+                const cleared = store.clear();
+                if (name === CHANGE_STORE) keep.forEach(change => store.add(change));
+                return cleared;
+            });
         } catch (err) {
             console.error(`Could not delete the stored ${name}:`, err);
         }
@@ -196,23 +271,26 @@ const isTaskOf = (change, task) => sameTask(task.before || task, change.task);
 // The server's tasks with what waits to be sent over them. It can be applied again. Where a change
 // awaits a decision or was refused, the note's values are shown.
 function overlay(tasks, changes) {
-    let theirs = tasks.filter(t => !t.waiting).map(t => t.before || t);
+    let shown = tasks.filter(t => !t.waiting).map(t => t.before || t);
     for (const change of changes) {
-        if (isNew(change) || change.decision || change.refused) continue;
-        theirs = change.kind === 'move' ? withMove(theirs, change)
-            : theirs.map(t => isTaskOf(change, t) ? withChange(t, change) : t);
+        if (isNew(change)) {
+            if (!shown.some(t => isTaskOf(change, t))) shown.push(newTask(change, shown));
+        } else if (!change.decision && !change.refused) {
+            shown = change.kind === 'move' ? withMove(shown, change)
+                : shown.map(t => isTaskOf(change, t) ? withChange(t, change) : t);
+        }
     }
-    const added = changes
-        .filter(c => isNew(c) && !theirs.some(t => isTaskOf(c, t)))
-        .map(c => {
-            const parent = c.kind === 'subtask'
-                && theirs.find(t => isTaskOf({ task: { id: c.parent, project: c.task.project } }, t));
-            const project = parent ? parent.project : c.task.project;
-            return { ...c.values, id: c.task.id, project, completed: false, loaded_from: project, waiting: true,
-                section: parent ? parent.section : c.values.section, parent_id: parent ? parent.id : null,
-                indent_level: parent ? (parent.indent_level || 0) + 1 : 0 };
-        });
-    return [...theirs, ...added];
+    return shown;
+}
+
+// A task that only this device has, as a change not yet sent adds it
+function newTask(change, tasks) {
+    const parent = change.kind === 'subtask'
+        && tasks.find(t => isTaskOf({ task: { id: change.parent, project: change.task.project } }, t));
+    const project = parent ? parent.project : change.task.project;
+    return { ...change.values, id: change.task.id, project, completed: false, loaded_from: project, waiting: true,
+        section: parent ? parent.section : change.values.section, parent_id: parent ? parent.id : null,
+        indent_level: parent ? (parent.indent_level || 0) + 1 : 0 };
 }
 
 const placeName = ({ project, section }) => section === 'Default' ? project : `${project} / ${section}`;
@@ -262,10 +340,11 @@ async function askChanges() {
 let sendingChanges = null;
 let sendingSeq = null; // the change that is on its way
 
-// Whether an earlier change to this task, or to one it is under, waits for a decision.
+// Whether an earlier change to this task, or to one it is under, waits for a decision, or the
+// server refused to add it.
 function isHeld(change, changes) {
     const ids = [change.task.id, ...(change.under || [])].map(plainId);
-    return changes.some(c => c.decision && c.seq < change.seq
+    return changes.some(c => (c.decision || (isNew(c) && c.refused)) && c.seq < change.seq
         && c.task.project === change.task.project && ids.includes(plainId(c.task.id)));
 }
 
@@ -316,6 +395,9 @@ async function sendInOrder() {
         }
         if (response.ok && result.status === 'success' && change.kind === 'move') {
             await settleMove(change, result);
+            changeSent(change, result);
+        } else if (response.ok && result.status === 'success' && isNew(change)) {
+            await settleNew(change, result.task);
             changeSent(change, result);
         } else if (response.ok && result.status === 'success') {
             const conflicts = result.conflicts || [];

@@ -119,6 +119,28 @@ def test_settings_change_between_the_phone_and_the_server_and_each_keeps_its_tas
     expect(page.get_by_text("Only on the phone").first).to_be_visible()
 
 
+def test_new_tasks_a_server_never_got_come_along_to_the_phone(app, server):
+    page = app()
+    page.locator("#home-address").fill(server.url)
+    page.get_by_role("button", name="Use this server").click()
+    expect(page.get_by_text("Water the plants").first).to_be_visible()
+    page.wait_for_function("readCopy(SERVER_URL).then(copy => Boolean(copy?.takes?.includes('add')))")
+    page.route("**/api/**", lambda route: route.abort())
+    page.evaluate("syncAllData()")
+    add(page, "Buy wax")
+    page.evaluate("changeTask(state.tasks.find(t => t.title === 'Buy wax').id, { title: 'Buy ski wax' }, 'Saved', 'Not saved')")
+    page.wait_for_function("state.waiting.length === 2")
+    page.evaluate("switchView('settings')")
+    page.locator("#setting-home").select_option("phone")
+    page.locator("#btn-save-settings").click()
+    page.wait_for_function("SERVER_URL === ON_DEVICE && !state.offline && state.fetchedAt")
+    page.evaluate("switchView('inbox')")
+    expect(page.get_by_text("Buy ski wax").first).to_be_visible()
+    expect(page.locator("#waiting-changes")).to_be_hidden()
+    assert (app.data / "vault/Inbox.md").read_text().count("Buy ski wax") == 1
+    assert "wax" not in (server.vault / "Inbox.md").read_text()
+
+
 def test_settings_are_saved_on_the_phone_and_the_assistant_waits_for_an_address(on_phone):
     page = on_phone
     expect(page.locator("#header-ai-btn")).to_be_hidden()
@@ -162,3 +184,9 @@ def test_a_phone_that_cannot_read_its_tasks_says_so_and_not_that_a_server_is_awa
     page.reload()
     expect(page.get_by_text("Atreus could not read your tasks")).to_be_visible()
     expect(page.get_by_text("cannot reach your server")).to_have_count(0)
+
+
+def test_no_obsidian_is_named_on_the_phone(on_phone):
+    on_phone.evaluate("showSyncBanner()")
+    expect(on_phone.locator("#sync-banner")).to_contain_text("Updating your tasks")
+    expect(on_phone.locator("#sync-status")).to_have_text("Updating your tasks")

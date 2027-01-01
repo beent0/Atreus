@@ -188,17 +188,6 @@ def test_text_shared_while_offline_stays_literal(open_page, server):
     assert "#\u2060" not in inbox(server) and "\u2060#urgent" in inbox(server)
 
 
-def test_a_task_not_yet_sent_cannot_be_changed(open_page, server):
-    page = offline(open_page)
-    add(page, "Buy wax")
-    row = page.locator(f"{LIST} .task-item", has_text="Buy wax")
-    row.locator(".task-checkbox").click()
-    expect(page.locator("#undo-toast")).to_contain_text("has not been sent")
-    row.locator(".task-details").click()
-    expect(page.locator("#task-modal")).to_be_hidden()
-    assert page.evaluate("state.tasks.some(t => t.title === 'Buy wax')")
-
-
 def test_one_the_server_refuses_says_why_and_does_not_hold_the_rest(open_page, server):
     page = offline(open_page)
     add(page, "Buy wax", project="Areas/Health")

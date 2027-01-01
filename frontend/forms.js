@@ -149,6 +149,7 @@ function setSubtaskParent(task) {
 }
 
 function openAddSubtaskModal(parent) {
+    if (notSentYet(parent, 'subtask')) return;
     openAddTaskModal(null, parent.project, parent.section || 'Default');
     setSubtaskParent(parent);
 }
@@ -386,7 +387,7 @@ function resolveDueTime(form, task) {
 async function openEditTaskModal(taskId) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'edit')) return;
     
     newForm('task');
     activeEditingTask = structuredClone(task);

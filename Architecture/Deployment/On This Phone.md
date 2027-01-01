@@ -23,7 +23,7 @@ flowchart LR
 ```
 
 ## Choosing
-An app with no server address asks at its first start, and again until answered: on this phone, or a server's address (`offerHome`). Settings changes it later ("Where your tasks are kept"). A browser has no plugin `OnDevice`, so it is never asked. Each place keeps its own tasks; changing copies nothing. To bring a server's tasks over, copy one of the zips in its `data/backups` to the phone and open it in Backups. The other way, put a saved copy in the server's `data/backups` and restore it there.
+An app with no server address asks at its first start, and again until answered: on this phone, or a server's address (`offerHome`). Settings changes it later ("Where your tasks are kept"). A browser has no plugin `OnDevice`, so it is never asked. Each place keeps its own tasks; changing copies nothing but the new tasks that a server never got, which come along to the phone ([[Server Address and Offline#Changes made offline]]). To bring a server's tasks over, copy one of the zips in its `data/backups` to the phone and open it in Backups. The other way, put a saved copy in the server's `data/backups` and restore it there.
 
 `atreus_server_url` then holds `http://this-phone.invalid` (`ON_DEVICE`), a name that can never exist. The app takes it for one more server ([[Server Address and Offline]]); `auth.js` hands requests to it to `deviceFetch` instead of the network. Differences from a server:
 

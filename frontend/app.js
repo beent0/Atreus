@@ -134,7 +134,8 @@ function showSyncBanner() {
     const banner = document.getElementById('sync-banner');
     if (banner) banner.style.display = 'block';
     // A banner that was hidden is not announced as it appears
-    sayIn('sync-status', 'Updating changes from Obsidian');
+    if (isOnDevice()) banner.lastChild.textContent = ' Updating your tasks...'; // no Obsidian there
+    sayIn('sync-status', isOnDevice() ? 'Updating your tasks' : 'Updating changes from Obsidian');
 }
 
 function hideSyncBanner() {
@@ -208,7 +209,7 @@ async function sayChange(result, done, failed) {
 async function changeTask(taskId, updates, done, failed) {
     const task = state.tasks.find(t => t.id === taskId);
     if (!task) return;
-    if (notSentYet(task)) return;
+    if (notSentYet(task, 'edit')) return;
     if (keepsChange(task)) {
         const changed = { ...task, ...updates, ...('due_date' in updates && dueDateChange(task, updates.due_date)) };
         const problem = await keepEdit(task, changed);
@@ -252,7 +253,7 @@ async function syncAllData() {
         if (sync <= newestSync) return true;
         appliedSync = sync;
         // A save says which note its task was read from, as two notes may share an ID.
-        state.tasks = overlay(hideCompleting(tasks.map(asRead)), state.waiting);
+        showWaiting(tasks.map(asRead));
         state.offline = false;
         state.showsCopy = false;
         const fetchedAt = state.fetchedAt = Date.now();
@@ -284,7 +285,7 @@ async function syncAllData() {
         if (sync >= newestSync) {
             state.offline = true;
             if (copy && !appliedSync) showCopy(copy);
-            else state.tasks = overlay(state.tasks, state.waiting);
+            else showWaiting(state.tasks);
             renderOfflineBar();
             renderActiveView();
             renderDayStatus();
@@ -302,7 +303,7 @@ function copyOf(tasks, savedAt) {
 function showCopy(copy) {
     state.showsCopy = true;
     state.fetchedAt = copy.savedAt;
-    state.tasks = overlay(hideCompleting(copy.tasks.map(asRead)), state.waiting);
+    showWaiting(copy.tasks.map(asRead));
     state.projects = copy.projects;
     state.takes ??= copy.takes;
     renderSidebar();
