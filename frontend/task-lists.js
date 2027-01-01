@@ -255,6 +255,17 @@ function renderTasksList(taskList, completed = []) {
         sections.set(COMPLETED_GROUP, completed);
     }
     
+    if (!taskList.length && !completed.length && state.offline && isOnDevice()) {
+        flowEl.innerHTML = `
+            <div class="empty-placeholder">
+                <i class="fa-solid fa-triangle-exclamation empty-icon"></i>
+                <h3>Atreus could not read your tasks</h3>
+                <p>They are still on this phone. Close Atreus and open it again.</p>
+            </div>
+        `;
+        return;
+    }
+    
     if (!taskList.length && !completed.length && state.offline) {
         flowEl.innerHTML = `
             <div class="empty-placeholder">

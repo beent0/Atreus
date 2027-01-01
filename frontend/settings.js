@@ -2,7 +2,9 @@
 // Shares the globals of app.js and the other scripts.
 
 function populateSettingsForm() {
-    document.getElementById('setting-server-url').value = localStorage.getItem('atreus_server_url') || '';
+    document.getElementById('setting-server-url').value = isOnDevice() ? '' : SERVER_URL;
+    document.getElementById('setting-home').value = isOnDevice() ? 'phone' : 'server';
+    showHomeSettings();
     forgetSettingsEdits();
     populateServerSettings();
 }
@@ -24,16 +26,17 @@ function fillSetting(id, value) {
 function populateServerSettings() {
     // Until they are read there is nothing of the user's to change, only defaults.
     document.getElementById('settings-not-read').hidden = state.settingsLoaded;
-    for (const field of document.querySelectorAll('#settings-form .form-control:not(#setting-server-url)')) {
+    for (const field of document.querySelectorAll('#settings-form .form-control:not(#setting-server-url, #setting-home)')) {
         field.disabled = !state.settingsLoaded;
     }
     if (state.settings) {
         fillSetting('setting-vault-path', state.settings.obsidian_vault_path || '');
         const ollamaUrl = document.getElementById('setting-ollama-url');
-        fillSetting('setting-ollama-url', state.settings.ollama_url || 'http://localhost:11434');
+        fillSetting('setting-ollama-url', state.settings.ollama_url || (isOnDevice() ? '' : 'http://localhost:11434'));
         ollamaUrl.readOnly = Boolean(state.settings.ollama_url_locked);
         document.getElementById('setting-ollama-url-tip').textContent = ollamaUrl.readOnly
             ? 'Set on the server. To change it here, require signing in and leave OLLAMA_URL unset.'
+            : isOnDevice() ? 'Optional. The assistant needs Ollama on a computer in your network, and sends it your tasks. Empty: no assistant.'
             : 'Ollama must be running there. In Docker, localhost is the container: use http://host.docker.internal:11434 for Ollama on the same machine.';
         document.getElementById('setting-vault-path').readOnly = Boolean(state.settings.vault_path_locked);
         document.getElementById('setting-vault-path-tip').textContent = state.settings.vault_path_locked
@@ -70,9 +73,14 @@ function renderBackups() {
                 <button class="btn btn-secondary-sm" aria-label="Restore Vault from ${timeFormatted}">
                     <i class="fa-solid fa-rotate-left"></i> Restore Vault
                 </button>
+                ${isOnDevice() ? `<button class="btn btn-secondary-sm" data-save-copy aria-label="Save a copy of ${timeFormatted}">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i> Save a copy
+                </button>` : ''}
             </td>
         `;
         tr.querySelector('button').onclick = () => triggerRestoreBackup(b.filename);
+        const copy = tr.querySelector('[data-save-copy]');
+        if (copy) copy.onclick = () => saveBackupCopy(b.filename);
         listEl.appendChild(tr);
     });
 }

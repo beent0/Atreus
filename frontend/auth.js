@@ -25,7 +25,7 @@ window.fetch = async (input, options = {}) => {
     if (ours && sessionToken()) {
         options = { ...options, headers: { ...options.headers, Authorization: `Bearer ${sessionToken()}` } };
     }
-    const response = await plainFetch(input, options);
+    const response = await (String(input).startsWith(`${ON_DEVICE}/`) ? deviceFetch : plainFetch)(input, options);
     if (ours && response.status === 401 && !String(input).startsWith(`${API_BASE}/auth/`)) showSignIn();
     return response;
 };

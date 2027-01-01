@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="styles.css?v=77">
+    <link rel="stylesheet" href="styles.css?v=78">
     <script src="motion.js?v=4"></script>
 </head>
 <body>
@@ -414,6 +414,10 @@
                                 <i class="fa-solid fa-cloud-arrow-up"></i> Backup Now
                             </button>
                         </div>
+                        <p class="input-tip" id="backups-on-phone" hidden>These backups are inside the app, so uninstalling it or losing the phone loses them too. Save a copy of one somewhere else now and then. A backup from your server can be opened here, which brings its tasks to this phone.</p>
+                        <button type="button" class="btn btn-secondary" id="btn-open-backup" hidden>
+                            <i class="fa-solid fa-folder-open" aria-hidden="true"></i> Open a backup file
+                        </button>
                         
                         <div class="backup-list-container">
                             <table class="backup-table">
@@ -500,7 +504,15 @@
                     <div class="card settings-card">
                         <h3><i class="fa-solid fa-gears"></i> General</h3>
                         <form id="settings-form" class="settings-form-layout">
-                            <div class="form-group-col">
+                            <div class="form-group-col" id="home-setting" hidden>
+                                <label for="setting-home">Where your tasks are kept</label>
+                                <select id="setting-home" class="form-control">
+                                    <option value="phone">On this phone</option>
+                                    <option value="server">On my server</option>
+                                </select>
+                                <span class="input-tip" id="setting-home-tip"></span>
+                            </div>
+                            <div class="form-group-col" id="server-url-setting">
                                 <label for="setting-server-url">Atreus Backend Server URL</label>
                                 <input type="text" id="setting-server-url" class="form-control" placeholder="e.g. http://192.168.1.100:8000">
                                 <span class="input-tip">Needed in the Android app. In a browser, leave it empty: this page already comes from your server. Another address works only if that server lists this page's address in ATREUS_ALLOWED_ORIGINS.</span>
@@ -508,7 +520,7 @@
 
                             <p class="input-tip" id="settings-not-read" role="status" hidden>The settings below are only defaults: yours have not been read from the server yet. They can be changed once it is connected.</p>
 
-                            <div class="form-group-col">
+                            <div class="form-group-col" id="vault-path-setting">
                                 <label for="setting-vault-path">Obsidian Vault Absolute Directory</label>
                                     <input type="text" id="setting-vault-path" class="form-control" placeholder="/home/user/vaults/Atreus">
                                     <span class="input-tip" id="setting-vault-path-tip">The folder that holds your project .md files. Leave empty for ObsidianVault in the app's own folder.</span>
@@ -880,6 +892,20 @@
         </form>
     </div>
 
+    <!-- The first start of the Android app, over everything (on-device.js) -->
+    <div class="sign-in" id="choose-home" hidden>
+        <form id="home-form" class="card">
+            <h2>Where should Atreus keep your tasks?</h2>
+            <p>You can change this later in Settings.</p>
+            <button type="button" class="btn btn-primary" id="btn-home-phone">On this phone</button>
+            <p class="input-tip">Works with no server and no network. The tasks stay on this phone only.</p>
+            <label for="home-address">Or on your own Atreus server</label>
+            <input type="text" id="home-address" class="form-control" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="e.g. http://192.168.1.100:8000">
+            <p class="form-error" id="home-error" role="alert"></p>
+            <button type="submit" class="btn btn-secondary" id="btn-home-server">Use this server</button>
+        </form>
+    </div>
+
     <!-- 3. TEMPLATE IMPORT/EXPORT SELECTOR MODAL -->
     <div class="modal-overlay" id="template-modal" style="display: none;">
         <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="template-modal-title">
@@ -1137,14 +1163,15 @@
     <!-- Main JavaScript Logic -->
     <script src="focus.js?v=5"></script>
     <script src="offline.js?v=8"></script>
-    <script src="auth.js?v=21"></script>
-    <script src="app.js?v=105"></script>
+    <script src="on-device.js?v=1"></script>
+    <script src="auth.js?v=22"></script>
+    <script src="app.js?v=106"></script>
     <script src="dates.js?v=1"></script>
     <script src="share.js?v=1"></script>
     <script src="unsent.js?v=1"></script>
     <script src="quick-add.js?v=1"></script>
     <script src="navigation.js?v=2"></script>
-    <script src="task-lists.js?v=4"></script>
+    <script src="task-lists.js?v=5"></script>
     <script src="calendar.js?v=1"></script>
     <script src="filters.js?v=2"></script>
     <script src="search.js?v=1"></script>
@@ -1152,7 +1179,7 @@
     <script src="matrix.js?v=2"></script>
     <script src="changes.js?v=1"></script>
     <script src="forms.js?v=1"></script>
-    <script src="settings.js?v=1"></script>
+    <script src="settings.js?v=2"></script>
     <script src="shortcuts.js?v=1"></script>
     <script src="assistant.js?v=1"></script>
     <script src="task-menu.js?v=2"></script>

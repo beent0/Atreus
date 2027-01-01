@@ -96,6 +96,7 @@ function setupWebSocket() {
         clearTimeout(wsReconnectTimeout);
         wsReconnectTimeout = null;
     }
+    if (isOnDevice()) return; // nobody else changes the tasks there
 
     const base = SERVER_URL || window.location.origin;
     const wsUrl = `${base.replace(/^http/i, 'ws')}/ws`;
@@ -325,7 +326,7 @@ function renderOfflineBar() {
         const read = new Date(state.fetchedAt);
         const time = read.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
         const day = toLocalISO(read);
-        text = `Not connected · tasks as of ${day === getTodayISO() ? time : `${formatDateDMY(day)} ${time}`}`;
+        text = `${isOnDevice() ? 'The tasks could not be read again' : 'Not connected'} · tasks as of ${day === getTodayISO() ? time : `${formatDateDMY(day)} ${time}`}`;
     }
     const bar = document.getElementById('offline-bar');
     // Written only on change, so a screen reader is not told again at every sync.
@@ -386,6 +387,7 @@ async function readSettings() {
         if (!res.ok) return;
         state.settings = await res.json();
         state.settingsLoaded = true;
+        showAssistantButtons();
         if (state.activeView === 'settings') populateServerSettings();
     } catch (err) {
         console.error("Error fetching settings:", err);
@@ -800,9 +802,11 @@ function setupEventListeners() {
     document.getElementById('settings-form').onsubmit = async (e) => {
         e.preventDefault();
         
-        const newServerUrl = normalizeServerUrl(document.getElementById('setting-server-url').value);
+        const toPhone = onDevicePlugin() && document.getElementById('setting-home').value === 'phone';
+        const newServerUrl = toPhone ? ON_DEVICE : normalizeServerUrl(document.getElementById('setting-server-url').value);
+        if (isOnDevice() && !newServerUrl) return alert('Type the address of your server, or keep the tasks on this phone.');
         if (newServerUrl !== SERVER_URL) {
-            if (newServerUrl && !await reachesServer(newServerUrl)) {
+            if (newServerUrl && !toPhone && !await reachesServer(newServerUrl)) {
                 // What has an @ may hold a password, which is not to be shown.
                 const typed = document.getElementById('setting-server-url').value;
                 alert(typed.includes('@')
@@ -810,14 +814,10 @@ function setupEventListeners() {
                     : `Cannot reach ${newServerUrl}. Check the address and the network. The address was not changed.`);
                 return;
             }
-            if (!await mayLeaveServer()) return;
-            localStorage.removeItem('atreus_token'); // it belongs to the server being left
-            localStorage.setItem('atreus_server_url', newServerUrl);
-            writeFocusTimer(null); // its task is the old server's
-            forgetLogbookDrafts();
-            storeShares([]);
-            await forgetOffline();
-            alert("Atreus Backend Server URL updated! Reconnecting...");
+            if (!await moveTo(newServerUrl)) return;
+            alert(toPhone ? "Atreus now keeps its tasks on this phone. Those on your server stay there."
+                : isOnDevice() ? "Atreus now uses your server. The tasks on this phone stay here, and are back when you choose it again."
+                : "Atreus Backend Server URL updated! Reconnecting...");
             window.location.reload();
             return;
         }
