@@ -3695,9 +3695,30 @@ body {
     #header-quick-add-btn { display: none; }
 }
 
+/* What quick add reads has one colour for each kind, on its chip and in the title alike */
+[data-kind] { --word: var(--text-muted); --word-tint: color-mix(in srgb, var(--word) 24%, transparent); }
+[data-kind="date"] { --word: var(--cat-pine); }
+[data-kind="deadline"], [data-kind="priority-1"] { --word: var(--war-text); }
+[data-kind="priority-2"] { --word: var(--prio-2); }
+[data-kind="priority-3"] { --word: var(--prio-3); }
+[data-kind="repeat"] { --word: var(--cat-ice); }
+[data-kind="duration"] { --word: var(--cat-copper); }
+[data-kind="project"] { --word: var(--cat-fjord); }
+[data-kind="label"] { --word: var(--cat-heather); }
+
+/* The title's words are boxed behind the field, laid out as the field lays out its text. The box
+   takes no room, as it would push the words after it aside; wider spaces keep two boxes apart. */
+.typed-title { position: relative; border-radius: var(--border-radius-sm); background: var(--bg-input); }
+.typed-title .form-control { position: relative; background: transparent; }
+.typed-title .form-control, .typed-words { word-spacing: 5px; }
+.typed-words { position: absolute; inset: 0; display: flex; align-items: center; margin: 0 17px; overflow: clip; overflow-clip-margin: 4px; font-size: 14px; white-space: pre; color: transparent; }
+.typed-words [data-kind] { position: relative; }
+.typed-words [data-kind]::before { content: ''; position: absolute; inset: -3px; border: 1px solid var(--word); border-radius: 5px; background: var(--word-tint); }
+
 /* Words quick add reads, one tap each */
 .quick-add-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick-add-chips[hidden] { display: none; }
+.quick-add-chips button[data-kind] { border-color: var(--word); color: var(--word); }
 .quick-add-chips button {
     min-width: 44px;
     min-height: 32px;
@@ -3711,7 +3732,8 @@ body {
     cursor: pointer;
 }
 @media (hover: hover) {
-    .quick-add-chips button:hover { color: var(--accent); border-color: var(--accent); }
+    .quick-add-chips button:not([data-kind]):hover { color: var(--accent); border-color: var(--accent); }
+    .quick-add-chips button[data-kind]:hover { background: var(--word-tint); }
 }
 @media (max-width: 992px) {
     .quick-add-chips button { min-height: 44px; }

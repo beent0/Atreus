@@ -502,6 +502,7 @@ function setupEventListeners() {
     const titleInput = document.getElementById('task-input-title');
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
+    titleInput.onscroll = followTitleScroll;
     for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
         // The title keeps the focus, so the keyboard stays up and nothing is read early
         chip.onpointerdown = (e) => e.preventDefault();
@@ -535,6 +536,7 @@ function setupEventListeners() {
                     section = read.section;
                     title.value = tidyTitle(read.title).replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[i]);
                     quickAddTitle = title.value;
+                    drawTitleWords();
                 }
             }
             updateSectionsDropdownForProject(selectedProject, section);
