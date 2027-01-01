@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
+    hideAddButtonOnScroll();
     // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
     // A reload with something open leaves its entry behind.

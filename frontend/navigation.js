@@ -378,6 +378,22 @@ function renderDayStatus() {
     }
 }
 
+// On a phone the Add button lies over the rows' own buttons. Scrolling down is reading, so it goes,
+// and it is back with the first scroll up, and at both ends of the list.
+function hideAddButtonOnScroll() {
+    const viewport = document.getElementById('view-viewport');
+    const button = document.getElementById('fab-add');
+    let turned = 0; // where the scroll last changed its direction, as far as it counts
+    viewport.addEventListener('scroll', () => {
+        const at = viewport.scrollTop;
+        const atAnEnd = at <= 4 || at + viewport.clientHeight >= viewport.scrollHeight - 4;
+        if (atAnEnd) button.classList.remove('away');
+        else if (Math.abs(at - turned) < 8) return; // a resting finger trembles
+        else button.classList.toggle('away', at > turned);
+        turned = at;
+    }, { passive: true });
+}
+
 // The header folds away once a long list is scrolled, and returns at the top. The overflow
 // check keeps a short list from flipping between the two, as folding adds viewport height.
 function compactHeaderOnScroll() {

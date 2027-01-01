@@ -3211,7 +3211,7 @@ body {
 
 /* A press gives way a little, so a finger knows it landed. */
 [data-motion="on"] :is(.btn, .btn-icon, .fab-add, .ai-spark-btn, .year-mini, .year-feat, .year-category, .nav-item):active { scale: 0.96; }
-.fab-add, .year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.year-mini, .year-feat, .year-category { transition: scale 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
 
 /* Dialogs leave as they came. They are hidden by an inline display, and their last frames let
    presses through to what is behind. */
@@ -4004,3 +4004,30 @@ body {
 #btn-add-subtask { align-self: flex-start; min-height: 44px; }
 #task-form-parent { margin-bottom: 12px; overflow-wrap: anywhere; }
 #modal-subtasks-block[hidden], #btn-add-subtask[hidden] { display: none; }
+
+/* ================= THE DRAWER UNDER A FINGER ================= */
+/* After the desktop sidebar's rules, which it changes: full-size rows, and one scroll for all of it. */
+@media (max-width: 992px) {
+    .sidebar { --sidebar-width: min(300px, 86vw); }
+    .sidebar > * { flex-shrink: 0; }
+    .sidebar .sidebar-section { flex-grow: 0; min-height: 0; max-height: none; overflow: visible; }
+    .sidebar-header { padding: 16px 24px 12px; }
+    .sidebar-nav { margin-bottom: 8px; }
+    .sidebar .nav-list, .sidebar .project-list { gap: 0; }
+    .sidebar .nav-item, .project-item-left, .sidebar .btn-quick-add { min-height: 44px; }
+    .sidebar .nav-item, .project-item, .saved-filter-open { font-size: 15px; }
+    .project-item { padding-block: 0; }
+    .sidebar-footer { margin-top: auto; padding: 8px 16px; }
+}
+
+/* ================= THE PHONE'S ADD BUTTON ================= */
+/* It makes room while a list is scrolled down (`away`, navigation.js), for a field and the keyboard
+   under it, and in the views that hold no list to add to. */
+.fab-add { transition: scale 0.15s ease, translate 0.2s ease, opacity 0.2s ease, visibility 0.2s; }
+.fab-add.away,
+.app-container:has(.viewport:is([data-active-view="settings"], [data-active-view="backups"], [data-active-view="analytics"])) ~ .fab-add,
+.app-container:has(:is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"])):focus) ~ .fab-add {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 24px;
+}
