@@ -360,3 +360,30 @@ def test_nothing_typed_is_lost_on_random_days(tmp_path, seed, monkeypatch):
     assert {word for word in days.typed - days.deleted if word not in text} == set()
     ids = re.findall(r"- \[.\] .*(\^\w+)", text)
     assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("writes", range(4))
+@pytest.mark.parametrize("act", ["move", "archive", "unarchive"])
+def test_a_task_is_in_one_note_after_a_crash_while_it_goes_to_another(places, act, writes, monkeypatch):
+    phone, _ = places
+    phone.write("Inbox.md", INBOX)
+    with phone:
+        if act == "unarchive":
+            vault_parser.archive_task("Inbox", "ana001")
+        left, write = [writes], vault_parser.write_atomic
+
+        def counted(*args, **kwargs):
+            if not left[0]:
+                raise CutOff
+            left[0] -= 1
+            return write(*args, **kwargs)
+        monkeypatch.setattr(vault_parser, "write_atomic", counted)
+        with contextlib.suppress(CutOff):
+            if act == "move":
+                task = vault_parser.find_task(vault_parser.get_all_tasks(), "ana001")
+                vault_parser.save_task({**task, "project": "Work"}, "Inbox")
+            else:
+                {"archive": vault_parser.archive_task, "unarchive": vault_parser.unarchive_task}[act]("Inbox", "ana001")
+        monkeypatch.setattr(vault_parser, "write_atomic", write)
+        note_copies.finish_writing()  # as the next start does
+    assert "".join(phone.notes().values()).count("^ana001") == 1

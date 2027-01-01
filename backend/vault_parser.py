@@ -583,7 +583,9 @@ def _target_note(filepath: str, title: str, source_path: str, source: Note) -> N
 
 def _write_move(source_path: str, source: Note, filepath: str, target: Note) -> None:
     """Writes both notes of a move, first the one that gains the task: a crash in between
-    leaves it in both, never in none. An error puts the first one back."""
+    leaves it in both, never in none, until the next start finishes the move. An error puts the
+    first one back."""
+    from backend import note_copies  # which reads the notes with this module
     if target is source:
         write_note(filepath, target)
         return
@@ -592,15 +594,21 @@ def _write_move(source_path: str, source: Note, filepath: str, target: Note) -> 
         with open(filepath, "rb") as f:
             before = f.read()
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
-    write_note(filepath, target)
+    note_copies.note_move({filepath: target.text(), source_path: source.text()})
     try:
-        write_note(source_path, source)
-    except BaseException:
-        if before is None:
-            os.remove(filepath)
-        else:
-            write_atomic(filepath, before)
+        write_note(filepath, target)
+        try:
+            write_note(source_path, source)
+        except BaseException:
+            if before is None:
+                os.remove(filepath)
+            else:
+                write_atomic(filepath, before)
+            raise
+    except Exception:
+        note_copies.forget_writing()
         raise
+    note_copies.forget_writing()
 
 def _put_task(note: Note, task: Dict[str, Any], children: List[str]) -> None:
     """Writes a top-level task into its section of a note, renewing the IDs the note uses."""

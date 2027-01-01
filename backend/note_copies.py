@@ -113,6 +113,23 @@ def note_writing(changes: Dict[str, Optional[str]], now: Dict[str, str], more: d
                                         "more": more}))
 
 
+def note_move(files: Dict[str, str]) -> None:
+    """As `note_writing`, for the two notes of a task that goes from one to the other."""
+    folder, now, changes = get_vault_path(), {}, {}
+    for path, text in files.items():
+        name = os.path.relpath(path, folder).replace(os.sep, "/")
+        changes[name] = text
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", newline="") as f:
+                now[name] = f.read()
+    note_writing(changes, now)
+
+
+def forget_writing() -> None:
+    with closing(get_db()) as db, db:
+        db.execute("DELETE FROM system_settings WHERE key = ?", (UNFINISHED,))
+
+
 def finish_writing(then=None) -> None:
     """Writes what `note_writing` noted. If a note was changed since a crash, the rest is left as it
     is: what was sent or received is then joined once more. `then(db, more)` runs in the
@@ -125,7 +142,7 @@ def finish_writing(then=None) -> None:
     if ours:
         write_copy({name: text for name, (_, text) in left["notes"].items() if now.get(name) != text}, now)
     with closing(get_db()) as db, db:
-        if ours and then:
+        if ours and then and left["more"]:
             then(db, left["more"])
         db.execute("DELETE FROM system_settings WHERE key = ?", (UNFINISHED,))
 

@@ -26,7 +26,7 @@ Capacitor wrapper (`com.bento.atreus`) around `frontend/`. `build-apk.sh` create
 
 It includes `@capacitor/app`, so the system Back button steps back through the app's history and, from the first screen, sends the app to the background: [[Views]].
 
-The app bundles the frontend, and asks at its first start where the tasks are kept: on a server ([[Server Address and Offline]]) or on the phone itself ([[On This Phone]]). Frontend changes need a rebuild of the APK.
+The app bundles the frontend, and keeps the tasks on the phone itself ([[On This Phone]]), shared with a server if Settings has its address ([[Phone and Server]]). Frontend changes need a rebuild of the APK.
 
 The server is usually plain `http` on the LAN or tailnet, so `capacitor.config.json` allows cleartext traffic and serves the app from `http://localhost` (an `https` page could not call an `http` server).
 

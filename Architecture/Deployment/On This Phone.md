@@ -14,7 +14,7 @@ sources:
 
 # On this phone
 
-The Android app can keep the tasks on the phone, with no server and no network. The server's own Python code runs inside the app, so both ways store the same notes and follow the same rules. Why: `docs/adr/0005-the-server-code-runs-on-the-phone.md`.
+The Android app keeps the tasks on the phone, and needs no server and no network. The server's own Python code runs inside the app, so a phone and a server store the same notes and follow the same rules. Why: `docs/adr/0005-the-server-code-runs-on-the-phone.md`. With a server, both hold the same tasks: [[Phone and Server]].
 
 ```mermaid
 flowchart LR
@@ -22,14 +22,14 @@ flowchart LR
     A --> V[(vault, activity.db, backups in the app's folder)]
 ```
 
-## Choosing
-An app with no server address asks at its first start, and again until answered: on this phone, or a server's address (`offerHome`). Settings changes it later ("Where your tasks are kept"). A browser has no plugin `OnDevice`, so it is never asked. Each place keeps its own tasks; changing copies nothing but the new tasks that a server never got, which come along to the phone ([[Server Address and Offline#Changes made offline]]). To bring a server's tasks over, copy one of the zips in its `data/backups` to the phone and open it in Backups. The other way, put a saved copy in the server's `data/backups` and restore it there.
+## The phone as a server
+An app with no server address keeps its tasks here from its first start, and asks nothing. A browser has no plugin `OnDevice`. One that had its tasks on a server moves over by itself ([[Phone and Server#From an app that had its tasks on the server]]).
 
-`atreus_server_url` then holds `http://this-phone.invalid` (`ON_DEVICE`), a name that can never exist. The app takes it for one more server ([[Server Address and Offline]]); `auth.js` hands requests to it to `deviceFetch` instead of the network. Differences from a server:
+`SERVER_URL` is then `http://this-phone.invalid` (`ON_DEVICE`), a name that can never exist. The app takes it for one more server ([[Server Address and Offline]]); `auth.js` hands requests to it to `deviceFetch` instead of the network. Differences from a server:
 
-- No WebSocket: nobody else writes there. The app reads again after its own changes and every 15 s.
+- No WebSocket of its own: nobody else writes there. The app reads again after its own changes and every 15 s.
 - Time limits are not kept: nothing is lost on the way, and a change given up on would still be made.
-- Hidden: the vault folder, the [[Calendar Feed]] (it needs an address another app can fetch), and the assistant until an Ollama address is set. That address may be stored without a sign-in, as only the app itself can set it ([[Settings and Activity#Settings]]).
+- Hidden: the vault folder, the [[Calendar Feed]] (it needs an address another app can fetch), and the assistant until an Ollama address or a server is set; without the first, the server's assistant answers. That address may be stored without a sign-in, as only the app itself can set it ([[Settings and Activity#Settings]]).
 
 ## In the app
 `on_device.request(folder, method, path, body)` starts the app once in a process, runs its startup (so a backup is made at the first start of each day, unless the vault is empty, [[Backups and Templates]]). A failed startup fails the request, and the next one tries again. It calls the app directly as ASGI. Nothing listens on a port, so no other app can reach it. It sets `ATREUS_ON_DEVICE`, `ATREUS_APP_DIR`, `ATREUS_DB_PATH` and `OBSIDIAN_VAULT_PATH` before the backend is imported. With `ATREUS_ON_DEVICE` the vault is not watched, and `watchfiles` and `uvicorn` are not in the app.

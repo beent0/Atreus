@@ -33,6 +33,7 @@ Python 3.11, FastAPI, served by Uvicorn on port 8000. It also serves `frontend/`
 | `backend/sync.py` | `/ws`, the broadcast that makes apps reload, and the vault watcher ([[Sync]]) |
 | `backend/checks.py` | Refuses names and folders that are unsafe for the vault |
 | `backend/paths.py` | The app folder, which holds `backups/` and `templates/`, and whether this is the phone |
+| `backend/phone_sync.py`, `note_copies.py`, `merge_notes.py` | The phone and the server holding the same tasks ([[Phone and Server]]) |
 | `backend/on_device.py` | Answers the Android app inside its own process, with no server ([[On This Phone]]) |
 | `backend/frontend_files.py` | Serves `frontend/`: caching and script type |
 | `backend/origins.py` | Which host names are answered, and which web pages may call the API ([[API#Origins]]) |

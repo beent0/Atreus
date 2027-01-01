@@ -176,6 +176,36 @@ def test_an_emptied_server_deletes_nothing_without_asking(app, on_phone, server)
     assert "Water the plants" in server_note(server)
 
 
+@pytest.fixture
+def locked(monkeypatch):
+    """Before `server`, which reads it."""
+    monkeypatch.setenv("ATREUS_PASSWORD", "correct horse")
+
+
+def test_a_server_with_a_password_is_signed_in_to_without_being_in_the_way(locked, app, on_phone, server):
+    add(on_phone, "Buy wax")
+    on_phone.evaluate("switchView('settings')")
+    on_phone.locator("#setting-server-url").fill(server.url)
+    on_phone.locator("#btn-save-settings").click()
+    row = on_phone.locator("#server-sync li")
+    expect(row).to_contain_text("asks you to sign in. Your tasks are on this phone")
+    row.get_by_role("button", name="Sign in").click()
+    on_phone.get_by_role("button", name="Not now").click()
+    on_phone.evaluate("switchView('inbox')")
+    add(on_phone, "Sharpen the skis")
+    row.get_by_role("button", name="Sign in").click()
+    on_phone.get_by_label("Password").fill("correct horse")
+    on_phone.locator("#sign-in-form button[type=submit]").click()
+    expect(on_phone.get_by_text("Water the plants").first).to_be_visible()
+    expect(on_phone.locator("#server-sync")).to_be_hidden()
+    assert "Buy wax" in server_note(server) and "Sharpen the skis" in server_note(server)
+    on_phone.evaluate("switchView('settings')")
+    on_phone.locator("#btn-sign-out").click()
+    expect(row).to_contain_text("asks you to sign in")
+    on_phone.evaluate("switchView('inbox')")
+    expect(on_phone.get_by_text("Buy wax").first).to_be_visible()
+
+
 def test_an_app_that_had_its_tasks_on_the_server_gets_them_on_the_phone(app, server):
     page = app(server.url)
     page.wait_for_function("typeof SERVER_URL !== 'undefined' && SERVER_URL === ON_DEVICE && state.fetchedAt && !state.offline")

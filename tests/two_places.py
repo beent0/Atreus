@@ -9,7 +9,7 @@ from backend.routes import backups
 from backend.routes.copies import SentCopy, describe_copy, read_notes, take_notes
 
 
-class CutOff(Exception):
+class CutOff(BaseException):
     """The app or the server ends here."""
 
 

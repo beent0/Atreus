@@ -1,6 +1,6 @@
 # The server code runs on the phone
 
-Atreus can keep its tasks on an Android phone with no server. The app then runs the same Python backend inside its own process (Chaquopy), and the page's requests are handed to it directly, without a port. The user chooses between the phone and a server; the two do not sync.
+Atreus can keep its tasks on an Android phone with no server. The app then runs the same Python backend inside its own process (Chaquopy), and the page's requests are handed to it directly, without a port. The user chose between the phone and a server at first; since [[0006-the-phone-and-the-server-hold-the-same-tasks]] the phone always has the tasks.
 
 ## Considered Options
 
