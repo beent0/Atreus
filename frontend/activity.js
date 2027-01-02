@@ -1,17 +1,20 @@
 // The numbers and the log of Analytics.
 // Shares the globals of app.js and the other scripts.
 
+let archiveRead = null; // the archive as it was last read
+
 async function renderAnalytics() {
-    let archivedTasks = [];
     try {
         const res = await fetch(`${API_BASE}/archive`);
-        archivedTasks = await res.json();
+        if (!res.ok) throw new Error(`archive: HTTP ${res.status}`);
+        archiveRead = await res.json();
     } catch (err) {
         console.error("Error loading archived tasks:", err);
     }
+    const archivedTasks = archiveRead || [];
     
-    // Set stat counters
-    document.getElementById('archive-total-count').textContent = archivedTasks.length;
+    // Set stat counters. Not read is not the same as none.
+    document.getElementById('archive-total-count').textContent = archiveRead ? archivedTasks.length : '–';
     
     // Populate project filter dropdown
     const filterSelect = document.getElementById('archive-project-filter');
@@ -54,7 +57,7 @@ async function renderAnalytics() {
             listEl.innerHTML = `
                 <div style="text-align:center; padding:30px; color:var(--text-muted); font-style:italic;">
                     <i class="fa-solid fa-folder-open" style="font-size:30px; margin-bottom:8px; display:block; opacity:0.5;"></i>
-                    No archived tasks found.
+                    ${archiveRead ? 'No archived tasks found.' : 'The archive could not be read.'}
                 </div>
             `;
             return;

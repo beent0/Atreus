@@ -491,9 +491,10 @@ body {
 .main-header.signature {
     display: grid;
     grid-template-columns: auto 1fr auto;
-    grid-template-rows: 56px auto auto 1fr;
+    /* The bar, the title, the date, the ridge and the runes. It grows with large text. */
+    grid-template-rows: 56px auto auto minmax(62px, 1fr) auto; /* 62px: the ridge, clear of the date */
     column-gap: 8px;
-    height: 236px;
+    --side: 28px;
     overflow: hidden;
 }
 
@@ -535,6 +536,8 @@ body {
     bottom: 40px;
     height: 72px;
 }
+/* From the top of the runes, however high they are */
+.signature:not(.compact) .header-ridge { grid-row: 4 / 5; bottom: -8px; }
 
 .header-ridge path:last-child {
     fill: none;
@@ -553,11 +556,11 @@ body {
     justify-content: center;
     align-items: center;
     gap: 2px;
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 48px;
+    grid-area: 5 / 1 / 6 / -1;
+    position: relative;
+    min-width: 0;
+    min-height: 48px;
+    margin-inline: calc(-1 * var(--side));
     background: var(--bg-app);
     border-top: 1px solid var(--accent);
     border-bottom: 1px solid var(--accent);
@@ -596,8 +599,7 @@ body {
 
 @media (max-height: 700px) {
     .main-header.signature:not(.compact) {
-        grid-template-rows: 48px auto auto 1fr;
-        height: 172px;
+        grid-template-rows: 48px auto auto 1fr auto;
     }
     .signature:not(.compact) .view-title { font-size: 30px; }
     .signature:not(.compact) .header-ridge { display: none; }
@@ -1424,6 +1426,7 @@ body {
 /* Phone only, see the 576px rules. */
 .header-ai-btn,
 .fab-add,
+.cal-day-marks,
 .cal-day-count,
 .cal-day-deadline,
 .cal-day-panel {
@@ -2923,11 +2926,8 @@ body {
         font-size: 24px;
     }
     .main-header.signature {
-        height: 236px !important;
+        --side: 16px;
         padding: 0 16px !important;
-    }
-    .main-header.signature.compact {
-        height: 64px !important;
     }
     .signature .view-subtitle {
         display: block !important;
@@ -2963,15 +2963,6 @@ body {
 
 /* Narrow Screens / Small Phones (max-width: 480px) */
 @media (max-width: 480px) {
-    /* AI Spark Chat Panel Widget scaling */
-    .ai-chat-panel {
-        width: calc(100vw - 32px) !important;
-        right: 16px !important;
-        left: 16px !important;
-        bottom: 84px !important;
-        height: 60vh !important;
-        max-height: 480px !important;
-    }
     .ai-spark-btn {
         width: 48px !important;
         height: 48px !important;
@@ -3056,7 +3047,15 @@ body {
     }
 
     .calendar-grid {
-        grid-auto-rows: 52px !important;
+        grid-auto-rows: minmax(52px, auto) !important;
+    }
+    .calendar-day.today .day-number {
+        flex-shrink: 0;
+    }
+    .cal-day-marks {
+        display: flex;
+        align-items: center;
+        gap: 3px;
     }
     .calendar-day {
         padding: 4px 0;
@@ -3186,7 +3185,6 @@ body {
 }
 
 @media (max-width: 576px) and (max-height: 700px) {
-    .main-header.signature:not(.compact) { height: 172px !important; }
     .main-header.signature:not(.compact) .view-title { font-size: 30px; }
 }
 
@@ -3519,7 +3517,7 @@ body {
 
 #span-form, #categories-form { display: flex; flex-direction: column; gap: 14px; }
 .year-check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; cursor: pointer; }
-.year-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.year-check input { width: 18px; height: 18px; }
 .year-delete { margin-right: auto; color: var(--war-text); }
 #year-categories-list { display: flex; flex-direction: column; gap: 8px; }
 .year-category-row { display: flex; align-items: center; gap: 8px; }
@@ -3601,10 +3599,10 @@ body {
     height: calc(56px + var(--inset-top));
     padding-top: var(--inset-top);
 }
-.main-header.signature { height: calc(236px + var(--inset-top)); }
+.main-header.signature:not(.compact) { height: auto !important; min-height: calc(236px + var(--inset-top)); }
 .main-header.signature.compact { height: calc(56px + var(--inset-top)); }
 @media (max-height: 700px) {
-    .main-header.signature:not(.compact) { height: calc(172px + var(--inset-top)); }
+    .main-header.signature:not(.compact) { min-height: calc(172px + var(--inset-top)); }
 }
 
 .sidebar {
@@ -3631,15 +3629,11 @@ body {
         padding: var(--inset-top) 16px 0 !important;
     }
     .main-header.signature {
-        height: calc(236px + var(--inset-top)) !important;
         padding: var(--inset-top) 16px 0 !important;
     }
     .main-header.signature.compact {
         height: calc(64px + var(--inset-top)) !important;
     }
-}
-@media (max-width: 576px) and (max-height: 700px) {
-    .main-header.signature:not(.compact) { height: calc(172px + var(--inset-top)) !important; }
 }
 
 #btn-from-template { align-self: flex-start; }
@@ -3888,10 +3882,14 @@ body {
 .wl-limits select { width: auto; min-height: 44px; padding: 4px 8px; }
 .wl-chart { flex-shrink: 0; overflow-x: auto; padding: 12px 8px 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); }
 .wl-bars { display: grid; grid-template-columns: repeat(14, minmax(46px, 1fr)); gap: 4px; }
+/* As wide as the hours over a bar. Of all lengths, only `lh` follows Android's text size. */
+@supports (width: 1lh) {
+    .wl-bars { font-size: 12px; line-height: 1.5; grid-template-columns: repeat(14, minmax(max(46px, 2.5lh), 1fr)); }
+}
 .wl-day { display: flex; flex-direction: column; min-width: 0; padding: 0 0 6px; font: inherit; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: var(--border-radius-md); cursor: pointer; }
 .wl-day:hover { background: var(--bg-card-hover); }
 .wl-day[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.wl-flag { height: 16px; font-size: 12px; font-weight: 700; color: var(--war-text); }
+.wl-flag { height: 16px; height: max(16px, 1lh); line-height: 1.3; font-size: 12px; font-weight: 700; color: var(--war-text); }
 .wl-plot { display: flex; flex-direction: column; height: 180px; padding: 0 5px; }
 .wl-hours { min-height: 17px; margin: 0 -7px; white-space: nowrap; font-size: 12px; color: var(--text-secondary); }
 .wl-stack { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: flex-end; }
@@ -4080,3 +4078,53 @@ body:has(:is(.app-container, .ai-chat-panel) :is(textarea, input:not([type="chec
         min-height: 44px;
     }
 }
+
+/* ================= LITTLE ROOM ================= */
+/* Large text (markTextSize): what was beside the title goes up into the bar over it. */
+.big-text .signature:not(.compact) .day-planned:not(:empty, [hidden]) { grid-area: 1 / 2; }
+.big-text .nav-item i { flex-shrink: 0; width: auto; min-width: 20px; }
+.big-text .sidebar-actions { flex-wrap: wrap; }
+
+@media (max-width: 576px) {
+    /* Until it is set the battery is one line too: its name and the slider */
+    .battery.unset { padding-block: 2px; }
+    .battery.unset #battery-words { display: none; }
+    .wl-limits > span { flex-basis: 100%; }
+    .wl-limits { row-gap: 4px; }
+    .backups-card .card-header-row { flex-wrap: wrap; gap: 12px; }
+    .backups-card .card-header-row > div { flex: 1 1 260px; }
+}
+
+/* On a phone the assistant is the whole screen. assistant.js covers the page with the same query. */
+@media (max-width: 576px), (max-height: 500px) and (pointer: coarse) {
+    .ai-chat-panel {
+        inset: 0;
+        width: auto;
+        height: auto;
+        max-height: none;
+        padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+        border: 0;
+        border-radius: 0;
+        z-index: 91; /* under the toast */
+    }
+    .ai-chat-header { padding: 8px 8px 8px 16px; }
+}
+
+/* A low window, as with the keyboard up on a phone on its side: a form scrolls as a whole, so
+   that its heading and its buttons do not take the room of the field being typed in. */
+@media (max-height: 500px) {
+    .modal-card { display: block; max-height: 100dvh; overflow-y: auto; }
+    .modal-card form { padding: 12px 24px 24px; overflow: visible; }
+    .modal-header { padding: 6px 24px; }
+    .modal-footer { bottom: 0; } /* the card has no padding to cancel */
+}
+@media (max-height: 400px) {
+    .modal-card .modal-footer { position: static; }
+}
+@media (max-height: 260px) {
+    .ai-chat-header { display: none; } /* Back closes it, or the keyboard first */
+}
+
+/* ================= SETTINGS ================= */
+input[type="checkbox"] { accent-color: var(--accent); }
+.app-install-card[hidden] { display: none; }

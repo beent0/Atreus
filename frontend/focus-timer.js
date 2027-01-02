@@ -94,7 +94,9 @@ function drawFocusTimer() {
     const bar = document.getElementById('focus-timer');
     const held = bar.contains(document.activeElement) ? document.activeElement : null;
     const place = placeOf(held);
+    const wasHidden = bar.hidden;
     paintFocusTimer(bar);
+    if (bar.hidden !== wasHidden) foldHeader();
     if (!held || !(bar.hidden || held.hidden || held.disabled)) return;
     if (bar.hidden) focusPlace(place); // the view's title
     else document.getElementById('focus-more').focus();

@@ -91,6 +91,12 @@ def share(page, server):
     page.evaluate("switchView('inbox')")
 
 
+def reopen_inbox(page):
+    """Android opens the app on Today, where a task with no date is not."""
+    page.evaluate("history.replaceState(null, '', '#/inbox')")
+    page.reload()
+
+
 def round_now(page):
     page.evaluate("syncing?.then(() => 0).then(() => syncWithServer()) ?? syncWithServer()")
 
@@ -210,6 +216,7 @@ def test_a_server_with_a_password_is_signed_in_to_without_being_in_the_way(locke
 def test_an_app_that_had_its_tasks_on_the_server_gets_them_on_the_phone(app, server):
     page = app(server.url)
     page.wait_for_function("typeof SERVER_URL !== 'undefined' && SERVER_URL === ON_DEVICE && state.fetchedAt && !state.offline")
+    page.evaluate("switchView('inbox')")
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     assert "Water the plants" in phone_note(app)
     page.route("**/api/**", lambda route: route.abort())
@@ -222,7 +229,7 @@ def test_an_app_that_had_its_tasks_on_the_server_gets_them_on_the_phone(app, ser
 def test_what_waited_to_be_sent_before_the_update_goes_first(app, server):
     page = app(server.url + "/")  # normalised on the way in
     page.route("**/api/copies**", lambda route: route.fulfill(status=404, body="{}"))
-    page.reload()
+    reopen_inbox(page)
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.wait_for_function("readCopy(SERVER_URL).then(copy => Boolean(copy?.takes?.includes('add')))")
     page.route("**/api/**", lambda route: route.abort())
@@ -245,7 +252,7 @@ def test_an_older_server_goes_on_as_before_and_settings_say_what_it_needs(app, s
     page = app(server.url)
     page.route("**/api/copies**", lambda route: route.fulfill(status=404, body="{}"))
     page.evaluate("localStorage.setItem('atreus_server_url', location.origin); localStorage.removeItem('atreus_sync_server')")
-    page.reload()
+    reopen_inbox(page)
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.evaluate("switchView('settings')")
     expect(page.locator("#server-sync-status")).to_contain_text("needs an update")
