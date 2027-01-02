@@ -389,10 +389,12 @@ def create_project(project_name: str) -> bool:
 
 @one_writer
 def delete_project(project_name: str) -> bool:
-    """Deletes a project file."""
+    """Deletes a project file. What was in it can be brought back for a while."""
+    from backend import deleted  # which reads the notes with this module
     filepath = project_file(project_name)
     
     if os.path.exists(filepath):
+        deleted.keep_of_note(filepath, None)
         os.remove(filepath)
         return True
     return False
@@ -668,7 +670,8 @@ def duplicate_task(project: str, task_id: str):
 
 @one_writer
 def delete_task(project: str, task_id: str) -> bool:
-    """Completely deletes a task and its comments/subtasks from a project."""
+    """Deletes a task and its comments/subtasks from a project. They can be brought back for a while."""
+    from backend import deleted  # which reads the notes with this module
     task_id = own_id(task_id, project)
     filepath = project_file(project)
     if not os.path.exists(filepath):
@@ -677,6 +680,7 @@ def delete_task(project: str, task_id: str) -> bool:
     if not note.block(task_id):
         return False
     note.take(task_id)
+    deleted.keep_of_note(filepath, note)
     write_note(filepath, note)
     return True
 
@@ -710,15 +714,17 @@ def rename_section(project_name: str, old_name: str, new_name: str) -> bool:
 def delete_section(project_name: str, section_name: str) -> bool:
     """Deletes a section from the project file: its heading, the text under it and its tasks.
     Text under a later heading of the same name stays, and so does that heading."""
-    return _change_note(project_file(project_name), lambda note: note.delete_section(section_name))
+    from backend import deleted  # which reads the notes with this module
+    return _change_note(project_file(project_name), lambda note: note.delete_section(section_name), deleted.keep_of_note)
 
-def _change_note(filepath: str, change) -> bool:
+def _change_note(filepath: str, change, before_writing=lambda filepath, note: None) -> bool:
     """Reads a note, and writes it back if `change` says that it changed it."""
     if not os.path.exists(filepath):
         return False
     note = read_note(filepath)
     if not change(note):
         return False
+    before_writing(filepath, note)
     write_note(filepath, note)
     return True
 

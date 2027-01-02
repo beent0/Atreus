@@ -17,7 +17,8 @@ sources:
 - A shortcut is read only when it stands alone: a space or the start of the title before it, and after it a space, the end, or punctuation (`.,;:!?)`) followed by one of those. Punctuation that joined only words that were read goes with them (`Dentist tomorrow, 9am` is "Dentist"; `tidyTitle`). `Monday.com`, `p1.5`, `today-view` and `Monday's` are left alone.
 - Text in quotes (`"…"`, `“…”`, `„…“`, `«…»`) is never read, whatever follows the closing quote, and keeps its quotes. An opening quote follows a space, `(` or the start, so an inch mark does not open one.
 - A backslash before a word (`\today`) keeps it as text. `unescapeQuickAdd` drops the backslash when a new task is saved, only where quick add would have read what follows. Other backslashes (`\int`, `\1`) and any inside quotes stay.
-- Names are not guessed: `USA Today` is read as today and `John 3:16` as 03:16. The preview shows it, and quotes undo it.
+- Names are not guessed: `USA Today` is read as today and `John 3:16` as 03:16. The preview shows it, and a tap on the word or quotes undo it.
+- A tap on a coloured word of the title leaves it as text (`leaveTappedWord`) and takes back what it had set. `quickAddPlain` holds the places of such words, moved along as the rest of the title is edited (`movePlainWords`); a word that is changed itself is read again. A `#word` is put in quotes instead, as the note would read it as a label. The next new task starts without any.
 
 ## Chips
 

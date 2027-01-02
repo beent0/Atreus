@@ -13,4 +13,4 @@ What is compared is the notes themselves. The phone remembers the text of each n
 
 ## Consequences
 
-Deletes are only believed between copies that have met: a new, emptied or restored side is joined instead, so a restore brings back what it can but undoes no later work. Many deletes at once are asked about. In a conflict the phone wins, where the queue of 0004 lets the note win; that queue stays for browsers, and for an app whose server is too old for this. Nothing is shared while the app is closed.
+Deletes are only believed between copies that have met: a new, emptied or restored side is joined instead, so a restore brings back what it can but undoes no later work. Many deletes at once are asked about. In a conflict the phone wins, where the queue of 0004 lets the note win; that queue stays for browsers, and for an app whose server is too old for this. After the app is closed, an Android job sends what is left; it asks the server for nothing when nothing changed here. What is deleted is kept on both sides for 30 days, as a delete is shared like any other change.

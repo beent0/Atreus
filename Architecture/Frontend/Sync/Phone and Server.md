@@ -7,6 +7,8 @@ sources:
   - backend/merge_notes.py
   - backend/routes/phone_sync.py
   - backend/routes/copies.py
+  - backend/away_sync.py
+  - scripts/ShareJob.java
   - frontend/server-sync.js
 ---
 
@@ -27,7 +29,20 @@ sequenceDiagram
     P->>F: sent: both agree on it
 ```
 
-A round runs at the start, 1.5 s after each change, every 30 s while the app is on screen, when the network comes back, and when the server's WebSocket says that something changed. It repeats until both have the same. Nothing runs while the app is closed.
+A round runs at the start, 1.5 s after each change, every 30 s while the app is on screen, when the network comes back, and when the server's WebSocket says that something changed. It repeats until both have the same.
+
+## After the app is closed
+Every change on the phone also plans an Android job (`ShareJob.soon`), a minute after the last one, for when there is a network. It runs the same rounds without a page (`away_sync.share`) and mostly finds that the app was done: one small request. With no change there is no job, so the phone does not ask for what others changed on the server; that comes when the app is opened.
+
+| The round ends | Then |
+| --- | --- |
+| Both have the same | Done |
+| No answer, 5xx, a redirect, or a page that is no answer (a hotel's sign-in) | Again after 10 minutes, then twice as long each time, up to 5 hours |
+| A sign-in, an older server, many deletes, or two that have never met | Nothing until the app is opened, which then says so |
+
+A conflict is stored and shown at the next opening. Android decides the exact moment, and stops jobs for an app that the user force-stopped until it is opened. The page gives the plugin the address and the sign-in token (`shareWhileClosed`), kept in the app's private preferences and out of Android's backups ([[Android#Backup]]); signing out or removing the address takes them back. The token is never sent on to another address.
+
+The job and the page may be in a round at the same time. `join` names each round, and `sent` only counts for the last one; otherwise the page could confirm notes that the job had failed to send.
 
 ## A copy
 `note_copies.read_copy`: every note of the vault (archive, [[Year Note]], [[Logbook Note]]), the templates under `.templates/`, and the settings that are the user's rather than the machine's (`SETTINGS`, with the saved filters). Not copied: the vault folder, the Ollama address, sessions, the activity list, the backups and files that are not notes. A note that is not UTF-8 text is left alone on both sides.
@@ -56,6 +71,7 @@ The result is read back before it is used. If a task would not be where it belon
 - A send names the checksum of each note it replaces. If one is another by now, the server writes nothing (409) and the round starts over. A send that arrives twice changes nothing.
 - Writes to several notes are noted down first (`copy_unfinished`) and finished at the next start (`finish_writing`); moving and archiving a task use the same.
 - More than 10 tasks deleted at once, or 3 that are over a fifth, or all, is asked about first: keep them, or delete them on the other side too.
+- What one side deletes is kept on the other for 30 days, and can be brought back there ([[Deleted Tasks]]).
 - Before a first joining, both sides make a `pre_sync_` backup, and the server one on each day that a phone changes it ([[Backups and Templates]]).
 - Restoring a backup on either side makes the two strangers, so the restore is not taken for deletes.
 

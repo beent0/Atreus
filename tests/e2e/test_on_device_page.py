@@ -17,6 +17,7 @@ PLUGINS = """window.Capacitor = {Plugins: {OnDevice: {
     request: async call => JSON.parse(await window.phoneRequest(call.method, call.path, call.body)),
     saveBackup: async ({filename}) => { window.savedCopy = filename; return {saved: true}; },
     openBackup: async () => ({filename: await window.phoneOpens()}),
+    shareWhileClosed: async server => { (window.told ||= []).push(server); },
 }}}"""
 
 
@@ -88,6 +89,12 @@ def share(page, server):
     page.locator("#btn-save-settings").click()
     expect(page.locator("#server-sync-status")).to_contain_text("on this phone and on your server")
     page.evaluate("switchView('inbox')")
+
+
+def reopen_inbox(page):
+    """Android opens the app on Today, where a task with no date is not."""
+    page.evaluate("history.replaceState(null, '', '#/inbox')")
+    page.reload()
 
 
 def round_now(page):
@@ -198,8 +205,9 @@ def test_a_server_with_a_password_is_signed_in_to_without_being_in_the_way(locke
     on_phone.locator("#sign-in-form button[type=submit]").click()
     expect(on_phone.get_by_text("Water the plants").first).to_be_visible()
     expect(on_phone.locator("#server-sync")).to_be_hidden()
+    on_phone.evaluate("switchView('settings')")  # the phone has the server's tasks before the server has its own
+    expect(on_phone.locator("#server-sync-status")).to_contain_text("on this phone and on your server")
     assert "Buy wax" in server_note(server) and "Sharpen the skis" in server_note(server)
-    on_phone.evaluate("switchView('settings')")
     on_phone.locator("#btn-sign-out").click()
     expect(row).to_contain_text("asks you to sign in")
     on_phone.evaluate("switchView('inbox')")
@@ -209,6 +217,7 @@ def test_a_server_with_a_password_is_signed_in_to_without_being_in_the_way(locke
 def test_an_app_that_had_its_tasks_on_the_server_gets_them_on_the_phone(app, server):
     page = app(server.url)
     page.wait_for_function("typeof SERVER_URL !== 'undefined' && SERVER_URL === ON_DEVICE && state.fetchedAt && !state.offline")
+    page.evaluate("switchView('inbox')")
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     assert "Water the plants" in phone_note(app)
     page.route("**/api/**", lambda route: route.abort())
@@ -221,7 +230,7 @@ def test_an_app_that_had_its_tasks_on_the_server_gets_them_on_the_phone(app, ser
 def test_what_waited_to_be_sent_before_the_update_goes_first(app, server):
     page = app(server.url + "/")  # normalised on the way in
     page.route("**/api/copies**", lambda route: route.fulfill(status=404, body="{}"))
-    page.reload()
+    reopen_inbox(page)
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.wait_for_function("readCopy(SERVER_URL).then(copy => Boolean(copy?.takes?.includes('add')))")
     page.route("**/api/**", lambda route: route.abort())
@@ -244,7 +253,7 @@ def test_an_older_server_goes_on_as_before_and_settings_say_what_it_needs(app, s
     page = app(server.url)
     page.route("**/api/copies**", lambda route: route.fulfill(status=404, body="{}"))
     page.evaluate("localStorage.setItem('atreus_server_url', location.origin); localStorage.removeItem('atreus_sync_server')")
-    page.reload()
+    reopen_inbox(page)
     expect(page.get_by_text("Water the plants").first).to_be_visible()
     page.evaluate("switchView('settings')")
     expect(page.locator("#server-sync-status")).to_contain_text("needs an update")
@@ -303,3 +312,30 @@ def test_no_obsidian_is_named_on_the_phone(on_phone):
     on_phone.evaluate("showSyncBanner()")
     expect(on_phone.locator("#sync-banner")).to_contain_text("Updating your tasks")
     expect(on_phone.locator("#sync-status")).to_have_text("Updating your tasks")
+
+
+def test_the_phone_is_told_which_server_gets_the_changes_after_the_app_is_closed(app, on_phone, server):
+    assert on_phone.evaluate("told") == [{"address": "", "token": ""}]
+    share(on_phone, server)
+    assert on_phone.evaluate("told.at(-1)") == {"address": server.url, "token": ""}
+    on_phone.evaluate("localStorage.setItem(TOKEN_KEY, 'new'); syncWithServer()")
+    on_phone.wait_for_function("told.at(-1).token === 'new'")
+    count = on_phone.evaluate("told.length")
+    round_now(on_phone)
+    assert on_phone.evaluate("told.length") == count
+    on_phone.evaluate("shareWith('')")
+    on_phone.wait_for_function("told.at(-1).address === ''")
+    assert on_phone.evaluate("told.at(-1).token") == ""
+
+
+def test_a_conflict_found_while_the_app_was_closed_is_asked_about_on_return(app, on_phone, server):
+    share(on_phone, server)
+    conflict = {"number": 1, "kind": "task", "id": "x1", "path": "Inbox.md", "title": "Wax",
+                "fields": [{"field": "title", "mine": {"title": "Wax"}, "theirs": {"title": "Ski wax"}}]}
+    on_phone.evaluate("""conflict => {
+        const ask = deviceFetch;
+        deviceFetch = (input, options) => String(input).endsWith('/phone-sync/conflicts')
+            ? Promise.resolve(new Response(JSON.stringify([conflict]))) : ask(input, options);
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""", conflict)
+    expect(on_phone.locator("#server-sync")).to_contain_text("was changed in both places")

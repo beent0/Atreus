@@ -218,6 +218,7 @@ async function endSession() {
             + 'The server will keep the session open for up to 90 days.')) return;
     }
     localStorage.removeItem(TOKEN_KEY);
+    shareWhileClosed();
     if (isOnDevice()) return location.reload(); // the tasks are this phone's
     writeFocusTimer(null); // it names a task
     forgetLogbookDrafts();

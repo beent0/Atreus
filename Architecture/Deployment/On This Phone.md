@@ -6,6 +6,7 @@ sources:
   - backend/paths.py
   - frontend/on-device.js
   - scripts/OnDevicePlugin.java
+  - scripts/ShareJob.java
   - scripts/android_on_device.py
   - scripts/android_wheels.py
   - .github/workflows/android.yml
@@ -37,7 +38,7 @@ An app with no server address keeps its tasks here from its first start, and ask
 All of it is in `files/atreus` of the app's private storage. **Uninstalling the app deletes it**, backups included, and Android does not back it up ([[Android#Backup]]). Backups has "Save a copy" and "Open a backup file" for that, through Android's file picker. An opened file is listed as `opened_backup_…`, which is never rotated away, and restoring it is asked about at once, unless Android ended the app meanwhile: then it is only in the list. A file that is no zip with notes is refused.
 
 ## Build
-`scripts/android_on_device.py` adds Chaquopy (Python 3.13) to the generated project, with the packages and versions of `backend/requirements.txt`, and copies `backend/` and the plugin in. The build machine needs Python 3.13 too. The app then runs on `arm64-v8a` and `x86_64` only.
+`scripts/android_on_device.py` adds Chaquopy (Python 3.13) to the generated project, with the packages and versions of `backend/requirements.txt`, and copies `backend/`, the plugin and `ShareJob.java` in. It declares that job in the manifest, with the permissions to see the network and to go on after a restart of the phone ([[Phone and Server#After the app is closed]]). The build machine needs Python 3.13 too. The app then runs on `arm64-v8a` and `x86_64` only.
 
 `pydantic-core` is compiled code, and PyPI has no Android build. `scripts/android_wheels.py` builds the version that the pinned pydantic asks for, with Rust and the Android NDK, into `build/android-wheels`; GitHub caches it within a pull request, and a release builds it anew. A new pydantic version is built by itself.
 

@@ -13,10 +13,11 @@ round that is cut off anywhere loses nothing, and the next one starts over.
 """
 import json
 import os
+import secrets
 from contextlib import closing
 from typing import Any, Dict, List, Optional
 
-from backend import merge_notes, note_copies
+from backend import deleted, merge_notes, note_copies
 from backend.activity_db import get_db, get_setting, set_setting
 from backend.note import Note, prefix_of, task_line
 from backend.note_copies import CannotCopy, digest
@@ -24,6 +25,7 @@ from backend.vault_parser import one_writer
 
 STATE = "phone_sync"  # {vault, revision, settings} of the last agreement
 CONFLICTS = "phone_sync_conflicts"
+ROUND = "phone_sync_round"  # which round `sent_notes` is of
 
 
 def _tables():
@@ -149,17 +151,21 @@ def join(server: Dict[str, Any], fetched: Dict[str, str], answer: str = None) ->
     changes.update({name: text for name, text in notes.items() if here.get(name) != text})
     if changes and first and here:
         _back_up()
+    if changes:
+        deleted.keep(here, {**here, **changes})
     note_copies.note_writing(changes, here, {
         "agreed": {name: theirs.get(name) for name in ({*theirs, *_rows("agreed_notes")} if first else differing)},
         "settings": {name: value for name, value in settings.items() if value}, "conflicts": conflicts,
         "state": {"vault": server["vault"], "revision": server["revision"], "settings": server["settings"]}})
     finish()
     outgoing = {name: notes.get(name) for name in {*apart, *notes} if notes.get(name) != theirs.get(name)}
+    this_round = secrets.token_hex(8)
     with closing(_tables()) as db, db:
+        _put(db, ROUND, this_round)
         db.execute("DELETE FROM sent_notes")
         db.executemany("INSERT INTO sent_notes (name, text) VALUES (?, ?)", list(outgoing.items()))
     return {"changed": bool(changes) or settings != note_copies.SETTINGS and settings != settings_then,
-            "conflicts": conflicts, "send": {
+            "conflicts": conflicts, "round": this_round, "send": {
                 "vault": server["vault"], "first": first,
                 "notes": {name: {"was": digest(theirs[name]) if name in theirs else None, "text": text}
                           for name, text in outgoing.items()},
@@ -174,8 +180,12 @@ def _back_up() -> None:
 
 
 @one_writer
-def sent(known: Dict[str, Any], settings: Dict[str, str]) -> None:
-    """The server took what `join` gave: `known` is its answer."""
+def sent(known: Dict[str, Any], settings: Dict[str, str], of_round: str) -> None:
+    """The server took what `join` gave in `of_round`: `known` is its answer. The page and the
+    work done while the app is closed may each be in a round: if another has begun, this one
+    says nothing of what that sends, and the next finds out what arrived."""
+    if of_round != _stored(ROUND, ""):
+        return
     state = _stored(STATE, {})
     with closing(_tables()) as db, db:
         _agree(db, {row["name"]: row["text"] for row in db.execute("SELECT name, text FROM sent_notes")})

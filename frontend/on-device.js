@@ -89,8 +89,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-open-backup').hidden = !isOnDevice();
     document.getElementById('btn-open-backup').onclick = openBackupFile;
     document.getElementById('backups-on-phone').hidden = !isOnDevice();
-    if (!isOnDevice()) return;
+    document.querySelector('.app-install-card').hidden = Boolean(onDevicePlugin()); // it is installed
     setTimeout(() => {
-        if (!appliedSync && !state.offline) document.getElementById('offline-bar').textContent = 'Starting…';
+        if (!appliedSync && !state.offline) document.getElementById('offline-bar').textContent = isOnDevice() ? 'Starting…' : 'Loading your tasks…';
     }, STARTING_MS);
 });
