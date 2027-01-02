@@ -516,6 +516,7 @@ function setupEventListeners() {
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
     titleInput.onscroll = followTitleScroll;
+    titleInput.onclick = leaveTappedWord;
     for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
         // The title keeps the focus, so the keyboard stays up and nothing is read early
         chip.onpointerdown = (e) => e.preventDefault();

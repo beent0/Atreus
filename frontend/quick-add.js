@@ -174,7 +174,8 @@ function totalDuration(tasks) {
 
 // `keep` names the fields not to read: their words stay in the title. `words`, when given, is
 // filled with where each word that was read stands in `text`, and its kind (quickAddWords).
-function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words = []) {
+// `plain` holds the places, `{start, end}`, of words to leave as text.
+function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words = [], plain = []) {
     let title = text;
     let priority = null;
     let due_date = null;
@@ -185,10 +186,14 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words =
 
     // Hidden text is put back untouched at the end. Like what is taken, it keeps its length.
     const hidden = [];
-    title = title.replace(QUOTED_TEXT, (match) => {
-        hidden.push(match);
-        return '\u0000'.repeat(match.length);
-    });
+    const quotes = [...text.matchAll(QUOTED_TEXT)].map(match => ({ start: match.index, end: match.index + match[0].length }));
+    let after = 0;
+    for (const { start, end } of [...quotes, ...plain].sort((a, b) => a.start - b.start)) {
+        if (start < after) continue; // inside the quotes before it
+        hidden.push(text.slice(start, end));
+        title = title.slice(0, start) + '\u0000'.repeat(end - start) + title.slice(end);
+        after = end;
+    }
 
     // Around what was taken before, as in "next p1 week", there are two words to show
     const found = (kind, at, length) => {
@@ -303,12 +308,25 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words =
 
 // The words of a title that quick add reads, in order, for the form to colour while typing:
 // where each starts and ends, and its kind. A priority's has the number in it, as `priority-1`.
-function quickAddWords(title, keep = new Set(), project = null) {
+function quickAddWords(title, keep = new Set(), project = null, plain = []) {
     const words = [];
-    const { priority } = parseNaturalLanguageTask(title, keep, project, words);
+    const { priority } = parseNaturalLanguageTask(title, keep, project, words, plain);
     return words
         .map(word => word.kind === 'priority' ? { ...word, kind: `priority-${priority}` } : word)
         .sort((a, b) => a.start - b.start);
+}
+
+// Where the `plain` words of `before` are in `after`, the same title once edited. One that was
+// edited itself is a new word, and is read again.
+function movePlainWords(plain, before, after) {
+    const most = Math.min(before.length, after.length);
+    let same = 0; // at the start
+    while (same < most && before[same] === after[same]) same++;
+    let tail = 0; // at the end
+    while (tail < most - same && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+    const by = after.length - before.length;
+    return plain.flatMap(({ start, end }) => end <= same ? { start, end }
+        : start >= before.length - tail ? { start: start + by, end: end + by } : []);
 }
 
 // Whether a title has more than spaces and punctuation left once its shortcuts are read.
@@ -316,8 +334,8 @@ const hasWords = (title) => /[^\s.,;:!?)]/.test(title);
 
 // The add form's values with the title's shortcuts read into them, or null when
 // nothing would be left of the title. Only what the text names is overwritten.
-function applyQuickAdd(form, keep = new Set()) {
-    const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
+function applyQuickAdd(form, keep = new Set(), plain = []) {
+    const parsed = parseNaturalLanguageTask(form.title, keep, form.project, [], plain);
     if (!hasWords(parsed.title)) return null;
     const result = { ...form, title: parsed.title };
     for (const field of ['priority', 'due_date', 'due_time', 'is_deadline', 'deadline_date', 'recurring', 'duration', 'project', 'section']) {
@@ -336,10 +354,10 @@ function applyQuickAdd(form, keep = new Set()) {
 }
 
 // What quick add would read from the title, as the lines shown under the field.
-function quickAddPreview(form, keep = new Set()) {
-    const result = applyQuickAdd(form, keep);
+function quickAddPreview(form, keep = new Set(), plain = []) {
+    const result = applyQuickAdd(form, keep, plain);
     if (!result) return [];
-    const parsed = parseNaturalLanguageTask(form.title, keep, form.project);
+    const parsed = parseNaturalLanguageTask(form.title, keep, form.project, [], plain);
     const day = (iso) => formatDateLong(iso) + (iso.slice(0, 4) === getTodayISO().slice(0, 4) ? '' : ` ${iso.slice(0, 4)}`);
     const date = parsed.due_date || (result.due_date !== form.due_date && result.due_date);
     return [
