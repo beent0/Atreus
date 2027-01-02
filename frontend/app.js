@@ -1,4 +1,6 @@
 // ================= APPLICATION STATE =================
+const WEEK_START_KEY = 'atreus_week_start'; // the calendar's first day, for a start without the server
+
 const state = {
     tasks: [],
     projects: [],
@@ -7,7 +9,8 @@ const state = {
     settings: {
         obsidian_vault_path: '',
         ollama_url: 'http://localhost:11434',
-        ollama_model: 'llama3'
+        ollama_model: 'llama3',
+        week_start: localStorage.getItem(WEEK_START_KEY) || undefined
     },
     settingsLoaded: false, // until then `settings` are only defaults
     stats: null,
@@ -61,6 +64,8 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
+    markTextSize();
+    window.addEventListener('resize', markTextSize);
     hideAddButtonOnScroll();
     // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
@@ -68,6 +73,7 @@ async function initApp() {
     if (history.state?.overlay) leaveOverlayEntry();
     takeSharedAddress();
     setupWebSocket();
+    showStart();
     // Auto-refresh when tab/window gains focus or becomes visible
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
@@ -86,9 +92,23 @@ async function initApp() {
     await syncAllData();
     renderSidebar();
     // With no projects loaded there is no list to check the address against, so it is kept.
-    const route = parseRoute(location.hash, state.projects.length ? state.projects : null);
+    const route = parseRoute(startHash(), state.projects.length ? state.projects : null);
     // A view opened during the wait stays, with what was typed in it.
     if (!lastVisit) switchView(route.view, route.project, { history: 'replace' });
+}
+
+// Android starts the app with no view in its address. What is due now is the first thing to see.
+const startHash = () => location.hash || (onDevicePlugin() ? '#/today' : '');
+
+// The view that is about to open, by name, while its tasks are being read.
+function showStart() {
+    const { view, project } = parseRoute(startHash(), null);
+    if (project) { // only its name is known yet
+        document.getElementById('current-view-title').textContent = project;
+        return;
+    }
+    state.activeView = view;
+    renderHeader();
 }
 
 let wsReconnectTimeout = null;
@@ -398,6 +418,7 @@ async function readSettings() {
         if (!res.ok) return;
         state.settings = await res.json();
         state.settingsLoaded = true;
+        if (state.settings.week_start) localStorage.setItem(WEEK_START_KEY, state.settings.week_start);
         showAssistantButtons();
         if (state.activeView === 'settings') populateServerSettings();
     } catch (err) {
@@ -516,6 +537,7 @@ function setupEventListeners() {
     titleInput.onblur = quickAddIntoForm;
     titleInput.oninput = updateQuickAddPreview;
     titleInput.onscroll = followTitleScroll;
+    titleInput.onclick = leaveTappedWord;
     for (const chip of document.querySelectorAll('#task-quick-add-chips button')) {
         // The title keeps the focus, so the keyboard stays up and nothing is read early
         chip.onpointerdown = (e) => e.preventDefault();

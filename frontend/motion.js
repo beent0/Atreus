@@ -44,13 +44,14 @@ function fadeRise(element, options, by = 10) {
 // ----------------- Views -----------------
 const ARRIVING = '.task-item, .timeline-day-header, .section-block-title, .matrix-quadrant, .card, .year-feat-group';
 
-// The gold ridge is drawn from left to right, and what is on screen settles under it.
-function enterView(panel) {
+// The gold ridge is drawn from left to right, and what is on screen settles under it. The title
+// of the first view may be there already (showStart).
+function enterView(panel, { titled = false } = {}) {
     document.querySelectorAll('.row-leaving').forEach(copy => copy.remove());
     if (!motionOn()) return;
     play(document.querySelector('.header-ridge path:last-child'),
         [{ clipPath: 'inset(-20px 100% -20px -5%)' }, { clipPath: 'inset(-20px -5% -20px -5%)' }], { duration: 700 });
-    play(document.getElementById('current-view-title'),
+    if (!titled) play(document.getElementById('current-view-title'),
         [{ opacity: 0, transform: 'translateX(-12px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
     play(panel, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
     [...panel.querySelectorAll(ARRIVING)].filter(onScreen).slice(0, 14)

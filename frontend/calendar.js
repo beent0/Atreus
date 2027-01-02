@@ -27,11 +27,11 @@ function renderCalendar() {
     const headerEl = document.querySelector('.calendar-grid-header');
     const isMondayStart = (state.settings && state.settings.week_start) === 'monday';
     if (headerEl) {
-        if (isMondayStart) {
-            headerEl.innerHTML = '<div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>';
-        } else {
-            headerEl.innerHTML = '<div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>';
-        }
+        const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        names.splice(isMondayStart ? 6 : 0, 0, 'Sun');
+        // Large text has room for one letter of each
+        const shown = name => document.body.classList.contains('big-text') ? name[0] : name;
+        headerEl.replaceChildren(...names.map(name => buildElement('div', '', shown(name))));
     }
     
     const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -82,19 +82,22 @@ function renderCalendar() {
         dayButton.setAttribute('aria-label', `${date}, ${dayTasks.length || 'no'} ${dayTasks.length === 1 ? 'task' : 'tasks'}`);
         if (isPhone()) dayButton.setAttribute('aria-pressed', String(dateStr === calendarSelectedDate));
         
+        // Side by side, so that both fit under the number on a phone
+        const marks = buildElement('div', 'cal-day-marks');
+        cell.appendChild(marks);
         if (dayTasks.length > 0) {
             const count = document.createElement('span');
             count.className = 'cal-day-count';
             count.textContent = dayTasks.length;
             count.setAttribute('aria-hidden', 'true'); // the day's button says it
-            cell.appendChild(count);
+            marks.appendChild(count);
         }
         if (state.tasks.some(t => !t.completed && deadlineDay(t) === dateStr)) {
             const mark = document.createElement('span');
             mark.className = 'cal-day-deadline';
             mark.setAttribute('role', 'img');
             mark.setAttribute('aria-label', 'Deadline');
-            cell.appendChild(mark);
+            marks.appendChild(mark);
         }
         
         const expanded = dateStr === calendarExpandedDate;

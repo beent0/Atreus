@@ -236,6 +236,40 @@ function writeTaskForm(form) {
 // A title that is a name, not shortcuts, until it is edited (an Oath's)
 let quickAddTitle = null;
 
+// The words of the title that were tapped to be left as text, and the title they are places in
+let quickAddPlain = { words: [], title: '' };
+
+function plainWords() {
+    const title = document.getElementById('task-input-title').value;
+    if (title !== quickAddPlain.title) {
+        quickAddPlain = { words: movePlainWords(quickAddPlain.words, quickAddPlain.title, title), title };
+    }
+    return quickAddPlain.words;
+}
+
+// A tap on a coloured word of the title leaves it as text. Changing the word has it read again.
+function leaveTappedWord({ clientX }) {
+    const input = document.getElementById('task-input-title');
+    if (input.selectionStart !== input.selectionEnd) return; // text was selected
+    const tapped = [...document.querySelectorAll('#task-title-words [data-kind]')].findIndex((box) => {
+        const { left, right } = box.getBoundingClientRect();
+        return clientX >= left && clientX <= right;
+    });
+    if (tapped < 0) return;
+    const { start, end } = quickAddWords(input.value, quickAddKept, formWithoutTitle().project, plainWords())[tapped];
+    const word = input.value.slice(start, end);
+    // The note itself reads a bare #word as a label, but not one in quotes
+    if (word.startsWith('#')) input.setRangeText(`"${word}"`, start, end, 'end');
+    else plainWords().push({ start, end });
+    // Its chip adds it anew, and does not take this one out
+    for (const [field, written] of chipWords) if (written === word) chipWords.delete(field);
+    if (quickAddFilled) {
+        quickAddFilled.title = null;
+        quickAddIntoForm(); // takes back what the word had set
+    }
+    updateQuickAddPreview();
+}
+
 // What the title has filled in: the title it was, what is left of it without its words, and the
 // fields' values before and after. The title stays as typed while the form is open.
 let quickAddFilled = null;
@@ -260,6 +294,7 @@ let quickAddOn = true;
 function setQuickAdd(on) {
     quickAddOn = on;
     quickAddFilled = null;
+    quickAddPlain = { words: [], title: '' };
     document.querySelector('.task-protip').hidden = !on;
     document.getElementById('task-quick-add-chips').hidden = !on;
     showQuickAddPreview([]); // what the last title said
@@ -273,12 +308,16 @@ const chipWords = new Map();
 
 function tapChip(input, { word, field }) {
     let title = input.value.trimEnd();
+    // One edit at a time, for the words left as text to keep their places
+    const write = (value) => { input.value = value; plainWords(); };
+    write(title);
     const earlier = chipWords.get(field);
     chipWords.delete(field);
     // A tag chip adds another tag; the others have one value each
     const taken = earlier && field !== 'labels' && ` ${title} `.lastIndexOf(` ${earlier} `);
     if (typeof taken === 'number' && taken >= 0) {
         title = `${title.slice(0, Math.max(taken - 1, 0))}${title.slice(taken + earlier.length)}`.trim();
+        write(title);
     }
     if (earlier !== word || field === 'labels') {
         title = `${title}${title ? ' ' : ''}${word}`;
@@ -286,7 +325,7 @@ function tapChip(input, { word, field }) {
         quickAddKept.delete(field); // a tap is the newer choice
     }
     // Typing goes on as a new word, except right after the @
-    input.value = title && !title.endsWith('@') ? `${title} ` : title;
+    write(title && !title.endsWith('@') ? `${title} ` : title);
 }
 
 // Drawn while typing only. Redrawing on blur would move the button being tapped.
@@ -302,7 +341,7 @@ function drawTitleWords() {
     const input = document.getElementById('task-input-title');
     const title = input.value;
     const words = quickAddOn && title !== quickAddTitle
-        ? quickAddWords(title, quickAddKept, formWithoutTitle().project) : [];
+        ? quickAddWords(title, quickAddKept, formWithoutTitle().project, plainWords()) : [];
     const parts = [];
     let end = 0;
     for (const word of words) {
@@ -327,7 +366,7 @@ function updateQuickAddPreview() {
     drawTitleWords();
     if (!quickAddOn) return showQuickAddPreview([]);
     const form = formWithoutTitle();
-    showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept));
+    showQuickAddPreview(form.title === quickAddTitle ? [] : quickAddPreview(form, quickAddKept, plainWords()));
 }
 
 // Reads a new task's title into the other fields, in place of what it filled in before.
@@ -337,7 +376,7 @@ function quickAddIntoForm() {
     const { title } = shown;
     if (title === quickAddTitle || title === quickAddFilled?.title) return;
     const form = formWithoutTitle();
-    const result = applyQuickAdd(form, quickAddKept);
+    const result = applyQuickAdd(form, quickAddKept, plainWords());
     const fields = {};
     for (const [field, before] of Object.entries(form)) {
         const after = typeof before === 'boolean' ? result?.[field] : String(result?.[field] ?? '');
@@ -356,19 +395,20 @@ function quickAddIntoForm() {
 function setByHand(field) {
     const input = document.getElementById('task-input-title');
     const form = formWithoutTitle();
-    const words = () => quickAddWords(input.value, quickAddKept, form.project);
-    const isRead = quickAddOn && input.value !== quickAddTitle && applyQuickAdd(form, quickAddKept);
+    const words = () => quickAddWords(input.value, quickAddKept, form.project, plainWords());
+    const isRead = quickAddOn && input.value !== quickAddTitle && applyQuickAdd(form, quickAddKept, plainWords());
     const before = isRead ? words() : [];
     quickAddKept.add(field);
     const left = isRead ? words() : [];
     const gone = before.filter(word => !left.some(({ start, end }) => start === word.start && end === word.end));
     if (!gone.length) return;
     const wasFilled = quickAddFilled?.title === input.value;
-    input.value = tidyTitle(gone.reduce((title, { start, end }) =>
-        title.slice(0, start) + TAKEN.repeat(end - start) + title.slice(end), input.value));
+    quickAddPlain = tidyAround(gone.reduce((title, { start, end }) =>
+        title.slice(0, start) + TAKEN.repeat(end - start) + title.slice(end), input.value), plainWords());
+    input.value = quickAddPlain.title;
     if (!wasFilled) return; // read when the title is left, or on Save
     // What else those words had set stays, as the day of a time typed alone
-    const result = applyQuickAdd(formWithoutTitle(), quickAddKept);
+    const result = applyQuickAdd(formWithoutTitle(), quickAddKept, plainWords());
     quickAddFilled.title = input.value;
     quickAddFilled.left = result.title;
     for (const [name, { before: old }] of Object.entries(quickAddFilled.fields)) {

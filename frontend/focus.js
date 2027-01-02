@@ -87,6 +87,14 @@ function showDialog(id, { modal = true, opener = placeOf(document.activeElement)
     dialog.querySelector('.btn-modal-close')?.focus({ preventScroll: true });
 }
 
+// For a dialog that is modal on some screens only, when the window changes under it.
+function setModal(id, modal) {
+    const open = openDialogs.find(d => d.id === id);
+    if (!open) return;
+    open.modal = modal;
+    coverPage();
+}
+
 // It fades out for a moment longer, so the focus must leave it now.
 function hideDialog(id) {
     const dialog = document.getElementById(id);
@@ -110,9 +118,10 @@ function coverPage() {
     const drawer = document.getElementById('app-sidebar').classList.contains('active');
     document.querySelector('.app-container').inert = modal;
     document.querySelector('.main-panel').inert = drawer;
-    for (const id of ['fab-add', 'ai-chat-toggle', 'ai-chat-panel', 'undo-toast-btn']) {
-        document.getElementById(id).inert = modal || drawer;
-    }
+    for (const id of ['fab-add', 'ai-chat-toggle']) document.getElementById(id).inert = modal || drawer;
+    // The assistant covers a phone's screen, but not itself nor the toast
+    const over = openDialogs.some(d => d.modal && d.id !== 'ai-chat-panel');
+    for (const id of ['ai-chat-panel', 'undo-toast-btn']) document.getElementById(id).inert = over || drawer;
 }
 
 // A held Enter presses once: the focus has moved on, and the next press would act on something else.
