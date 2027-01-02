@@ -7,8 +7,8 @@ from test_title_keeps_its_words import coloured, title, value
 
 
 def tap(page, word):
-    # The form may still be sliding open, and the word with it
-    page.evaluate("Promise.all(document.getElementById('task-modal').getAnimations({ subtree: true }).map(a => a.finished.catch(() => 0)))")
+    # Playwright scrolls the form to reach a chip, which can leave the title under the heading
+    title(page).scroll_into_view_if_needed()
     box = page.locator("#task-title-words [data-kind]", has_text=word).bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
