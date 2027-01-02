@@ -158,7 +158,7 @@ Cold neutrals, one warm light, one alarm.
 
 ## Layout
 
-A 236px sidebar, a drawer of up to 300px at 992px and below, one phone breakpoint at 576px. Phone headers are 64px and others 56px; every one has the aurora gradient and ends in a thin gold ridge. The Today header is 236px, 172px on screens 700px high or less, and folds to the compact height when a long list scrolls. Rows are at least 60px on a phone, with 44px touch targets.
+A 236px sidebar, a drawer of up to 300px at 992px and below, one phone breakpoint at 576px. Phone headers are 64px and others 56px; every one has the aurora gradient and ends in a thin gold ridge. The Today header is 236px, 172px on screens 700px high or less, and folds to the compact height when a long list scrolls, in a window 500px high or less, and on a phone while the focus timer runs. These heights are minimums: text may be twice as large on Android, so nothing that holds text has a fixed height. Rows are at least 60px on a phone, with 44px touch targets.
 
 ## Elevation & Depth
 
@@ -187,10 +187,13 @@ Priority 1 filled war red; 2 gold holding a smaller diamond; 3 snow crossed by a
 A floating surface with a strong rule, the task named in snow and a gold Undo button 44px high. Centred at the bottom, above the Add button on a phone and below the drawer and modals.
 
 ### Battery
-The slider at the top of Today is the battery: a 22px track with a field rule, filled gold up to the level, war red at 30% or less, and a rule-coloured fill until it is set. On a phone a battery that is set folds to one 44px line with its level and what is left; a press opens the slider. The percentage and a sentence always say the same. A snow bar is the handle, the touch area is 44px high, and the focus outline is on the track. Unlike a task row it sits on a surface, as it is a control and not part of the list.
+The slider at the top of Today is the battery: a 22px track with a field rule, filled gold up to the level, war red at 30% or less, and a rule-coloured fill until it is set. On a phone it is one line, its name and the slider, until it is set. A battery that is set folds to one 44px line with its level and what is left; a press opens the slider. The percentage and a sentence always say the same. A snow bar is the handle, the touch area is 44px high, and the focus outline is on the track. Unlike a task row it sits on a surface, as it is a control and not part of the list.
 
 ### Signature header
 Aurora gradient (#10263a to #1b4350 to ground), a gold mountain ridge (2.5px stroke), the date and "N of M done", and a rune band between two gold rules.
+
+### Assistant
+A floating panel on a wide screen, and the whole screen of a phone.
 
 ### Inputs and navigation
 Fields sit on the ground with a field rule, gold border and soft gold ring on focus. The selected navigation entry has a gold tint and gold text.

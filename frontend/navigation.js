@@ -276,7 +276,7 @@ async function switchView(viewName, project_name = null, { history: mode = 'push
     renderHeader();
     nameDocument();
     drawActiveView();
-    enterView(document.getElementById(targetPanelId));
+    enterView(document.getElementById(targetPanelId), { titled: visit === 1 && !project_name });
 }
 
 function renderHeader() {
@@ -327,7 +327,7 @@ function renderHeader() {
                 break;
             case 'settings':
                 titleEl.textContent = "Settings";
-                subtitleEl.textContent = "How Atreus works, and installing the app";
+                subtitleEl.textContent = "How Atreus works";
                 break;
             case 'workload':
                 titleEl.textContent = "Workload";
@@ -359,7 +359,7 @@ function renderDayStatus() {
     // A completion still waiting for Undo already counts as done.
     const { open, done } = todayProgress(state.tasks, (state.stats?.completed_today || 0) + completing.size, today);
     // Runes spell something true: without the server the day's state is unknown.
-    const phrase = state.offline ? 'not connected' : statusPhrase(open, done);
+    const phrase = state.offline ? 'not connected' : state.fetchedAt ? statusPhrase(open, done) : 'reading your tasks';
     const progress = !state.offline && open + done ? ` · ${done} of ${open + done} done` : '';
     const tasks = tasksForTime();
     const time = timeOfTasks(tasks);
@@ -376,6 +376,18 @@ function renderDayStatus() {
         gloss.textContent = phrase;
         document.getElementById('rune-text').textContent = toRunes(phrase);
     }
+    foldHeader();
+}
+
+// Android's text size makes every font larger, and nothing else. From here on words that stand
+// side by side no longer fit (styles.css).
+const BIG_TEXT = 1.4;
+function markTextSize() {
+    const probe = document.createElement('span');
+    probe.style.fontSize = '100px';
+    document.body.append(probe);
+    document.body.classList.toggle('big-text', parseFloat(getComputedStyle(probe).fontSize) >= 100 * BIG_TEXT);
+    probe.remove();
 }
 
 // On a phone the Add button lies over the rows' own buttons. Scrolling down is reading, so it goes,
@@ -396,15 +408,24 @@ function hideAddButtonOnScroll() {
 
 // The header folds away once a long list is scrolled, and returns at the top. The overflow
 // check keeps a short list from flipping between the two, as folding adds viewport height.
-function compactHeaderOnScroll() {
+// It stays folded where the list would have little room: in a low window, as on a phone on its
+// side, and on a phone with the focus timer under it.
+function foldHeader() {
     const viewport = document.getElementById('view-viewport');
     const header = document.querySelector('.main-header');
-    viewport.addEventListener('scroll', () => {
-        if (!header.classList.contains('signature')) return;
-        if (viewport.scrollTop <= 4) header.classList.remove('compact');
-        else if (viewport.scrollTop > 40
-                && viewport.scrollHeight - viewport.clientHeight > header.offsetHeight - 40) {
-            header.classList.add('compact');
-        }
-    }, { passive: true });
+    if (!header.classList.contains('signature')) return;
+    const timer = !document.getElementById('focus-timer').hidden;
+    if (window.matchMedia('(max-height: 500px)').matches || (timer && isPhone())) header.classList.add('compact');
+    else if (viewport.scrollTop <= 4) header.classList.remove('compact');
+    else if (viewport.scrollTop > 40
+            && viewport.scrollHeight - viewport.clientHeight > header.offsetHeight - 40) {
+        header.classList.add('compact');
+    }
+}
+
+function compactHeaderOnScroll() {
+    document.getElementById('view-viewport').addEventListener('scroll', foldHeader, { passive: true });
+    window.addEventListener('resize', foldHeader);
+    markTextSize();
+    window.addEventListener('resize', markTextSize);
 }

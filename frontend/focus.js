@@ -110,9 +110,10 @@ function coverPage() {
     const drawer = document.getElementById('app-sidebar').classList.contains('active');
     document.querySelector('.app-container').inert = modal;
     document.querySelector('.main-panel').inert = drawer;
-    for (const id of ['fab-add', 'ai-chat-toggle', 'ai-chat-panel', 'undo-toast-btn']) {
-        document.getElementById(id).inert = modal || drawer;
-    }
+    for (const id of ['fab-add', 'ai-chat-toggle']) document.getElementById(id).inert = modal || drawer;
+    // The assistant covers a phone's screen, but not itself nor the toast
+    const over = openDialogs.some(d => d.modal && d.id !== 'ai-chat-panel');
+    for (const id of ['ai-chat-panel', 'undo-toast-btn']) document.getElementById(id).inert = over || drawer;
 }
 
 // A held Enter presses once: the focus has moved on, and the next press would act on something else.

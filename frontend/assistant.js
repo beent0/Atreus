@@ -18,7 +18,8 @@ function setupAIChatEventListeners() {
     };
     const toggle = () => {
         if (panel.style.display === 'none') {
-            showDialog('ai-chat-panel', { modal: false });
+            // A phone's is the whole screen
+            showDialog('ai-chat-panel', { modal: window.matchMedia(MATRIX_PHONE).matches });
             openOverlay('ai', close);
             inputField.focus();
         } else {
