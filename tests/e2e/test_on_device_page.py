@@ -205,8 +205,9 @@ def test_a_server_with_a_password_is_signed_in_to_without_being_in_the_way(locke
     on_phone.locator("#sign-in-form button[type=submit]").click()
     expect(on_phone.get_by_text("Water the plants").first).to_be_visible()
     expect(on_phone.locator("#server-sync")).to_be_hidden()
+    on_phone.evaluate("switchView('settings')")  # the phone has the server's tasks before the server has its own
+    expect(on_phone.locator("#server-sync-status")).to_contain_text("on this phone and on your server")
     assert "Buy wax" in server_note(server) and "Sharpen the skis" in server_note(server)
-    on_phone.evaluate("switchView('settings')")
     on_phone.locator("#btn-sign-out").click()
     expect(row).to_contain_text("asks you to sign in")
     on_phone.evaluate("switchView('inbox')")

@@ -31,7 +31,8 @@ def test_the_phone_header_rules_that_use_important_also_add_the_inset():
     phone_end = css[css.index("EDGE TO EDGE"):]
     phone = phone_end[phone_end.index("@media (max-width: 576px)"):]
     for rule in ("calc(64px + var(--inset-top)) !important",
-                 "calc(236px + var(--inset-top)) !important",
-                 "calc(172px + var(--inset-top)) !important"):
+                 "padding: var(--inset-top) 16px 0 !important"):
         assert rule in phone
-    assert "padding: var(--inset-top) 16px 0 !important" in phone
+    # The tall header grows with its text, from a least height that has the inset in it
+    for height in (236, 172):
+        assert f"min-height: calc({height}px + var(--inset-top))" in phone_end
