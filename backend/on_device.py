@@ -89,3 +89,10 @@ async def _answer(method: str, address: str, body: bytes):
     except Exception as error:  # the 500 was sent before it was raised again
         print(f"{method} {path} failed: {error!r}")
     return status, b"".join(parts)
+
+
+def share(folder: str, sender) -> str:
+    """Shares the tasks with the server while no page is open. `sender` is a ShareJob.Sender."""
+    _start(folder)
+    from backend import away_sync
+    return away_sync.share(lambda path, body: sender.send(path, body))

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.android_on_device import add_chaquopy, add_python, copy_backend, packages
+from scripts.android_on_device import PERMISSIONS, add_chaquopy, add_python, add_service, copy_backend, packages
 from scripts.android_wheels import pinned, wheel_name
 
 PROJECT = "dependencies {\n        classpath 'com.android.tools.build:gradle:8.13.0'\n}\n"
@@ -22,6 +22,19 @@ def test_the_app_has_the_servers_packages_at_its_versions_but_for_the_server_its
         assert f'install "{name}=={pinned(name)}"' in build
     assert "uvicorn" not in build and "watchfiles" not in build
     assert add_python(build, REQUIREMENTS) == build
+
+
+def test_the_job_that_shares_while_the_app_is_closed_is_declared_once():
+    manifest = """<manifest>
+    <application>
+        <activity />
+    </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>"""
+    once = add_service(manifest)
+    assert once.count('android:name=".ShareJob"') == 1 and once.index("<activity") < once.index("<service") < once.index("</application>")
+    assert all(once.count(f"android.permission.{name}") == 1 for name in PERMISSIONS)
+    assert add_service(once) == once
 
 
 def test_only_the_backends_code_is_copied(tmp_path):

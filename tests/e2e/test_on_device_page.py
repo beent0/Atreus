@@ -17,6 +17,7 @@ PLUGINS = """window.Capacitor = {Plugins: {OnDevice: {
     request: async call => JSON.parse(await window.phoneRequest(call.method, call.path, call.body)),
     saveBackup: async ({filename}) => { window.savedCopy = filename; return {saved: true}; },
     openBackup: async () => ({filename: await window.phoneOpens()}),
+    shareWhileClosed: async server => { (window.told ||= []).push(server); },
 }}}"""
 
 
@@ -303,3 +304,30 @@ def test_no_obsidian_is_named_on_the_phone(on_phone):
     on_phone.evaluate("showSyncBanner()")
     expect(on_phone.locator("#sync-banner")).to_contain_text("Updating your tasks")
     expect(on_phone.locator("#sync-status")).to_have_text("Updating your tasks")
+
+
+def test_the_phone_is_told_which_server_gets_the_changes_after_the_app_is_closed(app, on_phone, server):
+    assert on_phone.evaluate("told") == [{"address": "", "token": ""}]
+    share(on_phone, server)
+    assert on_phone.evaluate("told.at(-1)") == {"address": server.url, "token": ""}
+    on_phone.evaluate("localStorage.setItem(TOKEN_KEY, 'new'); syncWithServer()")
+    on_phone.wait_for_function("told.at(-1).token === 'new'")
+    count = on_phone.evaluate("told.length")
+    round_now(on_phone)
+    assert on_phone.evaluate("told.length") == count
+    on_phone.evaluate("shareWith('')")
+    on_phone.wait_for_function("told.at(-1).address === ''")
+    assert on_phone.evaluate("told.at(-1).token") == ""
+
+
+def test_a_conflict_found_while_the_app_was_closed_is_asked_about_on_return(app, on_phone, server):
+    share(on_phone, server)
+    conflict = {"number": 1, "kind": "task", "id": "x1", "path": "Inbox.md", "title": "Wax",
+                "fields": [{"field": "title", "mine": {"title": "Wax"}, "theirs": {"title": "Ski wax"}}]}
+    on_phone.evaluate("""conflict => {
+        const ask = deviceFetch;
+        deviceFetch = (input, options) => String(input).endsWith('/phone-sync/conflicts')
+            ? Promise.resolve(new Response(JSON.stringify([conflict]))) : ask(input, options);
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""", conflict)
+    expect(on_phone.locator("#server-sync")).to_contain_text("was changed in both places")

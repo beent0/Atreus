@@ -27,6 +27,7 @@ class Round(BaseModel):
 class Taken(BaseModel):
     known: Dict[str, Any]
     settings: Dict[str, str] = {}
+    round: str
 
 
 class Decision(BaseModel):
@@ -53,7 +54,7 @@ def join(given: Round):
 
 @router.post("/api/phone-sync/sent")
 def sent(taken: Taken):
-    phone_sync.sent(taken.known, taken.settings)
+    phone_sync.sent(taken.known, taken.settings, taken.round)
     return {"status": "success"}
 
 

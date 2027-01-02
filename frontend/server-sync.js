@@ -69,7 +69,7 @@ async function syncRound(answer) {
     serverSync.conflicts = joined.conflicts;
     if (joined.changed && isOnDevice()) syncAllData();
     const known = await askServer('', joined.send);
-    if (known) await askPhone('sent', { known, settings: joined.send.settings });
+    if (known) await askPhone('sent', { known, settings: joined.send.settings, round: joined.round });
     return false; // and look again, as something may have changed meanwhile
 }
 
@@ -99,6 +99,7 @@ function syncWithServer(answer = null) {
         serverSync.stop = err instanceof SyncStop ? err : new SyncStop('problem', err.message);
     }).finally(() => {
         syncing = null;
+        shareWhileClosed(); // the sign-in may be new
         renderServerSync();
         if (askedAgain) syncSoon();
         askedAgain = false;
@@ -109,6 +110,20 @@ function syncWithServer(answer = null) {
 function syncSoon(wait = SYNC_AFTER_CHANGE_MS) {
     clearTimeout(syncTimer);
     if (isOnDevice() && SYNC_URL) syncTimer = setTimeout(syncWithServer, wait);
+}
+
+// The phone shares what is left after the app is closed (scripts/ShareJob.java), and is told with whom
+let toldPhone = null;
+
+function shareWhileClosed() {
+    const server = { address: isOnDevice() ? SYNC_URL : '', token: sessionToken() };
+    const told = JSON.stringify(server);
+    if (told === toldPhone || !onDevicePlugin()?.shareWhileClosed) return;
+    toldPhone = told;
+    onDevicePlugin().shareWhileClosed(server).catch(err => {
+        toldPhone = null;
+        console.error('The phone does not know the server:', err);
+    });
 }
 
 // ----------------- An app that had its tasks on the server only -----------------
@@ -275,6 +290,7 @@ async function shareWith(address) {
     SYNC_URL = address;
     Object.assign(serverSync, { stop: null, ask: null });
     signInKnown = false;
+    shareWhileClosed();
     document.getElementById('btn-sign-out').hidden = true;
     learnSignIn();
     setupWebSocket();
@@ -287,8 +303,13 @@ async function shareWith(address) {
 document.addEventListener('DOMContentLoaded', () => {
     renderServerSync();
     if (!onDevicePlugin()) return;
+    shareWhileClosed();
     const now = () => { if (document.visibilityState === 'visible') syncSoon(0); };
-    document.addEventListener('visibilitychange', now);
+    document.addEventListener('visibilitychange', () => {
+        now();
+        // Found while the app was out of sight
+        if (document.visibilityState === 'visible' && isOnDevice()) loadConflicts().catch(err => console.error('Could not read what is to be decided:', err));
+    });
     window.addEventListener('online', now);
     setInterval(now, SYNC_EVERY_MS);
     if (!isOnDevice()) return;

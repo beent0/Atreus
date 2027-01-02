@@ -2,6 +2,7 @@ package com.bento.atreus;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.activity.result.ActivityResult;
@@ -41,25 +42,40 @@ public class OnDevicePlugin extends Plugin {
     // The page waits for some requests while it sends others. They outlive a turn of the screen.
     private static final ExecutorService THREADS = Executors.newCachedThreadPool();
 
-    private File folder() {
-        return new File(getContext().getFilesDir(), "atreus");
+    static File folder(Context context) {
+        return new File(context.getFilesDir(), "atreus");
+    }
+
+    /** Started once in a process, by the page or by ShareJob. */
+    static Python python(Context context) {
+        synchronized (THREADS) {
+            if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
+        }
+        return Python.getInstance();
     }
 
     private File backups() {
-        return new File(folder(), "backups");
+        return new File(folder(getContext()), "backups");
     }
 
     /** `{method, path, body}`, answered with `{status, body}`. */
     @PluginMethod
     public void request(PluginCall call) {
         inBackground(call, () -> {
-            synchronized (THREADS) {
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(getContext().getApplicationContext()));
-            }
-            String answer = Python.getInstance().getModule("backend.on_device").callAttr("request",
-                folder().getPath(), call.getString("method"), call.getString("path"), call.getString("body")).toString();
+            String method = call.getString("method", "GET"), path = call.getString("path", "");
+            String answer = python(getContext()).getModule("backend.on_device").callAttr("request",
+                folder(getContext()).getPath(), method, path, call.getString("body")).toString();
+            // Planned before the page knows that it is saved: the app may be gone a moment later
+            if (!method.equals("GET") && !path.startsWith("/api/phone-sync/")) ShareJob.soon(getContext());
             call.resolve(new JSObject(answer));
         });
+    }
+
+    /** `{address, token}` of the server that gets the changes after the app is closed, or an empty address. */
+    @PluginMethod
+    public void shareWhileClosed(PluginCall call) {
+        ShareJob.shareWith(getContext(), call.getString("address", ""), call.getString("token", ""));
+        call.resolve();
     }
 
     /** Copies the backup `{filename}` to where the user says. Answers `{saved}`, false if they said nowhere. */

@@ -19,9 +19,10 @@ sources:
 | `GET, POST, DELETE /api/filters` | Saved filters as `{name, query}`, sorted by name and kept in the settings table; `POST` replaces one of the same name, `DELETE ?name=` removes one. Each answers with the list |
 | `GET /api/stats?today=` | `completed_count`: the number of archived tasks; `completed_today`: those completed on `today` (the server's date if not sent), for the Today header ([[Views]]); `done_today`: those tasks' title, project, priority, labels, `duration` and `spent`, for the battery |
 | `GET /api/activity` | Latest 50 actions |
+| `/api/deleted` | What was deleted and can be brought back: [[Deleted Tasks]] |
 
 ## Activity log
-Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `unarchived`, `project_created`, `project_deleted`, `section_created`, `section_renamed`, `section_deleted`, `backup_created`, `backup_restored`, `template_exported` and `template_imported`. The app words each one in `describeActivity`; one it does not know is shown by its name.
+Actions are `created`, `edited`, `completed`, `uncompleted`, `deleted`, `brought_back`, `unarchived`, `project_created`, `project_deleted`, `section_created`, `section_renamed`, `section_deleted`, `backup_created`, `backup_restored`, `template_exported` and `template_imported`. The app words each one in `describeActivity`; one it does not know is shown by its name.
 
 ## Settings
 `obsidian_vault_path`, `ollama_url`, `ollama_model`, `week_start`, `carry_over_overdue`, `weekday_limit`, `weekend_limit`, `battery`, `auto_archive_completed`, `task_sort_order`, `ai_custom_instructions`.
@@ -43,7 +44,7 @@ With `OBSIDIAN_VAULT_PATH` set, `GET` answers that folder with `vault_path_locke
 Restore runs the same check ([[Backups and Templates#Restore]]).
 
 ## Where they live
-`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`, and `applied_changes`, the ledger of [[Offline Change Routes#Once each]]). The setting `activity_seen` holds the last log entry this version made or dealt with; entries after it are from an older version, and `activity_seen_vault` the vault folder in use then ([[Task Line Format#After an older version was used]]). Backups hold a copy ([[Backups and Templates]]).
+`backend/activity_db.py`: SQLite `backend/activity.db` (`ATREUS_DB_PATH` overrides the path; tables `system_settings`, `activity_log`, `deleted` ([[Deleted Tasks]]), and `applied_changes`, the ledger of [[Offline Change Routes#Once each]]). The setting `activity_seen` holds the last log entry this version made or dealt with; entries after it are from an older version, and `activity_seen_vault` the vault folder in use then ([[Task Line Format#After an older version was used]]). Backups hold a copy ([[Backups and Templates]]).
 
 The server address used by the client is not one of these: it is kept in the browser (see [[Sync]]).
 

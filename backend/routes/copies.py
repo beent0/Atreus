@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend import note_copies, upgrade
+from backend import deleted, note_copies, upgrade
 from backend.note_copies import CannotCopy, digest
 from backend.routes import backups
 from backend.sync import trigger_broadcast_sync
@@ -84,6 +84,8 @@ def take_notes(sent: SentCopy):
             back_up_first(sent.first)
         # First, so that a crash cannot leave the notes of a phone under a revision it knows
         known = note_copies.next_revision() if changes else note_copies.identity()
+        if changes:
+            deleted.keep(now, {**now, **{name: note.text for name, note in changes.items()}})
         note_copies.note_writing({name: note.text for name, note in changes.items()}, now)
         note_copies.finish_writing()
         note_copies.write_settings(sent.settings)

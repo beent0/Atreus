@@ -17,7 +17,7 @@ sources:
 | `GET /api/tasks` | All unarchived tasks |
 | `POST /api/tasks` | Create or update (upsert by `id`; the client generates it). Answers with the `task`; its `id` is a new one if the note it moved to already used the old one |
 | `POST /api/tasks/{id}/toggle` | Set completion to `?completed=`, or flip it without the parameter, as an older app does. A task already so is left as it is |
-| `DELETE /api/tasks/{project}/{id}` | Delete |
+| `DELETE /api/tasks/{project}/{id}` | Delete. For 30 days it can be brought back, as can a project or section ([[Deleted Tasks]]) |
 | `POST /api/tasks/{project}/{id}/subtasks` | Create an open task under this one; the body is a task, whose `project`, `section`, `parent_id`, `completed` and `spent` are not used when it is created. One already under that parent with the sent `id` is saved instead (`first_sent`, [[#Task service]]). Answers with the `task`, its `id` a new one if the note used the sent one. 404 if the parent is no longer in that note, 409 if it is completed ([[Markdown Storage#Behaviour]]) |
 | `POST /api/tasks/{project}/{id}/duplicate` | Copy the task's block, subtasks and comments included, below it with new IDs and without `[spent::]`; answers with the copy's `id`. The app's Duplicate uses it ([[Views]]) |
 | `POST /api/tasks/{project}/{id}/archive` | Complete and archive; a subtask's time is kept on the task above it that has an estimate ([[View Rules#Parents and subtasks]]). A subtask of a repeating task is only ticked ([[#Recurring tasks]]) |

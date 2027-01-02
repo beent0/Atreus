@@ -73,7 +73,81 @@ async function renderAnalytics() {
     
     // 5. Fetch Activity Logs
     fetchActivityLogs();
+    renderDeleted();
 }
+
+// ----------------- What was deleted (backend/deleted.py) -----------------
+
+let drawnDeleted = '';
+
+// The card is there while something can be brought back. A server too old for it has none.
+async function renderDeleted() {
+    const card = document.getElementById('deleted-card');
+    let entries = [];
+    try {
+        const res = await read('/deleted');
+        if (res.ok) entries = await res.json();
+        else if (res.status !== 404) throw new Error(`deleted: HTTP ${res.status}`);
+    } catch (err) {
+        console.error('Could not read what was deleted:', err);
+        return; // what is shown stays
+    }
+    const drawn = JSON.stringify(entries);
+    if (drawn === drawnDeleted) return;
+    drawnDeleted = drawn;
+    const focused = card.contains(document.activeElement) && document.activeElement;
+    card.hidden = !entries.length;
+    const list = document.getElementById('deleted-list');
+    list.replaceChildren(...entries.map(deletedRow));
+    if (focused && !focused.isConnected || focused && card.hidden) {
+        (list.querySelector(`[data-number="${focused.dataset.number}"]`) || list.querySelector('button')
+            || document.getElementById('archive-search-input')).focus();
+    }
+}
+
+function deletedRow({ number, at, kind, title, project, count }) {
+    const row = document.createElement('li');
+    const what = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = title;
+    const where = document.createElement('span');
+    const subtasks = kind === 'task' ? count - 1 : count;
+    where.textContent = [
+        kind === 'project' ? 'Project' : kind === 'section' ? `Section of ${project}` : project,
+        subtasks > 0 && countOf(subtasks, kind === 'task' ? 'subtask' : 'task'),
+        `deleted ${formatDateTimeDMY(new Date(`${at.replace(' ', 'T')}Z`))}`,
+    ].filter(Boolean).join(' · ');
+    what.append(name, where);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-secondary-sm';
+    button.textContent = 'Bring back';
+    button.setAttribute('aria-label', `Bring back ${title}`);
+    button.dataset.number = number;
+    let busy = false; // not disabled, which would lose the focus
+    button.onclick = async () => {
+        if (busy) return;
+        busy = true;
+        const { error } = await sendChange(`/deleted/${number}/bring-back`);
+        showToast(error ? `Could not bring back \u201c${title}\u201d: ${error}` : `\u201c${title}\u201d is back`);
+        busy = false;
+        await syncAllData();
+        await renderAnalytics();
+    };
+    row.append(what, button);
+    return row;
+}
+
+async function forgetDeleted() {
+    if (!confirm('Delete everything on this list for good? It can then only come back from a backup.')) return;
+    const { error } = await sendChange('/deleted', undefined, 'DELETE');
+    if (error) showToast(`The list was not emptied: ${error}`);
+    await renderDeleted();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('btn-forget-deleted').onclick = forgetDeleted;
+});
 
 // How each logged action reads, and its icon and colour.
 const ACTIVITY = {
@@ -82,6 +156,7 @@ const ACTIVITY = {
     completed: ['completed', 'fa-check act-completed'],
     uncompleted: ['uncompleted', 'fa-rotate-left act-edited'],
     deleted: ['deleted', 'fa-trash act-deleted'],
+    brought_back: ['brought back', 'fa-rotate-left act-edited'],
     unarchived: ['unarchived', 'fa-rotate-left act-edited'],
     project_created: ['created project', 'fa-folder-plus act-created'],
     project_deleted: ['deleted project', 'fa-folder-minus act-deleted'],

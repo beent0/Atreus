@@ -77,7 +77,7 @@ class Sync:
             known = take_notes(SentCopy(**joined["send"]))
         self.between("sent")
         with self.phone:
-            phone_sync.sent(known, joined["send"]["settings"])
+            phone_sync.sent(known, joined["send"]["settings"], joined["round"])
         return "sent"
 
     def until_same(self, answer=None):
