@@ -18,7 +18,7 @@ def test_the_ai_opens_from_the_header(phone):
     expect(button).to_have_attribute("aria-label", "AI assistant")
     button.tap()
     expect(phone.locator("#ai-chat-panel")).to_be_visible()
-    button.tap()
+    phone.locator("#ai-chat-close").tap()  # it fills the screen, the header included
     expect(phone.locator("#ai-chat-panel")).to_be_hidden()
 
 

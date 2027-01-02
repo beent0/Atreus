@@ -24,7 +24,7 @@ def test_leaving_the_server_forgets_the_share(open_page, server, leave):
             page.evaluate("document.getElementById('settings-form').requestSubmit()")
         else:
             page.evaluate(f"void {leave}")
-    expect(page.get_by_text("Water the plants").first).to_be_attached()
+    page.wait_for_function("state.fetchedAt && state.tasks.some(t => t.title === 'Water the plants')")
     assert page.evaluate(SHARES) is None
     expect(page.locator("#task-modal")).to_be_hidden()
 
