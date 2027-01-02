@@ -57,3 +57,10 @@ def test_an_archive_that_cannot_be_read_is_not_called_empty(phone):
     phone.route("**/api/archive", lambda route: route.abort())  # what was read before stays
     phone.evaluate("renderAnalytics()")
     expect(phone.locator("#archive-total-count")).to_have_text("0")
+
+
+def test_a_project_is_named_while_it_loads(phone):
+    phone.route("**/api/tasks", lambda route: None)
+    phone.evaluate("history.replaceState(null, '', '#/project/Work')")
+    phone.reload()
+    expect(phone.locator("#current-view-title")).to_have_text("Work")

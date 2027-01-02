@@ -158,7 +158,7 @@ Cold neutrals, one warm light, one alarm.
 
 ## Layout
 
-A 236px sidebar, a drawer of up to 300px at 992px and below, one phone breakpoint at 576px. Phone headers are 64px and others 56px; every one has the aurora gradient and ends in a thin gold ridge. The Today header is 236px, 172px on screens 700px high or less, and folds to the compact height when a long list scrolls, in a window 500px high or less, and on a phone while the focus timer runs. These heights are minimums: text may be twice as large on Android, so nothing that holds text has a fixed height. Rows are at least 60px on a phone, with 44px touch targets.
+A 236px sidebar, a drawer of up to 300px at 992px and below, one phone breakpoint at 576px. Phone headers are 64px and others 56px; every one has the aurora gradient and ends in a thin gold ridge. The Today header is 236px, 172px on screens 700px high or less, and folds to the compact height when a long list scrolls, in a window 500px high or less, and on a phone while the focus timer runs. The Today header's two heights are minimums, as is the height of a calendar day: text may be twice as large on Android. Rows are at least 60px on a phone, with 44px touch targets.
 
 ## Elevation & Depth
 

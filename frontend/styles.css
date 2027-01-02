@@ -492,7 +492,7 @@ body {
     display: grid;
     grid-template-columns: auto 1fr auto;
     /* The bar, the title, the date, the ridge and the runes. It grows with large text. */
-    grid-template-rows: 56px auto auto minmax(64px, 1fr) auto; /* 64px: the ridge, clear of the date */
+    grid-template-rows: 56px auto auto minmax(62px, 1fr) auto; /* 62px: the ridge, clear of the date */
     column-gap: 8px;
     --side: 28px;
     overflow: hidden;
@@ -3517,7 +3517,7 @@ body {
 
 #span-form, #categories-form { display: flex; flex-direction: column; gap: 14px; }
 .year-check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; cursor: pointer; }
-.year-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.year-check input { width: 18px; height: 18px; }
 .year-delete { margin-right: auto; color: var(--war-text); }
 #year-categories-list { display: flex; flex-direction: column; gap: 8px; }
 .year-category-row { display: flex; align-items: center; gap: 8px; }
@@ -4052,7 +4052,7 @@ body:has(:is(.app-container, .ai-chat-panel) :is(textarea, input:not([type="chec
     .backups-card .card-header-row > div { flex: 1 1 260px; }
 }
 
-/* On a phone the assistant is the whole screen. focus.js covers the page with the same query. */
+/* On a phone the assistant is the whole screen. assistant.js covers the page with the same query. */
 @media (max-width: 576px), (max-height: 500px) and (pointer: coarse) {
     .ai-chat-panel {
         inset: 0;
@@ -4073,13 +4073,15 @@ body:has(:is(.app-container, .ai-chat-panel) :is(textarea, input:not([type="chec
     .modal-card { display: block; max-height: 100dvh; overflow-y: auto; }
     .modal-card form { padding: 12px 24px 24px; overflow: visible; }
     .modal-header { padding: 6px 24px; }
+    .modal-footer { bottom: 0; } /* the card has no padding to cancel */
 }
 @media (max-height: 400px) {
-    .modal-footer { position: static; }
+    .modal-card .modal-footer { position: static; }
 }
 @media (max-height: 260px) {
     .ai-chat-header { display: none; } /* Back closes it, or the keyboard first */
 }
 
+/* ================= SETTINGS ================= */
 input[type="checkbox"] { accent-color: var(--accent); }
 .app-install-card[hidden] { display: none; }

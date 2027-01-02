@@ -64,6 +64,8 @@ document.addEventListener('DOMContentLoaded', () => {
 async function initApp() {
     setupEventListeners();
     compactHeaderOnScroll();
+    markTextSize();
+    window.addEventListener('resize', markTextSize);
     hideAddButtonOnScroll();
     // Before the first request, which may take seconds to fail: the menu can be used meanwhile.
     window.addEventListener('popstate', onPopState);
@@ -98,11 +100,13 @@ async function initApp() {
 // Android starts the app with no view in its address. What is due now is the first thing to see.
 const startHash = () => location.hash || (onDevicePlugin() ? '#/today' : '');
 
-// The view that is about to open, by name, while its tasks are being read. A project has to be
-// known first.
+// The view that is about to open, by name, while its tasks are being read.
 function showStart() {
     const { view, project } = parseRoute(startHash(), null);
-    if (project) return;
+    if (project) { // only its name is known yet
+        document.getElementById('current-view-title').textContent = project;
+        return;
+    }
     state.activeView = view;
     renderHeader();
 }

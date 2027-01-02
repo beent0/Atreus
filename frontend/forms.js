@@ -308,12 +308,16 @@ const chipWords = new Map();
 
 function tapChip(input, { word, field }) {
     let title = input.value.trimEnd();
+    // One edit at a time, for the words left as text to keep their places
+    const write = (value) => { input.value = value; plainWords(); };
+    write(title);
     const earlier = chipWords.get(field);
     chipWords.delete(field);
     // A tag chip adds another tag; the others have one value each
     const taken = earlier && field !== 'labels' && ` ${title} `.lastIndexOf(` ${earlier} `);
     if (typeof taken === 'number' && taken >= 0) {
         title = `${title.slice(0, Math.max(taken - 1, 0))}${title.slice(taken + earlier.length)}`.trim();
+        write(title);
     }
     if (earlier !== word || field === 'labels') {
         title = `${title}${title ? ' ' : ''}${word}`;
@@ -321,7 +325,7 @@ function tapChip(input, { word, field }) {
         quickAddKept.delete(field); // a tap is the newer choice
     }
     // Typing goes on as a new word, except right after the @
-    input.value = title && !title.endsWith('@') ? `${title} ` : title;
+    write(title && !title.endsWith('@') ? `${title} ` : title);
 }
 
 // Drawn while typing only. Redrawing on blur would move the button being tapped.
@@ -399,8 +403,9 @@ function setByHand(field) {
     const gone = before.filter(word => !left.some(({ start, end }) => start === word.start && end === word.end));
     if (!gone.length) return;
     const wasFilled = quickAddFilled?.title === input.value;
-    input.value = tidyTitle(gone.reduce((title, { start, end }) =>
-        title.slice(0, start) + TAKEN.repeat(end - start) + title.slice(end), input.value));
+    quickAddPlain = tidyAround(gone.reduce((title, { start, end }) =>
+        title.slice(0, start) + TAKEN.repeat(end - start) + title.slice(end), input.value), plainWords());
+    input.value = quickAddPlain.title;
     if (!wasFilled) return; // read when the title is left, or on Save
     // What else those words had set stays, as the day of a time typed alone
     const result = applyQuickAdd(formWithoutTitle(), quickAddKept, plainWords());

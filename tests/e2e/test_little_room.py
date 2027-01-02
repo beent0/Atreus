@@ -132,3 +132,22 @@ def test_the_assistant_stays_a_panel_beside_the_tasks_on_a_wide_screen(page):
     page.click("#ai-chat-toggle")
     assert page.locator("#ai-chat-panel").bounding_box()["width"] == 380
     assert not page.evaluate("document.querySelector('.app-container').inert")
+
+
+def test_save_stays_whole_in_a_low_window(open_page):
+    page = open_page(viewport={"width": 900, "height": 450})
+    page.evaluate("openAddTaskModal()")
+    page.wait_for_function("document.getElementById('task-modal').getAnimations({subtree: true}).length === 0")
+    assert page.locator("#btn-task-modal-save").bounding_box()["y"] + 44 <= 450
+    expect(page.locator("#btn-task-modal-save")).to_be_in_viewport(ratio=1)
+
+
+def test_the_page_can_be_used_again_when_the_window_grows_under_the_assistant(open_page):
+    page = open_page(viewport={"width": 412, "height": 915})
+    page.click("#header-ai-btn")
+    inert = "document.querySelector('.app-container').inert"
+    assert page.evaluate(inert)
+    page.set_viewport_size({"width": 1200, "height": 900})
+    page.wait_for_function(f"!{inert}")
+    page.set_viewport_size({"width": 412, "height": 915})
+    page.wait_for_function(inert)

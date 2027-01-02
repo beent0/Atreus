@@ -190,7 +190,9 @@ function parseNaturalLanguageTask(text, keep = new Set(), chosen = null, words =
     let after = 0;
     for (const { start, end } of [...quotes, ...plain].sort((a, b) => a.start - b.start)) {
         if (start < after) continue; // inside the quotes before it
-        hidden.push(text.slice(start, end));
+        // Two with nothing between them are one gap, and come back as one
+        if (hidden.length && start === after) hidden.push(hidden.pop() + text.slice(start, end));
+        else hidden.push(text.slice(start, end));
         title = title.slice(0, start) + '\u0000'.repeat(end - start) + title.slice(end);
         after = end;
     }
@@ -316,8 +318,8 @@ function quickAddWords(title, keep = new Set(), project = null, plain = []) {
         .sort((a, b) => a.start - b.start);
 }
 
-// Where the `plain` words of `before` are in `after`, the same title once edited. One that was
-// edited itself is a new word, and is read again.
+// Where the `plain` words of `before` are in `after`, the same title after one edit. One that was
+// edited itself, or joined to other letters, is a new word, and is read again.
 function movePlainWords(plain, before, after) {
     const most = Math.min(before.length, after.length);
     let same = 0; // at the start
@@ -325,8 +327,25 @@ function movePlainWords(plain, before, after) {
     let tail = 0; // at the end
     while (tail < most - same && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
     const by = after.length - before.length;
+    const letter = /[\p{L}\p{N}]/u;
     return plain.flatMap(({ start, end }) => end <= same ? { start, end }
-        : start >= before.length - tail ? { start: start + by, end: end + by } : []);
+        : start >= before.length - tail ? { start: start + by, end: end + by } : [])
+        .filter(({ start, end }) => !letter.test(after[start - 1] ?? '') && !letter.test(after[end] ?? ''));
+}
+
+// `tidyTitle`, and where the `plain` words are in what it gives back.
+function tidyAround(title, plain) {
+    const marks = plain.map((_, i) => String.fromCharCode(0xE000 + i));
+    let tidy = tidyTitle(plain.reduce((left, { start, end }, i) =>
+        left.slice(0, start) + marks[i].repeat(end - start) + left.slice(end), title));
+    const words = plain.map(({ start, end }, i) => {
+        const at = tidy.indexOf(marks[i]);
+        return { start: at, end: at + end - start };
+    });
+    words.forEach((word, i) => {
+        tidy = tidy.slice(0, word.start) + title.slice(plain[i].start, plain[i].end) + tidy.slice(word.end);
+    });
+    return { title: tidy, words };
 }
 
 // Whether a title has more than spaces and punctuation left once its shortcuts are read.

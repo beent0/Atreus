@@ -16,10 +16,12 @@ function setupAIChatEventListeners() {
         hideDialog('ai-chat-panel');
         closeOverlay('ai');
     };
+    // A phone's is the whole screen
+    const phone = window.matchMedia(MATRIX_PHONE);
+    phone.addEventListener('change', () => setModal('ai-chat-panel', phone.matches));
     const toggle = () => {
         if (panel.style.display === 'none') {
-            // A phone's is the whole screen
-            showDialog('ai-chat-panel', { modal: window.matchMedia(MATRIX_PHONE).matches });
+            showDialog('ai-chat-panel', { modal: phone.matches });
             openOverlay('ai', close);
             inputField.focus();
         } else {

@@ -83,3 +83,24 @@ def test_the_next_task_starts_afresh(form):
     form.keyboard.press("n")
     title(form).fill("Watch today")
     assert coloured(form) == ["today"]
+
+
+@pytest.mark.parametrize("again, left", [("p1", []), ("Today", ["p1", "today"])])
+def test_it_stays_text_when_a_chip_changes_the_title(form, again, left):
+    chip = lambda name: form.locator("#task-quick-add-chips button", has_text=name).click()
+    chip("p1")
+    form.keyboard.type("tomorrow show")
+    tap(form, "tomorrow")
+    chip(again)
+    assert coloured(form) == left
+    assert "tomorrow show" in title(form).input_value()
+
+
+def test_it_stays_text_when_a_field_set_by_hand_takes_words_out_around_it(form, server):
+    title(form).fill("p1 show today p2 x")
+    tap(form, "today")
+    form.select_option("#task-input-priority", "3")
+    assert coloured(form) == []
+    save(form)
+    line = saved_line(form, server, "show")
+    assert "show today" in line and "[due::" not in line, line

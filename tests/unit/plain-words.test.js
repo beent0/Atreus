@@ -33,3 +33,22 @@ test('a plain word keeps its place while the rest is edited, and is new once edi
     }
     for (const after of ['Watch toay show', 'Watch show', '']) assert.deepEqual(move(after), [], after);
 });
+
+test('a plain word that is joined to other letters is read again', () => {
+    for (const [before, word, after] of [['Play June 3', 'June 3', 'Play June 30'], ['Play today x', 'today', 'Play todayx']]) {
+        assert.deepEqual(own(app.movePlainWords([at(before, word)], before, after)), [], after);
+    }
+});
+
+test('no text is lost where two words left alone touch', () => {
+    for (const [title, word] of [['"x"today now "z"', 'today'], ['today"x" now "z"', 'today']]) {
+        assert.equal(app.parseNaturalLanguageTask(title, new Set(), null, [], [at(title, word)]).title, title);
+    }
+});
+
+test('taking words out around plain ones keeps their places', () => {
+    const title = '\u2028\u2028 today, \u2028 x tomorrow';
+    const { title: tidy, words } = app.tidyAround(title, [at(title, 'today'), at(title, 'tomorrow')]);
+    assert.equal(tidy, 'today, x tomorrow');
+    assert.deepEqual(own(words), [at(tidy, 'today'), at(tidy, 'tomorrow')]);
+});

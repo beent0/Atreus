@@ -87,6 +87,14 @@ function showDialog(id, { modal = true, opener = placeOf(document.activeElement)
     dialog.querySelector('.btn-modal-close')?.focus({ preventScroll: true });
 }
 
+// For a dialog that is modal on some screens only, when the window changes under it.
+function setModal(id, modal) {
+    const open = openDialogs.find(d => d.id === id);
+    if (!open) return;
+    open.modal = modal;
+    coverPage();
+}
+
 // It fades out for a moment longer, so the focus must leave it now.
 function hideDialog(id) {
     const dialog = document.getElementById(id);

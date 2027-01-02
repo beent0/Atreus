@@ -327,7 +327,7 @@ function renderHeader() {
                 break;
             case 'settings':
                 titleEl.textContent = "Settings";
-                subtitleEl.textContent = "How Atreus works";
+                subtitleEl.textContent = onDevicePlugin() ? "How Atreus works" : "How Atreus works, and installing the app";
                 break;
             case 'workload':
                 titleEl.textContent = "Workload";
@@ -426,6 +426,4 @@ function foldHeader() {
 function compactHeaderOnScroll() {
     document.getElementById('view-viewport').addEventListener('scroll', foldHeader, { passive: true });
     window.addEventListener('resize', foldHeader);
-    markTextSize();
-    window.addEventListener('resize', markTextSize);
 }
